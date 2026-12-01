@@ -1,0 +1,11 @@
+fastapi>=0.115.0
+uvicorn>=0.32.0
+google-genai>=3.5.0
+google-cloud-storage>=2.18.0
+google-cloud-secret-manager>=2.20.0
+pydantic>=2.10.0
+pillow>=11.0.0
+av>=14.0.0
+python-multipart>=0.0.18
+httpx>=0.28.0
+pytest>=8.3.0

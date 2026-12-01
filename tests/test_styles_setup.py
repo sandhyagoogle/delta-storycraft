@@ -1,0 +1,271 @@
+"""End-to-end tests for the simplified Visual + Temporal Styles Setup flow."""
+
+from __future__ import annotations
+
+import io
+import time
+from pathlib import Path
+
+import av
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app import config, db as db_module
+from app.main import app
+from app.services.assembler import render_mock_temporal_style_mp4
+from app.services.mock_provider import render_mock_tts_wav
+
+
+@pytest.fixture
+def isolated_studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("STUDIO_MOCK_MODE", "true")
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GCS_BUCKET_NAME", raising=False)
+
+    test_db = tmp_path / "test_styles.db"
+    test_media = tmp_path / "media"
+    test_media.mkdir()
+
+    monkeypatch.setattr(db_module.db, "db_path", test_db)
+    monkeypatch.setattr(config, "MEDIA_DIR", test_media)
+    import app.security as sec_mod
+    import app.services.storage as storage_mod
+
+    monkeypatch.setattr(sec_mod, "MEDIA_DIR", test_media)
+    monkeypatch.setattr(storage_mod, "MEDIA_DIR", test_media)
+    monkeypatch.setattr(storage_mod, "get_media_storage", lambda: storage_mod.LocalMediaStorage(root=test_media))
+
+    db_module.db.init()
+    return tmp_path
+
+
+def _wait_for(fn, timeout_sec: float = 20.0):
+    deadline = time.time() + timeout_sec
+    last = None
+    while time.time() < deadline:
+        last = fn()
+        if last:
+            return last
+        time.sleep(0.1)
+    raise AssertionError(f"Timed out waiting for condition. Last value: {last}")
+
+
+def _sample_png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (128, 72), (54, 96, 140)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_visual_and_temporal_styles_prompts_images_videos_and_regeneration(isolated_studio: Path):
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        # Create project (fast skip_intake_questions flow) & build storyboard directly
+        project = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": "A clockmaker crafts a tiny brass songbird that wakes a quiet winter village.",
+                "skip_intake_questions": True,
+            },
+        ).json()["project"]
+        assert project["intake_questions"] == []
+        pid = project["id"]
+
+        bp_res = client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}})
+        assert bp_res.status_code == 200
+
+        ws = client.get(f"/api/projects/{pid}").json()
+        assert "style_config" in ws
+        assert ws["style_config"]["visual"]["prompt"]
+        assert ws["style_config"]["temporal"]["prompt"]
+
+        # 1. Generate & iteratively regenerate Visual Style via prompt (v1 -> v2)
+        r_v1 = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={"target": "visual", "prompt": "Warm oil painting with golden twilight shadows"},
+        )
+        assert r_v1.status_code == 200
+        vis_v1 = _wait_for(
+            lambda: (
+                client.get(f"/api/projects/{pid}").json()["style_config"]["visual"]
+                if client.get(f"/api/projects/{pid}").json()["style_config"]["visual"]["version"] >= 1
+                else None
+            )
+        )
+        assert vis_v1["source_type"] == "prompt"
+        assert vis_v1["media_kind"] == "image"
+        assert vis_v1["media_id"]
+
+        r_v2 = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={"target": "visual", "prompt": "Crisp gouache illustration in icy silver and candle amber"},
+        )
+        assert r_v2.status_code == 200
+        vis_v2 = _wait_for(
+            lambda: (
+                client.get(f"/api/projects/{pid}").json()["style_config"]["visual"]
+                if client.get(f"/api/projects/{pid}").json()["style_config"]["visual"]["version"] >= 2
+                else None
+            )
+        )
+        assert vis_v2["media_id"] != vis_v1["media_id"]
+        assert "gouache" in vis_v2["prompt"].lower()
+
+        # 2. Generate & regenerate Temporal Style 4s preview via prompt (v1 -> v2)
+        r_t1 = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={"target": "temporal", "prompt": "12fps handcrafted stop-motion cadence", "duration_sec": 3},
+        )
+        assert r_t1.status_code == 200
+        tmp_v1 = _wait_for(
+            lambda: (
+                client.get(f"/api/projects/{pid}").json()["style_config"]["temporal"]
+                if client.get(f"/api/projects/{pid}").json()["style_config"]["temporal"]["version"] >= 1
+                else None
+            )
+        )
+        assert tmp_v1["media_kind"] == "video"
+        r_mp4 = client.get(f"/api/media/{tmp_v1['media_id']}")
+        assert r_mp4.status_code == 200
+        with av.open(io.BytesIO(r_mp4.content)) as container:
+            assert len(container.streams.video) == 1
+
+        # 3. Upload Image for Visual Style (allowed), rejected for Temporal & Both!
+        png_bytes = _sample_png_bytes()
+        r_img_ok = client.post(
+            f"/api/projects/{pid}/styles/upload?target=visual",
+            headers=headers,
+            files={"file": ("palette.png", png_bytes, "image/png")},
+        )
+        assert r_img_ok.status_code == 200
+        assert r_img_ok.json()["style_config"]["visual"]["source_type"] == "image"
+
+        r_img_tmp_fail = client.post(
+            f"/api/projects/{pid}/styles/upload?target=temporal",
+            headers=headers,
+            files={"file": ("palette.png", png_bytes, "image/png")},
+        )
+        assert r_img_tmp_fail.status_code == 400
+
+        r_img_both_fail = client.post(
+            f"/api/projects/{pid}/styles/upload?target=both",
+            headers=headers,
+            files={"file": ("palette.png", png_bytes, "image/png")},
+        )
+        assert r_img_both_fail.status_code == 400
+
+        # 4. Upload 1 Reference Video for BOTH Visual & Temporal Style
+        sample_mp4, _, _ = render_mock_temporal_style_mp4("Smooth sweeping crane glide", duration_sec=3, version=1)
+        r_both = client.post(
+            f"/api/projects/{pid}/styles/upload?target=both",
+            headers=headers,
+            files={"file": ("ref_both.mp4", sample_mp4, "video/mp4")},
+        )
+        assert r_both.status_code == 200
+        cfg_both = r_both.json()["style_config"]
+        assert cfg_both["visual"]["source_type"] == "video"
+        assert cfg_both["visual"]["media_kind"] == "video"
+        assert cfg_both["visual"]["keyframe_media_id"] is not None
+        assert cfg_both["temporal"]["source_type"] == "video"
+        assert cfg_both["temporal"]["shared_with_visual"] is True
+        assert cfg_both["temporal"]["media_id"] == cfg_both["visual"]["media_id"]
+
+        # Verify scenes automatically recompiled with shared video reference binding
+        ws_after_both = client.get(f"/api/projects/{pid}").json()
+        assert "Video reference binding" in ws_after_both["scenes"][0]["compiled_prompt"]
+
+        # 5. Regenerate Visual Style with a prompt while keeping Temporal Style reference video intact!
+        ver_before = cfg_both["visual"]["version"]
+        r_vis_regen = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={"target": "visual", "prompt": "Warm woodcut print with indigo ink and parchment paper"},
+        )
+        assert r_vis_regen.status_code == 200
+        ws_after_regen = _wait_for(
+            lambda: (
+                client.get(f"/api/projects/{pid}").json()
+                if client.get(f"/api/projects/{pid}").json()["style_config"]["visual"]["version"] > ver_before
+                else None
+            )
+        )
+        assert ws_after_regen["style_config"]["visual"]["source_type"] == "prompt"
+        assert ws_after_regen["style_config"]["visual"]["media_kind"] == "image"
+        assert ws_after_regen["style_config"]["temporal"]["source_type"] == "video"
+        assert ws_after_regen["style_config"]["temporal"]["shared_with_visual"] is False
+
+        # 5B. Generate Audio Style preview via prompt + voice, upload custom audio, reject image for audio
+        r_aud = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={
+                "target": "audio",
+                "prompt": "Warm acoustic ukulele with soft ocean breeze and calm bedtime voice",
+                "narrator_voice": "Kore",
+            },
+        )
+        assert r_aud.status_code == 200
+        aud_v1 = _wait_for(
+            lambda: (
+                client.get(f"/api/projects/{pid}").json()["style_config"]["audio"]
+                if client.get(f"/api/projects/{pid}").json()["style_config"]["audio"]["version"] >= 1
+                else None
+            )
+        )
+        assert aud_v1["voice"] == "Kore"
+        assert aud_v1["media_id"] is not None
+        r_wav = client.get(f"/api/media/{aud_v1['media_id']}")
+        assert r_wav.status_code == 200
+        assert r_wav.content.startswith(b"RIFF")
+
+        # Image upload to audio style must be rejected
+        r_img_aud_fail = client.post(
+            f"/api/projects/{pid}/styles/upload?target=audio",
+            headers=headers,
+            files={"file": ("palette.png", png_bytes, "image/png")},
+        )
+        assert r_img_aud_fail.status_code == 400
+
+        # Valid WAV upload to audio style succeeds
+        sample_wav, _ = render_mock_tts_wav("Gentle tropical evening breeze and warm guitar.")
+        r_wav_up = client.post(
+            f"/api/projects/{pid}/styles/upload?target=audio",
+            headers=headers,
+            files={"file": ("ref_audio.wav", sample_wav, "audio/wav")},
+        )
+        assert r_wav_up.status_code == 200
+        assert r_wav_up.json()["style_config"]["audio"]["source_type"] == "audio"
+
+        # 6. Lock styles (Visual + Temporal + Audio) & verify stage advances cleanly to assets
+        r_lock = client.post(
+            f"/api/projects/{pid}/styles/update",
+            headers=headers,
+            json={
+                "visual_prompt": "Warm woodcut print with indigo ink",
+                "temporal_prompt": "Slow macro dolly with deliberate unhurried cuts",
+                "audio_prompt": "Warm acoustic guitar and hushed wonder",
+                "narrator_voice": "Aoede",
+                "lock_styles": True,
+            },
+        )
+        assert r_lock.status_code == 200
+        assert r_lock.json()["style_config"]["locked"] is True
+        assert r_lock.json()["style_config"]["audio"]["voice"] == "Aoede"
+        assert r_lock.json()["project"]["narrator_voice"] == "Aoede"
+        assert r_lock.json()["project"]["status"] == "assets"
+        ws_locked = client.get(f"/api/projects/{pid}").json()
+        assert "Warm acoustic guitar and hushed wonder" in ws_locked["scenes"][0]["compiled_prompt"]
+
+        # 7. Verify CSRF is strictly enforced on style routes
+        r_no_csrf = client.post(
+            f"/api/projects/{pid}/styles/update",
+            json={"visual_prompt": "Should fail without CSRF"},
+        )
+        assert r_no_csrf.status_code == 403

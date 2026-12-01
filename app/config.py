@@ -1,0 +1,181 @@
+"""StoryCraft configuration loaded strictly from environment variables (plus optional local .env)."""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BASE_DIR / "data"
+MEDIA_DIR = DATA_DIR / "media"
+STATIC_DIR = BASE_DIR / "app" / "static"
+DB_PATH = DATA_DIR / "storycraft.db"
+
+# Current 2026 Gemini Interactions API model identifiers
+MODEL_PLANNER = "gemini-4-hydrogen"
+MODEL_VISION_QA = "gemini-4-hydrogen"
+MODEL_IMAGE = "gemini-nano-banana-2.1"
+MODEL_VIDEO = "gemini-omni-1.2-flash"
+MODEL_TTS = "gemini-3.8-flash-tts"
+
+# Strict upload & media limits
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB for images
+MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB for reference videos
+MAX_AUDIO_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB for audio style references
+MAX_REFERENCE_VIDEO_SEC = 8  # Normalize uploaded reference clips to <= 8s for fast Omni R2V
+MAX_REFERENCE_AUDIO_SEC = 15  # Normalize uploaded audio style clips to <= 15s WAV
+ALLOWED_IMAGE_MIME_EXT = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+}
+ALLOWED_VIDEO_MIME_EXT = {
+    "video/mp4": ".mp4",
+    "video/quicktime": ".mov",
+    "video/webm": ".webm",
+}
+ALLOWED_ASPECT_RATIOS = ("16:9", "9:16")
+ALLOWED_RESOLUTIONS = ("360p", "720p", "1080p", "4k")
+ALLOWED_NARRATOR_VOICES = (
+    "Kore",
+    "Puck",
+    "Charon",
+    "Fenrir",
+    "Aoede",
+    "Leda",
+    "Orus",
+    "Zephyr",
+)
+MAX_OMNI_REFERENCE_IMAGES = 6  # 1 Master Style Key + up to 5 scene assets
+MAX_OMNI_REFERENCE_VIDEOS_SHORT = 3  # Omni 1.2 Flash supports up to 3 ref videos for 3s-10s clips
+MAX_OMNI_REFERENCE_VIDEOS_LONG = 1   # Omni 1.2 Flash supports at most 1 ref video for 11s-15s clips
+MIN_CLIP_DURATION_SEC = 3
+MAX_CLIP_DURATION_SEC = 15
+
+GCP_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$")
+
+
+def _load_local_dotenv() -> None:
+    """Load non-secret / local config from workspace .env if present without overriding shell env."""
+    env_file = BASE_DIR / ".env"
+    if not env_file.is_file():
+        return
+    try:
+        for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key and key not in os.environ and val:
+                os.environ[key] = val
+    except OSError:
+        pass
+
+
+_load_local_dotenv()
+
+
+@dataclass(frozen=True)
+class Settings:
+    host: str = "127.0.0.1"  # Local testing binds strictly to 127.0.0.1 (Cloud Run uses container entrypoint)
+    port: int = field(default_factory=lambda: int(os.environ.get("PORT", os.environ.get("STUDIO_PORT", "8000"))))
+    data_dir: Path = DATA_DIR
+    media_dir: Path = MEDIA_DIR
+    db_path: Path = DB_PATH
+    mock_mode_setting: str = field(default_factory=lambda: os.environ.get("STUDIO_MOCK_MODE", "auto").strip().lower())
+    use_https_cookies: bool = field(
+        default_factory=lambda: (
+            os.environ.get("STUDIO_HTTPS", "false").strip().lower() == "true"
+            or bool(os.environ.get("K_SERVICE"))
+        )
+    )
+
+    # GCP Integration Settings
+    gcp_project_id: str | None = field(
+        default_factory=lambda: (
+            os.environ.get("GCP_PROJECT_ID", "").strip()
+            or os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
+            or None
+        )
+    )
+    gcp_location: str = field(
+        default_factory=lambda: (
+            os.environ.get("GCP_LOCATION", "").strip()
+            or os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip()
+            or "global"
+        )
+    )
+    gcs_bucket_name: str | None = field(
+        default_factory=lambda: os.environ.get("GCS_BUCKET_NAME", "").strip() or None
+    )
+    storage_backend_setting: str = field(
+        default_factory=lambda: os.environ.get("STORAGE_BACKEND", "auto").strip().lower()
+    )
+    gemini_auth_mode_setting: str = field(
+        default_factory=lambda: os.environ.get("GEMINI_AUTH_MODE", "auto").strip().lower()
+    )
+    use_secret_manager: bool = field(
+        default_factory=lambda: os.environ.get("GCP_USE_SECRET_MANAGER", "false").strip().lower() == "true"
+    )
+    gcp_gemini_secret_name: str = field(
+        default_factory=lambda: os.environ.get("GCP_GEMINI_SECRET_NAME", "storycraft-gemini-api-key").strip()
+    )
+    gcp_session_secret_name: str = field(
+        default_factory=lambda: os.environ.get("GCP_SESSION_SECRET_NAME", "storycraft-session-secret").strip()
+    )
+
+    @property
+    def gemini_api_key(self) -> str | None:
+        key = os.environ.get("GEMINI_API_KEY", "").strip()
+        return key or None
+
+    @property
+    def storage_backend(self) -> str:
+        if self.storage_backend_setting == "gcs":
+            return "gcs" if self.gcs_bucket_name else "local"
+        if self.storage_backend_setting == "local":
+            return "local"
+        return "gcs" if self.gcs_bucket_name else "local"
+
+    @property
+    def resolved_auth_mode(self) -> str:
+        if self.mock_mode_setting in ("1", "true", "yes"):
+            return "mock"
+        if self.gemini_auth_mode_setting == "vertex" and self.gcp_project_id:
+            return "vertex"
+        if self.gemini_auth_mode_setting == "api_key":
+            if self.gemini_api_key or (self.gcp_project_id and self.use_secret_manager):
+                return "api_key"
+        # Auto resolution: env API key -> GCP Secret Manager -> GCP Vertex/Enterprise ADC -> Mock
+        if self.gemini_api_key:
+            return "api_key"
+        if self.gcp_project_id and self.use_secret_manager:
+            return "api_key"
+        if self.gcp_project_id:
+            return "vertex"
+        if self.mock_mode_setting in ("0", "false", "no"):
+            return "api_key"
+        return "mock"
+
+    @property
+    def is_mock_mode(self) -> bool:
+        return self.resolved_auth_mode == "mock"
+
+
+def get_settings() -> Settings:
+    return Settings()
+
+
+def ensure_storage_dirs() -> None:
+    """Create private data and media vault directories outside static web root."""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(DATA_DIR, 0o700)
+        os.chmod(MEDIA_DIR, 0o700)
+    except OSError:
+        pass

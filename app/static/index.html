@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StoryCraft — AI Story Film Studio</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-header">
+        <div class="brand-mark">SC</div>
+        <div class="brand-copy">
+          <h1 class="brand-title">StoryCraft</h1>
+        </div>
+      </div>
+
+      <button id="btn-new-film" type="button" class="btn btn-primary btn-block">+ New Film</button>
+
+      <div class="sidebar-section-label">Your Films</div>
+      <div id="project-list" class="project-list"></div>
+
+      <div class="sidebar-footer">
+        <button id="btn-open-rules" type="button" class="nav-link-btn">Guardrail Rulebook</button>
+        <button id="btn-open-settings" type="button" class="nav-link-btn">Studio &amp; Cloud Status</button>
+        <div id="mode-dot-slot" class="mode-dot-slot"></div>
+      </div>
+    </aside>
+
+    <main class="studio-main">
+      <header id="studio-topbar" class="studio-topbar">
+        <div id="project-title-bar" class="project-title-bar"></div>
+        <nav id="stage-stepper" class="stage-stepper" aria-label="Production stages"></nav>
+      </header>
+
+      <div id="job-banner" class="job-banner hidden" role="status" aria-live="polite"></div>
+
+      <section id="workspace-view" class="workspace-view"></section>
+    </main>
+  </div>
+
+  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true"></div>
+  <div id="toast-root" class="toast-stack" aria-live="polite"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
