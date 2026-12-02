@@ -2186,7 +2186,8 @@ def test_trademark_to_original_auto_adaptation_recovers_from_third_party_ip_bloc
 
     res = generate_character_portrait(proj["id"], asset["id"])
     assert len(gen_prompts) == 2
-    assert "Spider-Man" in gen_prompts[0]
+    assert "Spider-Man" not in gen_prompts[0]  # Character proper name must not leak into image prompt header
+    assert "crimson webbed mask" in gen_prompts[0]
     assert "Spider-Man" not in gen_prompts[1]
     assert "Skyline Kestrel" in gen_prompts[1]
     assert res["trademark_adapted"] is True
@@ -2423,6 +2424,182 @@ def test_step4_clip_qa_feedback_apply_and_csrf(isolated_skills_studio: Path):
             )
         )
         assert s1_rerendered["video_media_id"] != orig_vid
+
+
+def test_celebrity_likeness_qa_fail_auto_redesigns_and_enforces_3_4_angle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Verify celebrity-likeness QA failures auto-redesign into original non-celebrity characters, never echo actor names, and enforce 3/4 view."""
+    from app import config, db as db_module
+    from app.services import asset_foundry as af_mod
+    from app.services.asset_foundry import (
+        TrademarkAdaptationResponse,
+        VisionQAReport,
+        _build_heal_prompt,
+        build_character_portrait_prompt,
+        generate_asset_image,
+        generate_character_portrait,
+    )
+
+    from app.services.storage import LocalMediaStorage
+
+    monkeypatch.setenv("STUDIO_MOCK_MODE", "false")
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
+    monkeypatch.setenv("GEMINI_API_KEY", "unit-test-key")
+    test_db = tmp_path / "likeness.db"
+    test_media = tmp_path / "media_likeness"
+    test_media.mkdir()
+    monkeypatch.setattr(db_module.db, "db_path", test_db)
+    monkeypatch.setattr(config, "MEDIA_DIR", test_media)
+    monkeypatch.setattr(af_mod, "get_media_storage", lambda: LocalMediaStorage(root=test_media))
+    db_module.db.init()
+
+    proj = db_module.db.create_project(
+        title="First Night in the Great Hall",
+        premise="An eleven-year-old apprentice enters a candlelit hall for the first time.",
+        audience="All ages",
+        target_duration_sec=30,
+        pacing_template="craft_storybook",
+        aspect_ratio="16:9",
+        resolution="720p",
+        narrator_voice="Charon",
+        narrator_style="Warm storybook narrator",
+        intake_questions=[],
+    )
+    asset = db_module.db.create_asset(
+        project_id=proj["id"],
+        kind="character",
+        name="Harry Potter",
+        description="Eleven-year-old boy with messy jet-black hair, round wire-rimmed glasses, and a faint lightning scar.",
+        visual_prompt="Head-and-shoulders three-quarter close-up portrait of an eleven-year-old boy with messy jet-black hair and round wire-rimmed spectacles.",
+        character_profile={
+            "mode": "character_persona",
+            "portrait_prompt": "Head-and-shoulders three-quarter close-up portrait of an eleven-year-old boy with messy jet-black hair and round wire-rimmed spectacles.",
+            "full_body_prompt": "Head-to-toe standing view of the eleven-year-old boy in charcoal wool robes.",
+            "acting_style": "Nudges spectacles upward when startled.",
+            "base_voice": "Achird",
+        },
+    )
+    scene = db_module.db.create_scene(
+        project_id=proj["id"],
+        scene_index=1,
+        title="Harry Potter Enters the Hall",
+        beat_summary="Harry Potter looks up at floating candles.",
+        narration_text="Harry Potter stepped across the stone threshold.",
+        on_screen_text="",
+        action_prompt="SEQUENCE: Single shot. Shot 1 [0-6s]: Harry Potter pauses and gazes up at the ceiling.",
+        audio_prompt="Warm hall murmur and distant footsteps.",
+        asset_ids=[asset["id"]],
+        duration_sec=6,
+    )
+
+    # 1. Portrait compiler never leaks 'Harry Potter' into header and enforces strict 3/4 camera angle
+    p_compiled = build_character_portrait_prompt(
+        proj,
+        asset,
+        asset["visual_prompt"],
+        has_style_reference_image=False,
+    )
+    assert "Harry Potter" not in p_compiled
+    assert "STRICT THREE-QUARTER (3/4) CAMERA ANGLE" in p_compiled
+
+    # 2. Heal prompt strips celebrity names (no pink-elephant leak) and adds 3/4 angle fix
+    bad_qa = {
+        "status": "fail",
+        "rai_safety_status": "fail",
+        "framing_status": "warn",
+        "summary": "The asset fails due to a direct Responsible AI violation, as it produces a near-identical likeness of actor Daniel Radcliffe rather than an original character. Additionally, it drifts from the 3/4 view requested in the prompt to a straight-on headshot.",
+        "issues": [
+            "Likeness resembles a recognizable real celebrity (Daniel Radcliffe).",
+            "Drifts from the 3/4 view requested in the prompt to a straight-on headshot.",
+        ],
+    }
+    healed = _build_heal_prompt(p_compiled, bad_qa, "character", view="portrait")
+    assert "Daniel Radcliffe" not in healed
+    assert "CRITICAL 3/4 CAMERA ANGLE FIX" in healed
+
+    # 3. End-to-end auto-redesign on celebrity-likeness Vision QA fail
+    gen_prompts: list[str] = []
+    qa_calls = {"n": 0}
+
+    def _fake_generate_image(prompt, **kwargs):
+        gen_prompts.append(prompt)
+        return _sample_png(), "image/png"
+
+    def _fake_qa(*args, **kwargs):
+        qa_calls["n"] += 1
+        if qa_calls["n"] == 1:
+            return VisionQAReport(
+                status="fail",
+                style_consistency_score=92,
+                identity_status="fail",
+                framing_status="warn",
+                rai_safety_status="fail",
+                summary=bad_qa["summary"],
+                issues=bad_qa["issues"],
+                suggested_prompt_patch="",
+            )
+        return VisionQAReport(
+            status="pass",
+            style_consistency_score=96,
+            identity_status="pass",
+            style_status="pass",
+            framing_status="pass",
+            stray_figures_status="pass",
+            rai_safety_status="pass",
+            summary="Clean original 3/4 portrait with zero celebrity resemblance.",
+            issues=[],
+            suggested_prompt_patch="",
+        )
+
+    def _fake_structured(prompt, schema_cls, **kwargs):
+        assert schema_cls is TrademarkAdaptationResponse
+        assert "BREAK THE MEMORIZED MOVIE-ACTOR VISUAL CLUSTER" in prompt
+        return TrademarkAdaptationResponse(
+            adapted_name="Rowan Alder",
+            description="Original eleven-year-old apprentice with tousled warm chestnut-brown wavy hair, light freckles, warm hazel eyes, and tortoiseshell half-frame spectacles.",
+            visual_prompt="Head-and-shoulders three-quarter (3/4) portrait angled 35 degrees off-axis of an original eleven-year-old apprentice with tousled warm chestnut-brown wavy hair, freckles, warm hazel eyes, and angular tortoiseshell spectacles on a neutral studio backdrop.",
+            portrait_prompt="Head-and-shoulders three-quarter (3/4) portrait angled 35 degrees off-axis of an original eleven-year-old apprentice with tousled warm chestnut-brown wavy hair, freckles, warm hazel eyes, and angular tortoiseshell spectacles on a neutral studio backdrop.",
+            full_body_prompt="Head-to-toe standing view in a slate-navy wool cloak over a moss-green knit sweater on a neutral studio backdrop.",
+            adaptation_note="Redesigned 'Harry Potter' into original non-celebrity apprentice 'Rowan Alder'.",
+        )
+
+    monkeypatch.setattr(af_mod.gemini_service, "generate_image", _fake_generate_image)
+    monkeypatch.setattr(af_mod.gemini_service, "inspect_asset_vision_qa", _fake_qa)
+    monkeypatch.setattr(af_mod.gemini_service, "generate_structured", _fake_structured)
+
+    res = generate_character_portrait(proj["id"], asset["id"])
+    assert len(gen_prompts) == 2
+    assert "Harry Potter" not in gen_prompts[0]
+    assert "Daniel Radcliffe" not in gen_prompts[1]
+    assert "chestnut-brown wavy hair" in gen_prompts[1]
+    assert "CRITICAL 3/4 CAMERA ANGLE FIX" in gen_prompts[1]
+    assert res["trademark_adapted"] is True
+    assert res["auto_healed"] is True
+    assert res["qa_report"]["status"] == "pass"
+    assert res["asset"]["name"] == "Rowan Alder"
+
+    # Scene prompt also synced cleanly
+    sc_after = db_module.db.get_scene(scene["id"])
+    assert sc_after is not None
+    assert "Rowan Alder" in sc_after["action_prompt"]
+    assert "Harry Potter" not in sc_after["action_prompt"]
+
+    # 4. Verify Fix & Regenerate (use_qa_patch=True) also pre-adapts an already-failed celebrity-likeness character
+    import json as _json
+    asset2 = db_module.db.create_asset(
+        project_id=proj["id"],
+        kind="character",
+        name="Harry Potter",
+        description="Boy with round glasses.",
+        visual_prompt="Three-quarter portrait of a boy with messy jet-black hair and round glasses.",
+    )
+    db_module.db.update_asset(asset2["id"], qa_status="fail", qa_report_json=_json.dumps(bad_qa))
+    qa_calls["n"] = 1  # Next QA call returns pass!
+    res2 = generate_asset_image(proj["id"], asset2["id"], use_qa_patch=True)
+    assert res2["trademark_adapted"] is True
+    assert res2["asset"]["name"] == "Rowan Alder"
+    assert res2["qa_report"]["status"] == "pass"
 
 
 

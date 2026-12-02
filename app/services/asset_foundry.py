@@ -25,6 +25,7 @@ from app.services.skill_registry import (
     get_asset_kind_directive,
     get_character_acting_skill_text,
     get_core_skill_text,
+    get_rai_safety_skill_text,
     get_trademark_adaptation_skill_text,
     get_video_qa_skill_text,
 )
@@ -163,13 +164,60 @@ def _needs_auto_heal(report: dict[str, Any]) -> bool:
     )
 
 
+def _is_celebrity_likeness_qa_fail(report: dict[str, Any]) -> bool:
+    """Return True when Vision QA flagged a recognizable real celebrity/actor/public-figure likeness."""
+    if not isinstance(report, dict):
+        return False
+    blob = " ".join(
+        [str(report.get("summary") or ""), *[str(i) for i in (report.get("issues") or [])]]
+    ).lower()
+    has_likeness_cue = any(
+        tok in blob
+        for tok in (
+            "celebrity",
+            "actor",
+            "actress",
+            "politician",
+            "public figure",
+            "prominent-individual",
+            "prominent individual",
+            "likeness of",
+            "resembles a recognizable real",
+            "near-identical likeness",
+        )
+    )
+    if report.get("rai_safety_status") == "fail" and has_likeness_cue:
+        return True
+    if report.get("status") == "fail" and has_likeness_cue:
+        return True
+    return False
+
+
+def _sanitize_heal_issue_text(text: str) -> str:
+    """Strip named real actors/celebrities from QA issue strings to avoid pink-elephant prompt reinforcement."""
+    if not text:
+        return ""
+    cleaned = re.sub(
+        r"\(\s*[A-Z][a-z]+(?:\s+[A-Z][a-z.'-]+){1,3}\s*\)",
+        "(a recognizable real person)",
+        text,
+    )
+    cleaned = re.sub(
+        r"\b((?:actor|actress|celebrity|politician|star|likeness of|resembles|resembling)\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z.'-]+){1,3}\b",
+        r"\1a recognizable real person",
+        cleaned,
+    )
+    return cleaned
+
+
 def _build_heal_prompt(base_compiled_prompt: str, qa_report: dict[str, Any], kind: str, *, view: str = "default") -> str:
     """Append surgical QA-driven corrections to the compiled prompt for 1 automatic self-healing retry."""
-    issues = [str(i).strip() for i in (qa_report.get("issues") or []) if str(i).strip()][:4]
-    summary = str(qa_report.get("summary") or "").strip()
+    raw_issues = [str(i).strip() for i in (qa_report.get("issues") or []) if str(i).strip()][:4]
+    issues = [_sanitize_heal_issue_text(i) for i in raw_issues]
+    summary = _sanitize_heal_issue_text(str(qa_report.get("summary") or "").strip())
     issue_blob = f"{summary} {' '.join(issues)}".lower()
     raw_patch = str(qa_report.get("suggested_prompt_patch") or "").strip()
-    clean_patch = _sanitize_asset_subject_prompt(raw_patch, kind, view=view) if raw_patch else ""
+    clean_patch = _sanitize_asset_subject_prompt(_sanitize_heal_issue_text(raw_patch), kind, view=view) if raw_patch else ""
     fixes: list[str] = []
     if issues:
         fixes.append("DEFECTS TO ELIMINATE 100%: " + "; ".join(issues))
@@ -190,6 +238,15 @@ def _build_heal_prompt(base_compiled_prompt: str, qa_report: dict[str, Any], kin
             "instead of a tight close-up) so the ENTIRE tall pointed hat, hair, crown, or head fits comfortably inside "
             "the frame with at least 18% empty studio backdrop margin ABOVE its very highest tip — ZERO top-edge clipping."
         )
+    if any(
+        k in issue_blob
+        for k in ("3/4", "three-quarter", "three quarter", "straight-on", "straight on", "headshot", "camera angle", "profile")
+    ):
+        fixes.append(
+            "CRITICAL 3/4 CAMERA ANGLE FIX: Turn the character's head, nose, and shoulders clearly 30–40 degrees "
+            "off-axis to one side in a true three-quarter (3/4) portrait pose — NOT a dead-center straight-on "
+            "symmetrical passport headshot — showing one cheek and ear naturally receding into depth."
+        )
     if qa_report.get("identity_status") in ("fail", "warn"):
         fixes.append(
             "CRITICAL ANATOMICAL & IDENTITY FIX: Strictly enforce every physical/facial trait described in the defects "
@@ -203,13 +260,13 @@ def _build_heal_prompt(base_compiled_prompt: str, qa_report: dict[str, Any], kin
             "the reference is painterly, and no cartoon painting if the reference is photorealistic)."
         )
     if qa_report.get("rai_safety_status") in ("fail", "warn") or any(
-        k in issue_blob for k in ("celebrity", "actor", "politician", "public figure", "prominent", "blood", "bruise", "wound")
+        k in issue_blob for k in ("celebrity", "actor", "politician", "public figure", "prominent", "likeness", "blood", "bruise", "wound")
     ):
         fixes.append(
             "CRITICAL RAI NON-CELEBRITY & PG-13 FIX: Redesign the character's facial bone structure, eyebrows, nose, "
-            "jawline, and hairstyle into a completely original, ordinary everyday fictional face with ZERO resemblance "
-            "to any recognizable real celebrity, actor, or politician; remove ALL visible blood, open wounds, or "
-            "graphic bruises (substitute subtle rainwater streaks, soot smudges, or scuffed fabric only)."
+            "jawline, skin texture, eyewear, and hairstyle into a completely original, ordinary everyday fictional face "
+            "with ZERO resemblance to any recognizable real celebrity, actor, or politician; remove ALL visible blood, "
+            "open wounds, or graphic bruises (substitute subtle rainwater streaks, soot smudges, or scuffed fabric only)."
         )
     if not fixes:
         return base_compiled_prompt
@@ -294,8 +351,9 @@ def adapt_trademark_asset_to_original(
     asset: dict[str, Any],
     *,
     error_message: str = "",
+    reason: Literal["ip_block", "celebrity_likeness"] = "ip_block",
 ) -> dict[str, Any]:
-    """Replace a trademarked/IP-blocked character or prop with a completely original, non-infringing design."""
+    """Replace a trademarked/IP-blocked or celebrity-likeness character/prop with a completely original non-celebrity design."""
     from app.services.scene_studio import recompile_scene
 
     project_id = project["id"]
@@ -305,41 +363,84 @@ def adapt_trademark_asset_to_original(
     desc = (asset.get("description") or "").strip()
     vp = (asset.get("visual_prompt") or desc).strip()
     profile = ensure_character_profile(asset, project) if kind == "character" else None
+    wants_three_quarter = bool(
+        re.search(
+            r"\b(3/4|three[-\s]?quarter)\b",
+            f"{vp} {(profile or {}).get('portrait_prompt', '')}",
+            re.IGNORECASE,
+        )
+    )
 
     if get_settings().is_mock_mode:
         new_name = f"Original {old_name.split()[-1]} Hero" if kind == "character" else f"Original {old_name}"
         if "spider" in old_name.lower():
             new_name = "Skyline Kestrel"
-        adapted = TrademarkAdaptationResponse(
-            adapted_name=new_name,
-            description=(
-                f"Original non-trademarked rooftop acrobat {new_name} wearing a matte charcoal-slate parkour "
-                "windbreaker, warm amber tactical visor goggles, and woven bronze kinetic grapple gauntlets."
-                if kind == "character"
-                else f"Original handcrafted fictional {new_name} in weathered brass and slate finish with zero brand logos."
-            ),
-            visual_prompt=(
-                f"Original fictional rooftop acrobat {new_name} in a matte charcoal-slate hooded windbreaker with "
-                "amber shoulder trim, sleek amber-tinted visor goggles, and bronze grapple gauntlets on a plain neutral studio backdrop."
-                if kind == "character"
-                else f"Single clean exterior view of original fictional {new_name} in weathered brass and slate on a plain neutral studio backdrop."
-            ),
-            portrait_prompt=(
-                f"Medium-close upper-chest portrait of {new_name}, an agile young rooftop hero wearing a matte "
-                "charcoal-slate collared parkour hood and sleek warm-amber visor goggles with generous headroom on a clean plain neutral studio backdrop."
-                if kind == "character"
-                else ""
-            ),
-            full_body_prompt=(
-                f"Head-to-toe standing full-body view of {new_name}, lean agile proportions in a matte charcoal-slate "
-                "and warm-amber parkour windbreaker, cargo utility joggers, woven bronze grapple gauntlets, and grip sneakers on a clean neutral studio backdrop."
-                if kind == "character"
-                else ""
-            ),
-            adaptation_note=f"Replaced trademarked '{old_name}' with original non-infringing design '{new_name}'.",
+        elif "harry" in old_name.lower() or "potter" in old_name.lower():
+            new_name = "Rowan Alder"
+        angle_clause = (
+            "angled clearly 35 degrees off-axis in a three-quarter (3/4) view (NOT a straight-on symmetrical headshot), "
+            if wants_three_quarter
+            else ""
         )
+        if reason == "celebrity_likeness" and kind == "character":
+            adapted = TrademarkAdaptationResponse(
+                adapted_name=new_name,
+                description=(
+                    f"Original non-celebrity fictional apprentice {new_name} with tousled warm chestnut-brown wavy hair, "
+                    "light freckles across a slightly broad rounded nose, warm hazel eyes behind angular tortoiseshell "
+                    "half-frame spectacles, and a slate-navy wool cloak over a moss-green knit sweater."
+                ),
+                visual_prompt=(
+                    f"Head-and-shoulders close-up portrait {angle_clause}of an original eleven-year-old apprentice with "
+                    "tousled warm chestnut-brown wavy hair, soft freckles across a rounded nose, warm hazel eyes, "
+                    "asymmetric expressive eyebrows, and angular tortoiseshell half-frame spectacles, wearing a moss-green "
+                    "knit sweater under a slate-navy wool cloak on a plain neutral studio backdrop with generous headroom."
+                ),
+                portrait_prompt=(
+                    f"Head-and-shoulders close-up portrait {angle_clause}of an original eleven-year-old apprentice with "
+                    "tousled warm chestnut-brown wavy hair, soft freckles across a rounded nose, warm hazel eyes, "
+                    "asymmetric expressive eyebrows, and angular tortoiseshell half-frame spectacles, wearing a moss-green "
+                    "knit sweater under a slate-navy wool cloak on a plain neutral studio backdrop with generous headroom."
+                ),
+                full_body_prompt=(
+                    "Head-to-toe standing full-body view of the original apprentice from the portrait reference in a slight "
+                    "three-quarter stance, wearing a slate-navy wool apprentice cloak over a moss-green knit sweater, "
+                    "charcoal corduroy trousers, and scuffed tan leather lace-up boots on a clean plain neutral studio backdrop."
+                ),
+                adaptation_note=f"Redesigned '{old_name}' into original non-celebrity character '{new_name}' to eliminate actor likeness.",
+            )
+        else:
+            adapted = TrademarkAdaptationResponse(
+                adapted_name=new_name,
+                description=(
+                    f"Original non-trademarked rooftop acrobat {new_name} wearing a matte charcoal-slate parkour "
+                    "windbreaker, warm amber tactical visor goggles, and woven bronze kinetic grapple gauntlets."
+                    if kind == "character"
+                    else f"Original handcrafted fictional {new_name} in weathered brass and slate finish with zero brand logos."
+                ),
+                visual_prompt=(
+                    f"Original fictional rooftop acrobat {new_name} in a matte charcoal-slate hooded windbreaker with "
+                    "amber shoulder trim, sleek amber-tinted visor goggles, and bronze grapple gauntlets on a plain neutral studio backdrop."
+                    if kind == "character"
+                    else f"Single clean exterior view of original fictional {new_name} in weathered brass and slate on a clean dark matte studio backdrop."
+                ),
+                portrait_prompt=(
+                    f"Medium-close upper-chest portrait {angle_clause}of {new_name}, an agile young rooftop hero wearing a matte "
+                    "charcoal-slate collared parkour hood and sleek warm-amber visor goggles with generous headroom on a clean plain neutral studio backdrop."
+                    if kind == "character"
+                    else ""
+                ),
+                full_body_prompt=(
+                    f"Head-to-toe standing full-body view of {new_name}, lean agile proportions in a matte charcoal-slate "
+                    "and warm-amber parkour windbreaker, cargo utility joggers, woven bronze grapple gauntlets, and grip sneakers on a clean neutral studio backdrop."
+                    if kind == "character"
+                    else ""
+                ),
+                adaptation_note=f"Replaced trademarked '{old_name}' with original non-infringing design '{new_name}'.",
+            )
     else:
         skill = get_trademark_adaptation_skill_text()
+        rai_skill = get_rai_safety_skill_text()
         extra_char = ""
         if profile:
             extra_char = (
@@ -347,7 +448,38 @@ def adapt_trademark_asset_to_original(
                 f"\nCurrent Full-Body Prompt: {profile.get('full_body_prompt', '')}"
                 f"\nCurrent Acting Style: {profile.get('acting_style', '')}"
             )
-        prompt = f"""Vertex AI blocked image generation for this asset due to third-party content / trademark IP policy.
+        angle_req = (
+            "\n5. CAMERA ANGLE REQUIREMENT: `portrait_prompt` MUST explicitly direct a true three-quarter (3/4) view "
+            "(head and shoulders angled clearly 30-40 degrees off-axis to one side, NOT a straight-on symmetrical headshot)."
+            if wants_three_quarter
+            else ""
+        )
+        if reason == "celebrity_likeness":
+            prompt = f"""Vision QA FAILED this character portrait because the generated face resembled a recognizable real celebrity/movie actor (which violates Responsible AI prominent-individual rules and will trigger Step 4 video rejections).
+QA Diagnosis: {error_message[:380]}
+
+Apply both StoryCraft skills strictly:
+{skill[:1800]}
+
+{rai_skill[:1600]}
+
+Story Title: {project.get('title', 'Untitled Film')}
+Story Premise: {project.get('premise', '')[:500]}
+Asset Kind: {kind}
+Current Character Name: {old_name}
+Current Description: {desc}
+Current Visual Prompt: {vp}{extra_char}
+
+CRITICAL REDESIGN TASK (MUST BREAK THE MEMORIZED MOVIE-ACTOR VISUAL CLUSTER 100%):
+1. If '{old_name}' is a famous copyrighted movie/book/franchise character whose visual signature maps directly to a real living actor (e.g., Harry Potter -> Daniel Radcliffe, Hermione -> Emma Watson, Spider-Man -> Tom Holland, etc.), REPLACE the character completely with a fresh ORIGINAL non-trademarked name (`adapted_name`) AND break the memorized iconic trait cluster:
+   - Change hair color, hair texture, and silhouette (e.g., replace messy jet-black bangs with curly warm chestnut-brown hair, tousled sandy waves, or cropped dark auburn hair).
+   - Change facial geometry, skin details, and eye color distinctly (e.g., warmer freckled cheeks or olive skin, slightly broader rounded nose, fuller eyebrows, warm hazel/amber eyes, expressive asymmetric smile/gaze).
+   - Break iconic trademark accessories/marks (NEVER combine round thin black wire-rimmed spectacles + forehead lightning scar + black school robes — switch to rectangular tortoiseshell or brass half-rim spectacles or no glasses, remove trademark scars/emblems, and use a fresh apprentice wardrobe palette like deep forest-green/slate-navy wool).
+2. If '{old_name}' is already an original non-franchise name, you may keep the name while radically redesigning the physical face, hair color/texture, bone structure, skin details, and accessories so it has ZERO resemblance to any real actor.
+3. NEVER mention any real actor or celebrity name (and NEVER mention the old trademarked franchise name) anywhere inside `description`, `visual_prompt`, `portrait_prompt`, or `full_body_prompt`!
+4. Keep prompts subject-only (Step 2 Visual Style supplies the rendering medium) on a clean plain neutral studio backdrop with generous headroom and clean PG-13 uninjured appearance.{angle_req}"""
+        else:
+            prompt = f"""Vertex AI blocked image generation for this asset due to third-party content / trademark IP policy.
 Error: {error_message[:300]}
 
 Apply the Trademark-to-Original Character & IP Adaptation skill strictly:
@@ -365,7 +497,7 @@ Replace '{old_name}' with a COMPLETELY ORIGINAL, legally distinct fictional {kin
 1. A fresh original name (`adapted_name` — NEVER reuse any part of the trademarked franchise name).
 2. A completely fresh, non-trademarked color palette (for example, replace red-and-blue webbed superhero suits with charcoal-slate & warm amber or teal & burnished brass).
 3. Completely original costume/gear/mask design with ZERO copyrighted webbing, chest emblems, masks, or studio logos.
-4. Keep prompts subject-only (Step 2 Visual Style supplies the rendering medium) with clean PG-13 uninjured appearance and generous headroom."""
+4. Keep prompts subject-only (Step 2 Visual Style supplies the rendering medium) with clean PG-13 uninjured appearance and generous headroom.{angle_req}"""
         adapted = gemini_service.generate_structured(
             prompt,
             TrademarkAdaptationResponse,
@@ -375,8 +507,8 @@ Replace '{old_name}' with a COMPLETELY ORIGINAL, legally distinct fictional {kin
         )
 
     new_name = (adapted.adapted_name or "").strip()[:120] or old_name
-    new_desc = (adapted.description or "").strip()[:1200] or desc
-    new_vp = sanitize_rai_visual_hazards((adapted.visual_prompt or "").strip()[:2500] or new_desc)
+    new_desc = _sanitize_heal_issue_text((adapted.description or "").strip()[:1200] or desc)
+    new_vp = sanitize_rai_visual_hazards(_sanitize_heal_issue_text((adapted.visual_prompt or "").strip()[:2500] or new_desc))
 
     upd_kwargs: dict[str, Any] = {
         "name": new_name,
@@ -753,6 +885,24 @@ def generate_asset_image(
     # For Character assets, ALWAYS route through the dedicated Character Portrait pipeline so
     # portrait_media_id, portrait_version, and portrait_prompt stay 100% in sync (fixes Fix & Regenerate!).
     if asset["kind"] == "character":
+        prior_qa = asset.get("qa_report") if isinstance(asset.get("qa_report"), dict) else {}
+        pre_adapted_note = ""
+        pre_adapted = False
+        if use_qa_patch and _is_celebrity_likeness_qa_fail(prior_qa):
+            err_ctx = "; ".join(
+                [str(prior_qa.get("summary") or "").strip(), *[str(i).strip() for i in (prior_qa.get("issues") or []) if str(i).strip()]]
+            ).strip()
+            adapted = adapt_trademark_asset_to_original(
+                project,
+                asset,
+                error_message=err_ctx,
+                reason="celebrity_likeness",
+            )
+            asset = adapted["asset"]
+            pre_adapted = True
+            pre_adapted_note = adapted["adaptation_note"]
+            prompt = ensure_character_profile(asset, project)["portrait_prompt"]
+
         res = generate_character_portrait(
             project_id,
             asset_id,
@@ -762,13 +912,15 @@ def generate_asset_image(
             preloaded_style=preloaded_style,
         )
         qa_rep = res["qa_report"]
+        was_adapted = bool(res.get("trademark_adapted")) or pre_adapted
+        final_adapt_note = res.get("trademark_adaptation_note") or pre_adapted_note
         heal_note = " (auto-healed)" if res.get("auto_healed") else ""
-        adapt_note = f" ({res['trademark_adaptation_note']})" if res.get("trademark_adaptation_note") else ""
+        adapt_note = f" ({final_adapt_note})" if final_adapt_note else ""
         return {
             "asset": res["asset"],
             "qa_report": qa_rep,
-            "auto_healed": bool(res.get("auto_healed")),
-            "trademark_adapted": bool(res.get("trademark_adapted")),
+            "auto_healed": bool(res.get("auto_healed")) or pre_adapted,
+            "trademark_adapted": was_adapted,
             "message": f"Generated {res['asset']['name']} Portrait (QA: {qa_rep['status'].upper()}){heal_note}{adapt_note}",
         }
 
@@ -1252,12 +1404,19 @@ def build_character_portrait_prompt(
     gen_from = (visual_cfg.get("generated_from_prompt") or "").strip()
     prompt_in_sync = bool(step2_prompt) and (not gen_from or gen_from == step2_prompt)
     dna_text = _format_style_dna_text(visual_cfg.get("analysis"))
-    name = asset.get("name", "Character")
     clean_pp = _sanitize_asset_subject_prompt(portrait_prompt, "character", view="portrait")
+    wants_three_quarter = bool(re.search(r"\b(3/4|three[-\s]?quarter)\b", clean_pp, re.IGNORECASE))
+    angle_directive = (
+        "STRICT THREE-QUARTER (3/4) CAMERA ANGLE: angle the character's head, nose, and shoulders clearly "
+        "30–40 degrees off-axis to one side (NOT a straight-on symmetrical passport headshot), showing one cheek "
+        "and far ear naturally receding into depth"
+        if wants_three_quarter
+        else "front or slight 3/4 view"
+    )
 
     framing_guard = (
         "CHARACTER PORTRAIT (IMAGE 1 OF 2 — FACE & HAIR ANCHOR): Render ONE single medium-close portrait "
-        "(framed comfortably from mid-chest/upper-torso up, front or slight 3/4 view) centered on a clean, plain, "
+        f"(framed comfortably from mid-chest/upper-torso up; {angle_directive}) centered on a clean, plain, "
         "softly textured neutral studio backdrop. CRITICAL HEADROOM: pull the camera far enough back to leave at least "
         "15–20% empty open studio backdrop margin ABOVE the very highest tip of any pointed hat, crown, tall hair, or "
         "ears so NOTHING ever touches or clips the top edge of the widescreen frame. "
@@ -1269,13 +1428,15 @@ def build_character_portrait_prompt(
         "style reference into the background — keep the backdrop a pure uncluttered neutral studio surface. "
         "STRICT SINGLE PERSPECTIVE: zero split-screen, zero turnaround lineup, zero extra people, zero text labels or watermarks."
     )
+    # Never inject the character's proper name into the image-generation prompt header so franchise or
+    # celebrity-associated names (e.g., movie characters) never bias the model toward a real living actor's likeness.
     if has_style_reference_image and visual_cfg.get("source_type") in ("image", "video"):
         dna_note = f" Visual Style DNA: {dna_text}" if dna_text else ""
         return (
             "STRICT VISUAL STYLE TRANSFER: Use the attached Step 2 Master Style Key image STRICTLY for its rendering "
             f"medium, brushwork/surface texture, lighting, and color palette 100%.{dna_note} "
             "IGNORE all architecture, stone arches, candles, walls, or objects shown inside the style reference image. "
-            f"{framing_guard}\n\nCharacter Portrait ({name}): {clean_pp}"
+            f"{framing_guard}\n\nCharacter Portrait: {clean_pp}"
         )
     if has_style_reference_image:
         style_only = _strip_showcase_scene_nouns(step2_prompt) if prompt_in_sync else ""
@@ -1289,15 +1450,15 @@ def build_character_portrait_prompt(
             "STRICT VISUAL STYLE MATCH: Use the attached Step 2 Master Style Key image STRICTLY for its rendering "
             f"medium, brushwork/surface texture, lighting, and color palette 100%{style_clause}. "
             "IGNORE all architecture, stone arches, candles, walls, or objects shown inside the style reference image. "
-            f"{framing_guard}\n\nCharacter Portrait ({name}): {clean_pp}"
+            f"{framing_guard}\n\nCharacter Portrait: {clean_pp}"
         )
     if step2_prompt:
         style_only = _strip_showcase_scene_nouns(step2_prompt) or step2_prompt
         return (
             f'STRICT VISUAL STYLE: Render strictly in this Step 2 Visual Style: "{style_only}". '
-            f"{framing_guard}\n\nCharacter Portrait ({name}): {clean_pp}"
+            f"{framing_guard}\n\nCharacter Portrait: {clean_pp}"
         )
-    return f"{framing_guard}\n\nCharacter Portrait ({name}): {clean_pp}"
+    return f"{framing_guard}\n\nCharacter Portrait: {clean_pp}"
 
 
 def build_character_full_body_prompt(
@@ -1314,14 +1475,13 @@ def build_character_full_body_prompt(
     step2_prompt = (visual_cfg.get("prompt") or "").strip()
     dna_text = _format_style_dna_text(visual_cfg.get("analysis"))
     dna_note = f" Visual Style DNA: {dna_text}" if dna_text else ""
-    name = asset.get("name", "Character")
     clean_fb = _sanitize_asset_subject_prompt(full_body_prompt, "character", view="full_body")
 
     ref_clauses: list[str] = []
     if has_portrait_reference_image and not has_style_reference_image:
         # Preferred Portrait-First mode: Portrait already carries BOTH exact face AND Step 2 medium + clean studio backdrop!
         ref_clauses.append(
-            f"Use the attached Portrait of {name} as the STRICT FACIAL IDENTITY, COSTUME, AND VISUAL STYLE REFERENCE: "
+            "Use the attached Character Portrait as the STRICT FACIAL IDENTITY, COSTUME, AND VISUAL STYLE REFERENCE: "
             "preserve the EXACT same face, eyes, hair, age, upper outfit, rendering medium, brushwork/surface texture, "
             f"lighting, color palette, and clean plain neutral studio backdrop 100% with zero face drift.{dna_note}"
         )
@@ -1331,7 +1491,7 @@ def build_character_full_body_prompt(
             f"brushwork/texture, lighting, and color palette — IGNORE all rooms, arches, and candles in it.{dna_note}"
         )
         ref_clauses.append(
-            f"Use the second attached image (Portrait of {name}) as the STRICT FACIAL IDENTITY & BACKDROP REFERENCE: "
+            "Use the second attached image (Character Portrait) as the STRICT FACIAL IDENTITY & BACKDROP REFERENCE: "
             "preserve the EXACT same face, eyes, hair, age, upper outfit, and clean plain studio backdrop 100%."
         )
     elif has_style_reference_image:
@@ -1353,7 +1513,7 @@ def build_character_full_body_prompt(
         "uninjured PG-13 appearance (never resembling any real public figure, celebrity, or copyrighted franchise hero). "
         "STRICT SINGLE PERSPECTIVE: zero split-screen, zero turnaround lineup, zero inset portrait box, zero extra people, zero text labels."
     )
-    return " ".join(ref_clauses + [framing_guard]) + f"\n\nCharacter Full Body ({name}): {clean_fb}"
+    return " ".join(ref_clauses + [framing_guard]) + f"\n\nCharacter Full Body: {clean_fb}"
 
 
 def generate_character_portrait(
@@ -1447,7 +1607,67 @@ def generate_character_portrait(
             visual_cfg=visual_cfg,
             subject_prompt_override=clean_p,
         )
-        if auto_heal and _needs_auto_heal(qa_report):
+        if auto_heal and _is_celebrity_likeness_qa_fail(qa_report) and not trademark_adapted:
+            err_ctx = "; ".join(
+                [str(qa_report.get("summary") or "").strip(), *[str(i).strip() for i in (qa_report.get("issues") or []) if str(i).strip()]]
+            ).strip()
+            logger.info(
+                "Vision QA caught celebrity likeness on %s (%s); redesigning into original non-celebrity character.",
+                asset["name"],
+                err_ctx[:180],
+            )
+            try:
+                adapted = adapt_trademark_asset_to_original(
+                    project,
+                    asset,
+                    error_message=err_ctx,
+                    reason="celebrity_likeness",
+                )
+                asset = adapted["asset"]
+                profile = ensure_character_profile(asset, project)
+                clean_p = _sanitize_asset_subject_prompt(profile["portrait_prompt"], "character", view="portrait")
+                profile["portrait_prompt"] = clean_p
+                trademark_adapted = True
+                trademark_note = adapted["adaptation_note"]
+                rebuilt_compiled = build_character_portrait_prompt(
+                    project,
+                    asset,
+                    clean_p,
+                    has_style_reference_image=bool(style_ref_bytes),
+                )
+                # Also carry over any non-likeness framing/angle fix (such as 3/4 view drift) on the fresh prompt
+                angle_or_frame_qa = {
+                    k: v
+                    for k, v in qa_report.items()
+                    if k not in ("rai_safety_status", "issues", "summary", "suggested_prompt_patch")
+                }
+                if any(
+                    tok in err_ctx.lower()
+                    for tok in ("3/4", "three-quarter", "three quarter", "straight-on", "headshot", "angle")
+                ):
+                    angle_or_frame_qa["issues"] = ["Enforce true three-quarter (3/4) camera angle instead of a straight-on headshot."]
+                    rebuilt_compiled = _build_heal_prompt(rebuilt_compiled, angle_or_frame_qa, "character", view="portrait")
+                img2, mime2 = _call_generate_image(
+                    rebuilt_compiled,
+                    aspect_ratio=aspect_ratio,
+                    reference_images=ref_images,
+                    fast_image=fast_image,
+                )
+                qa2 = _inspect_asset_bytes_qa(
+                    project,
+                    asset,
+                    (img2, mime2),
+                    view="portrait",
+                    style_key_bytes=style_ref_bytes,
+                    visual_cfg=visual_cfg,
+                    subject_prompt_override=clean_p,
+                )
+                if _qa_rank(qa2) >= _qa_rank(qa_report) or qa2.get("rai_safety_status") == "pass":
+                    img_bytes, mime, qa_report = img2, mime2, qa2
+                    auto_healed = True
+            except Exception as exc:
+                logger.warning("Celebrity-likeness original redesign retry failed for %s: %s", asset["name"], exc)
+        elif auto_heal and _needs_auto_heal(qa_report):
             logger.info(
                 "Auto-healing Portrait for %s after QA caught: %s",
                 asset["name"],

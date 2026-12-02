@@ -26,12 +26,12 @@ Vertex AI image and video models reject copyrighted third-party characters with 
 - **Distinct Original Costume & Gear**: Replace iconic trademark patterns, masks, and emblems (webbed masks, spider/bat/S-shield chest insignias, lightsabers, copyright helmets) with original functional details (e.g., a hooded parkour windbreaker, matte charcoal half-visor goggles, woven kinetic grapple gauntlets, weathered canvas messenger strap, or glowing amber prism baton).
 - **Preserve the Story's Heart**: Keep the creator's exact humor, voice rhythm, personality, physical agility, relationships, and plot beats 100% intact — only the copyrighted IP identity and visual costume are replaced with an original creation.
 
-### 2. Automatic Step 3 Self-Heal on `IMAGE_PROHIBITED_CONTENT`
-If an existing project already contains a trademarked asset (or triggers `IMAGE_PROHIBITED_CONTENT` / *"interests of third-party content providers"* during Step 3 Portrait, Full Body, Prop, or Location generation):
-1. Detect the third-party IP block immediately on the first failure.
-2. Redesign the asset into an **original non-trademarked character or prop** (fresh original name, fresh palette, fresh costume/motif, zero copyrighted patterns or studio logos) while preserving the scene's narrative role and acting style.
-3. Update the asset record (`name`, `description`, `visual_prompt`, `portrait_prompt`, `full_body_prompt`) and synchronize any scene prompts that named the trademarked character so Step 3 Full Body and Step 4 Omni video clips also generate cleanly with zero IP blocks.
-4. Retry image generation once automatically with the original adapted design and clearly inform the creator of the replacement name/design.
+### 2. Automatic Step 3 Self-Heal on `IMAGE_PROHIBITED_CONTENT` or Celebrity/Actor Likeness QA Failure
+If an existing project already contains a trademarked asset (or triggers `IMAGE_PROHIBITED_CONTENT` / *"interests of third-party content providers"* during Step 3 image generation, OR triggers a Step 3 Vision QA `rai_safety_status="fail"` because the generated portrait resembles a recognizable real movie actor/celebrity):
+1. Detect the third-party IP block or celebrity-likeness QA failure immediately.
+2. Redesign the asset into a **genuinely original non-trademarked, non-celebrity character or prop** (breaking the memorized actor/franchise visual cluster with a fresh original name, changed hair color/texture, distinct facial geometry & eyewear/costume palette, zero copyrighted scars/patterns/emblems, and ZERO mentions of any real actor name).
+3. Update the asset record (`name`, `description`, `visual_prompt`, `portrait_prompt`, `full_body_prompt`) and synchronize any scene prompts that named the trademarked character so Step 3 Full Body and Step 4 Omni video clips also generate cleanly with zero IP or prominent-individual blocks.
+4. Retry image generation automatically with the original adapted design (preserving any requested three-quarter 3/4 camera angle) and clearly inform the creator of the replacement name/design.
 
 ### 3. Trademarked Props, Logos & Branded Sets
 - Replace copyrighted brand logos, franchise vehicles, and studio emblems with tactile, generic, or original fictional equivalents (e.g., *"neon neighborhood slice-shop sign reading 'MIDNIGHT SLICE'"*, *"vintage matte-teal city courier scooter"*, *"scuffed brass utility grapple reel"*).
