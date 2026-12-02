@@ -1126,14 +1126,34 @@ def test_nano_banana_pro_anti_scene_bleed_portrait_lock_and_auto_heal(
         assert "wizarding study" not in prop_compiled
         assert "Gothic stone gallery" not in prop_compiled
 
-        # 2. Legacy contradictory character portrait prompt ("Close-up ... Single full-body ...") is auto-sanitized
+        # 2. Legacy contradictory & corrupted character portrait prompts are auto-sanitized without mid-word slicing
         dirty_char = dict(char_asset)
         dirty_char["character_profile"] = {
             "portrait_prompt": "Close-up head-and-shoulders portrait of Harry: Single full-body front-three-quarter portrait of an 11-year-old boy with round glasses."
         }
         cleaned_prof = ensure_character_profile(dirty_char, p_obj)
         assert "full-body" not in cleaned_prof["portrait_prompt"].lower()
+        assert "rter" not in cleaned_prof["portrait_prompt"].lower()
         assert "round glasses" in cleaned_prof["portrait_prompt"].lower()
+
+        corrupt_char = dict(char_asset)
+        corrupt_char["character_profile"] = {
+            "portrait_prompt": "Close-up head-and-shoulders portrait of Professor Dumbledore: rter portrait of a tall wizard"
+        }
+        repaired_prof = ensure_character_profile(corrupt_char, p_obj)
+        assert "rter" not in repaired_prof["portrait_prompt"].lower()
+        assert "generous empty headroom" in repaired_prof["portrait_prompt"].lower()
+
+        # 2B. Auto-heal fires on warn/framing/identity defects too, not just fail
+        assert af_mod._needs_auto_heal({"status": "warn", "framing_status": "fail", "issues": ["Hat tip clipped at top edge"]})
+        assert af_mod._needs_auto_heal({"status": "warn", "identity_status": "warn", "issues": ["Raised nose bridge instead of slit nostrils"]})
+        heal_hat = af_mod._build_heal_prompt(
+            "BASE",
+            {"status": "warn", "framing_status": "fail", "issues": ["Tip of pointed hat clipped at upper edge"]},
+            "character",
+            view="portrait",
+        )
+        assert "CRITICAL HEADROOM & CAMERA PULLBACK FIX" in heal_hat
 
         # 3. Auto-Heal retry on QA FAIL + Portrait-only reference conditioning for Full Body (in non-mock mode with stubbed Gemini calls)
         monkeypatch.setenv("STUDIO_MOCK_MODE", "false")
@@ -1207,6 +1227,24 @@ def test_nano_banana_pro_anti_scene_bleed_portrait_lock_and_auto_heal(
         assert "NO candles, NO stone arches, NO walls, NO rooms" in gen_calls[1]["prompt"]
         # Portrait QA included view-aware portrait guidance so lower-body details aren't penalized
         assert "VIEW CONTEXT — IMAGE 1 (HEAD-AND-SHOULDERS PORTRAIT)" in qa_calls[0]["qa_prompt"]
+
+        # 3C. Calling generate_asset_image on a Character updates portrait_media_id in lockstep with media_id!
+        qa_sequence.append(
+            VisionQAReport(status="pass", style_consistency_score=96, summary="Patched portrait clean.")
+        )
+        res_char_fix = generate_asset_image(pid, char_asset["id"], prompt_override="Updated portrait prompt with generous headroom")
+        assert res_char_fix["asset"]["media_id"] == res_char_fix["asset"]["character_profile"]["portrait_media_id"]
+
+        # 3D. Manual "✓ Keep Anyway" approval overrides prior warn status cleanly
+        db_module.db.update_asset(char_asset["id"], qa_status="warn", approved=0)
+        r_keep = client.post(
+            f"/api/projects/{pid}/assets/{char_asset['id']}/update",
+            headers=headers,
+            json={"approved": True},
+        )
+        assert r_keep.status_code == 200
+        assert r_keep.json()["asset"]["approved"] == 1
+        assert r_keep.json()["asset"]["qa_status"] == "pass"
 
 
 

@@ -2694,8 +2694,8 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     try {
       const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/generate-character`, {
         mode,
-        portrait_prompt: charPortraitInp ? charPortraitInp.value.trim() : undefined,
-        full_body_prompt: charFullBodyInp ? charFullBodyInp.value.trim() : undefined,
+        portrait_prompt: payload.portrait_prompt || (charPortraitInp ? charPortraitInp.value.trim() : undefined),
+        full_body_prompt: payload.full_body_prompt || (charFullBodyInp ? charFullBodyInp.value.trim() : undefined),
         include_video: mode === "reel" || Boolean(payload.include_video),
         include_voice_preview: Boolean(payload.include_voice_preview),
         duration_sec: 3,
@@ -2784,30 +2784,52 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       "div",
       { className: "qa-alert" },
       el("div", { text: qa.summary }),
-      qa.suggested_prompt_patch || isMultiPerspectiveQA
-        ? el(
-            "div",
-            { className: "btn-row" },
-            isMultiPerspectiveQA
-              ? el("button", {
-                  type: "button",
-                  className: "btn btn-primary btn-sm",
-                  disabled: isGenerating,
-                  text: isGenerating ? "Splitting..." : "Split into 2 Views",
-                  onClick: () => triggerSplitAssetViews(),
-                })
-              : null,
-            qa.suggested_prompt_patch
-              ? el("button", {
-                  type: "button",
-                  className: isMultiPerspectiveQA ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
-                  disabled: isGenerating,
-                  text: isGenerating ? "Fixing..." : "Fix & Regenerate",
-                  onClick: () => triggerSingleAssetGenerate({ use_qa_patch: true }),
-                })
-              : null
-          )
-        : null
+      el(
+        "div",
+        { className: "btn-row" },
+        isMultiPerspectiveQA
+          ? el("button", {
+              type: "button",
+              className: "btn btn-primary btn-sm",
+              disabled: isGenerating,
+              text: isGenerating ? "Splitting..." : "Split into 2 Views",
+              onClick: () => triggerSplitAssetViews(),
+            })
+          : null,
+        qa.suggested_prompt_patch
+          ? el("button", {
+              type: "button",
+              className: isMultiPerspectiveQA ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
+              disabled: isGenerating,
+              text: isGenerating ? "Fixing..." : "Fix & Regenerate",
+              onClick: () => {
+                if (isCharacter) {
+                  triggerGenerateCharacterPersona({
+                    mode: "portrait",
+                    portrait_prompt: qa.suggested_prompt_patch,
+                  });
+                } else {
+                  triggerSingleAssetGenerate({ use_qa_patch: true });
+                }
+              },
+            })
+          : null,
+        el("button", {
+          type: "button",
+          className: "btn btn-ghost btn-sm",
+          disabled: isGenerating,
+          text: "✓ Keep Anyway",
+          onClick: async () => {
+            try {
+              await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, { approved: true });
+              await refreshWorkspace();
+              showToast(`Approved ${asset.name}.`);
+            } catch (err) {
+              showToast(err.message || `Could not approve ${asset.name}.`, true);
+            }
+          },
+        })
+      )
     );
   }
 

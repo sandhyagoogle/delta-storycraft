@@ -104,6 +104,14 @@ async def update_asset(
         fields.pop("kind", None)
     if "approved" in fields:
         fields["approved"] = int(bool(fields["approved"]))
+        # Manual director approval ("✓ Keep Anyway") overrides prior QA warnings cleanly
+        if fields["approved"] == 1:
+            fields["qa_status"] = "pass"
+            if existing["kind"] == "character":
+                profile = ensure_character_profile(existing, project)
+                if profile.get("full_body_media_id"):
+                    profile["full_body_qa_status"] = "pass"
+                fields["character_profile_json"] = json.dumps(profile)
 
     effective_kind = fields.get("kind") or existing["kind"]
     if effective_kind == "character" and (

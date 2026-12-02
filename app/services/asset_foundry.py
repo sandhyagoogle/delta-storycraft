@@ -33,19 +33,23 @@ from app.services.style_studio import analyze_visual_style_reference, get_normal
 logger = logging.getLogger("storycraft.foundry")
 
 _FULL_BODY_PHRASE_RE = re.compile(
-    r"\b(?:one\s+)?(?:a\s+)?(?:single\s+)?full[-\s]?body\s+(?:front[-\s]?three[-\s]?quarter\s+|front[-\s]?3/4\s+|standing\s+)?(?:character\s+)?(?:portrait|view|figure|shot)?\b|\bhead[-\s]?to[-\s]?toe\b",
+    r"\b(?:one\s+|a\s+)?(?:single\s+)?full[-\s]?body\s+(?:front[-\s]?(?:three[-\s]?quarter|3/4)\s+|standing\s+)?(?:character\s+)?(?:portrait|view|figure|shot)?\b|\bhead[-\s]?to[-\s]?toe\b",
     re.IGNORECASE,
 )
 _CLOSE_UP_PHRASE_RE = re.compile(
-    r"\b(?:tight\s+)?(?:close[-\s]?up\s+)?head[-\s]?and[-\s]?shoulders\s*(?:front\s+three[-\s]?quarter\s+|front\s+3/4\s+)?(?:portrait|crop|view)?\b",
+    r"\b(?:tight\s+)?(?:close[-\s]?up\s+)?head[-\s]?and[-\s]?shoulders\s*(?:front[-\s]?(?:three[-\s]?quarter|3/4)\s+)?(?:portrait|crop|view)?\b",
     re.IGNORECASE,
 )
+# Only strip clean sentence/clause-bounded legacy medium preambles — NEVER slice mid-word!
 _LEGACY_STYLE_META_RE = re.compile(
-    r"(?:rendered\s+in\s+the\s+exact\s+|richly\s+textured\s+|hand[-\s]?painted\s+|painterly\s+)?"
-    r"(?:digital\s+|stylized\s+)?(?:oil[-\s]?and[-\s]?gouache|oil[-\s]?painting|oil|gouache|watercolor|fantasy|storybook)?\s*"
-    r"(?:illustration|medium|style|painting)?\s*"
-    r"matching\s+(?:the\s+)?(?:visible\s+|rich\s+|exact\s+)?[^.;:\n]{0,160}"
-    r"(?:image\s*1|step\s*2\s+(?:visual\s+)?style(?:\s+reference)?|visual\s+style\s+reference|style\s+reference)[^.;:\n]{0,60}[.,:;]?\s*",
+    r"(?:^|(?<=:\s)|(?<=\.\s))"
+    r"(?:rendered\s+in\s+the\s+exact\s+|richly\s+textured\s+|hand[-\s]?painted\s+|painterly\s+)"
+    r"[^.;:\n]{0,180}?\b(?:image\s*1|step\s*2\s+(?:visual\s+)?style(?:\s+reference)?|visual\s+style\s+reference|style\s+reference)\b"
+    r"[^.;:\n]{0,40}[.;:]\s*",
+    re.IGNORECASE,
+)
+_CORRUPT_PORTRAIT_FRAGMENT_RE = re.compile(
+    r":\s*(?:rter\b|ter\b|er\b|of\s+a\b|richly\s+textured\s+of\b|rendered\s+in\s+the\s+exact\b)",
     re.IGNORECASE,
 )
 _SHOWCASE_SCENE_CUT_RE = re.compile(
@@ -129,42 +133,66 @@ def _ensure_visual_style_dna(
     return None
 
 
-def _qa_rank(report: dict[str, Any]) -> tuple[int, int]:
-    """Rank QA outcomes so auto-healing always keeps the cleanest render (pass > warn > fail, then higher score)."""
+def _qa_rank(report: dict[str, Any]) -> tuple[int, int, int]:
+    """Rank QA outcomes so auto-healing always keeps the cleanest render (pass > warn > fail, clean axes, higher score)."""
     order = {"pass": 2, "warn": 1, "fail": 0}
     status_rank = order.get(str(report.get("status") or "fail").lower(), 0)
     if report.get("multi_perspective_detected"):
         status_rank = min(status_rank, 0)
+    axes_score = sum(
+        order.get(str(report.get(k) or "pass").lower(), 1)
+        for k in ("identity_status", "style_status", "framing_status", "stray_figures_status")
+    )
     score = int(report.get("style_consistency_score") or 0)
-    return (status_rank, score)
+    return (status_rank, axes_score, score)
 
 
 def _needs_auto_heal(report: dict[str, Any]) -> bool:
-    """Return True when Vision QA caught a hard failure worth 1 automatic self-healing retry."""
+    """Return True whenever Vision QA caught ANY actionable fail/warn defect worth 1 automatic self-healing retry."""
     if not isinstance(report, dict):
         return False
     return (
-        report.get("status") == "fail"
+        report.get("status") in ("fail", "warn")
         or bool(report.get("multi_perspective_detected"))
-        or report.get("stray_figures_status") == "fail"
-        or report.get("style_status") == "fail"
+        or any(
+            report.get(k) in ("fail", "warn")
+            for k in ("identity_status", "style_status", "framing_status", "stray_figures_status")
+        )
     )
 
 
 def _build_heal_prompt(base_compiled_prompt: str, qa_report: dict[str, Any], kind: str, *, view: str = "default") -> str:
     """Append surgical QA-driven corrections to the compiled prompt for 1 automatic self-healing retry."""
     issues = [str(i).strip() for i in (qa_report.get("issues") or []) if str(i).strip()][:4]
+    summary = str(qa_report.get("summary") or "").strip()
+    issue_blob = f"{summary} {' '.join(issues)}".lower()
     raw_patch = str(qa_report.get("suggested_prompt_patch") or "").strip()
     clean_patch = _sanitize_asset_subject_prompt(raw_patch, kind, view=view) if raw_patch else ""
     fixes: list[str] = []
     if issues:
         fixes.append("DEFECTS TO ELIMINATE 100%: " + "; ".join(issues))
+    elif summary and qa_report.get("status") != "pass":
+        fixes.append(f"DEFECT TO ELIMINATE 100%: {summary}")
     if clean_patch:
         fixes.append(f"REFINED SUBJECT DIRECTION: {clean_patch[:520]}")
     if qa_report.get("multi_perspective_detected"):
         fixes.append(
             "CRITICAL SINGLE-VIEW FIX: Render ONE enclosed continuous perspective only — ZERO cutaway walls, "
             "ZERO exterior staircase/hallway beside an interior room, ZERO split-screen, ZERO turnaround lineup."
+        )
+    if qa_report.get("framing_status") in ("fail", "warn") or any(
+        k in issue_blob for k in ("clip", "crop", "headroom", "top edge", "hat", "cap", "tight")
+    ):
+        fixes.append(
+            "CRITICAL HEADROOM & CAMERA PULLBACK FIX: Zoom the camera 25–30% FURTHER BACK (medium upper-torso framing "
+            "instead of a tight close-up) so the ENTIRE tall pointed hat, hair, crown, or head fits comfortably inside "
+            "the frame with at least 18% empty studio backdrop margin ABOVE its very highest tip — ZERO top-edge clipping."
+        )
+    if qa_report.get("identity_status") in ("fail", "warn"):
+        fixes.append(
+            "CRITICAL ANATOMICAL & IDENTITY FIX: Strictly enforce every physical/facial trait described in the defects "
+            "above — NEVER fall back to default human facial anatomy when non-human, spectral, or specific signature "
+            "features (such as completely flat snake-like vertical slit nostrils with zero nose bridge) are requested."
         )
     if qa_report.get("style_status") in ("fail", "warn"):
         fixes.append(
@@ -407,9 +435,11 @@ Subject prompt: {subj_prompt}
 
 Audit strictly across every axis (`identity_status`, `style_status`, `framing_status`, `stray_figures_status`):
 1. UNINTENDED SUBJECTS / GHOST PEOPLE (CRITICAL FAIL -> stray_figures_status=fail): For props (e.g., balloon baskets, vehicles, garments, artifacts) and locations, are there ANY tiny stray people, passengers, silhouettes, invisible wearers, tabletop diorama box edges, or hands that shouldn't be there? For characters, are there extra unintended background figures or unrequested background rooms/candles copied from the style reference?
-2. ARCHETYPE DRIFT (FAIL -> identity_status=fail): Did a historical/story character collapse into a cliché (e.g., Santa Claus) or miss exclusive visual markers appropriate to this view?
+2. ARCHETYPE DRIFT (FAIL -> identity_status=fail): Did a historical/story character collapse into a cliché (e.g., Santa Claus) or miss a critical signature visual marker appropriate to this view?
 3. STEP 2 VISUAL STYLE COHESION (FAIL if different medium/rendering style -> style_status=fail, WARN if minor palette drift): Does the rendering medium, texture, line work, color palette, and lighting strictly match Image 1 (the Step 2 Visual Style)?
-4. SINGLE PERSPECTIVE & FRAMING (CRITICAL FAIL -> framing_status=fail, status=fail, multi_perspective_detected=true if multiple perspectives appear): Does the image depict ONE single coherent camera perspective? IMMEDIATELY FAIL if it combines two views in one frame — such as an exterior + cutaway interior side-by-side, an exposed exterior staircase/hallway beside an enclosed interior cupboard/room, a split-screen, a picture-in-picture inset, or a multi-angle character turnaround lineup. Also check generous headroom (no cropped hair/hat), edge-to-edge set visibility, unobstructed subject, and ZERO text labels ('FRONT', '3/4') or watermarks.
+4. SINGLE PERSPECTIVE & FRAMING (CRITICAL FAIL -> framing_status=fail, status=fail, multi_perspective_detected=true if multiple perspectives appear): Does the image depict ONE single coherent camera perspective? IMMEDIATELY FAIL if it combines two views in one frame — such as an exterior + cutaway interior side-by-side, an exposed exterior staircase/hallway beside an enclosed interior cupboard/room, a split-screen, a picture-in-picture inset, or a multi-angle character turnaround lineup. Also check that the top of hair/hat is NOT clipped, set fills edge-to-edge, subject is unobstructed, and ZERO text labels ('FRONT', '3/4') or watermarks appear.
+
+PRAGMATIC PRODUCTION STANDARD: Mark `status="pass"` whenever the image is genuinely production-ready as a Step 4 video reference (accurate subject identity, matched rendering medium, clean single perspective, zero stray people, and intact unclipped head/hat). Do NOT flag `warn` over tiny subjective brush variations, slight neutral-backdrop texture/lines, or minor non-critical nuances that will not hurt Step 4 video generation. Reserve `warn`/`fail` strictly for real visible defects.
 
 If status is warn or fail, write a clean SUBJECT-ONLY `suggested_prompt_patch` (narrative prose for ONE single coherent perspective, zero cutaway, clean neutral studio backdrop for props/characters, zero text labels, and ZERO hardcoded rendering-medium words like 'oil painting' or '35mm photo' so Step 2 Visual Style always governs the medium) that fixes every defect explicitly."""
 
@@ -492,6 +522,24 @@ def generate_asset_image(
         prompt = _sanitize_asset_subject_prompt(asset["qa_report"]["suggested_prompt_patch"], asset["kind"])
     elif prompt_override and prompt_override.strip():
         prompt = prompt_override.strip()
+
+    # For Character assets, ALWAYS route through the dedicated Character Portrait pipeline so
+    # portrait_media_id, portrait_version, and portrait_prompt stay 100% in sync (fixes Fix & Regenerate!).
+    if asset["kind"] == "character":
+        res = generate_character_portrait(
+            project_id,
+            asset_id,
+            portrait_prompt=prompt,
+            auto_heal=auto_heal,
+        )
+        qa_rep = res["qa_report"]
+        heal_note = " (auto-healed)" if res.get("auto_healed") else ""
+        return {
+            "asset": res["asset"],
+            "qa_report": qa_rep,
+            "auto_healed": bool(res.get("auto_healed")),
+            "message": f"Generated {asset['name']} Portrait with Nano Banana Pro (QA: {qa_rep['status'].upper()}){heal_note}",
+        }
 
     next_version = int(asset.get("version") or 0) + 1
     aspect_ratio = project.get("aspect_ratio") or "16:9"
@@ -872,19 +920,20 @@ def ensure_character_profile(
     clean_desc = _sanitize_asset_subject_prompt(desc, "character", view="portrait")
 
     raw_pp = (profile.get("portrait_prompt") or "").strip()
-    if not raw_pp:
-        profile["portrait_prompt"] = (
-            f"Close-up head-and-shoulders portrait of {name}: {clean_desc}. "
-            "Front slight 3/4 gaze with generous headroom above hair or hat, clear facial features, eyes, "
-            "hair, expression, and collar/shoulders on a clean plain neutral studio backdrop."
-        )
+    clean_default_pp = (
+        f"Medium-close upper-chest portrait of {name}: {clean_desc}. "
+        "Front slight 3/4 gaze framed with generous empty headroom above the entire hair or pointed hat, "
+        "clear facial features, eyes, expression, and collar/shoulders on a clean plain neutral studio backdrop."
+    )
+    if not raw_pp or _CORRUPT_PORTRAIT_FRAGMENT_RE.search(raw_pp):
+        profile["portrait_prompt"] = clean_default_pp
     elif _FULL_BODY_PHRASE_RE.search(raw_pp) or _LEGACY_STYLE_META_RE.search(raw_pp):
-        # Automatically repair legacy character portrait prompts that mixed close-up + full-body or baked-in medium words
+        # Automatically repair legacy character portrait prompts cleanly without chopping mid-word
         repaired_pp = _sanitize_asset_subject_prompt(raw_pp, "character", view="portrait")
-        profile["portrait_prompt"] = repaired_pp or (
-            f"Close-up head-and-shoulders portrait of {name}: {clean_desc}. "
-            "Front slight 3/4 gaze with generous headroom above hair or hat on a clean plain neutral studio backdrop."
-        )
+        if not repaired_pp or _CORRUPT_PORTRAIT_FRAGMENT_RE.search(repaired_pp) or len(repaired_pp) < 40:
+            profile["portrait_prompt"] = clean_default_pp
+        else:
+            profile["portrait_prompt"] = repaired_pp
 
     raw_fb = (profile.get("full_body_prompt") or "").strip()
     if not raw_fb:
@@ -943,14 +992,24 @@ def build_character_portrait_prompt(
     clean_pp = _sanitize_asset_subject_prompt(portrait_prompt, "character", view="portrait")
 
     framing_guard = (
-        "CHARACTER PORTRAIT (IMAGE 1 OF 2 — FACE & HAIR ANCHOR): Render ONE single head-and-shoulders portrait "
-        "(mid-chest up, front or slight 3/4 view) centered on a clean, plain, softly textured neutral studio backdrop "
-        "with GENEROUS HEADROOM above the top of the hair, ears, or pointed hat so nothing is cropped at the upper edge. "
+        "CHARACTER PORTRAIT (IMAGE 1 OF 2 — FACE & HAIR ANCHOR): Render ONE single medium-close portrait "
+        "(framed comfortably from mid-chest/upper-torso up, front or slight 3/4 view) centered on a clean, plain, "
+        "softly textured neutral studio backdrop. CRITICAL HEADROOM: pull the camera far enough back to leave at least "
+        "15–20% empty open studio backdrop margin ABOVE the very highest tip of any pointed hat, crown, tall hair, or "
+        "ears so NOTHING ever touches or clips the top edge of the widescreen frame. "
         "Clearly show exact facial geometry, eyes, age, hair, expression, skin/material texture, and collar/shoulders. "
         "ANTI-SCENE-BLEED: NEVER copy rooms, stone arches, candles, bookshelves, furniture, or landscapes from the "
         "style reference into the background — keep the backdrop a pure uncluttered neutral studio surface. "
         "STRICT SINGLE PERSPECTIVE: zero split-screen, zero turnaround lineup, zero extra people, zero text labels or watermarks."
     )
+    if has_style_reference_image and visual_cfg.get("source_type") in ("image", "video"):
+        dna_note = f" Visual Style DNA: {dna_text}" if dna_text else ""
+        return (
+            "STRICT VISUAL STYLE TRANSFER: Use the attached Step 2 Master Style Key image STRICTLY for its rendering "
+            f"medium, brushwork/surface texture, lighting, and color palette 100%.{dna_note} "
+            "IGNORE all architecture, stone arches, candles, walls, or objects shown inside the style reference image. "
+            f"{framing_guard}\n\nCharacter Portrait ({name}): {clean_pp}"
+        )
     if has_style_reference_image:
         style_only = _strip_showcase_scene_nouns(step2_prompt) if prompt_in_sync else ""
         if dna_text:
@@ -1253,6 +1312,7 @@ Check strictly:
 1. FACIAL IDENTITY & WARDROBE LOCK: Does the full-body character's face, eyes, hair, age, collar/upper garment, and any held item match Image 1 (the Portrait)? Flag unrequested extra props (e.g., an invented wand).
 2. FULL-BODY SINGLE PERSPECTIVE & STUDIO BACKDROP: Is the character shown head-to-toe with generous headroom and full footwear in ONE clean standing view on a plain neutral studio backdrop matching Image 1 (FAIL/WARN if candles, stone arches, rooms, turnaround lineups, split-screens, inset boxes, extra people, or text appear)?
 3. STYLE COHESION: Does the exact rendering medium, brushwork/texture, palette, and lighting match Image 1?
+PRAGMATIC PRODUCTION STANDARD: Mark `status="pass"` when facial identity, wardrobe, head-to-toe framing, medium, and neutral backdrop are genuinely production-ready for Step 4 video. Do NOT flag `warn` over subtle neutral-backdrop brushwork texture or minor non-critical nuances.
 If warn/fail, write a concise subject-only `suggested_prompt_patch` (no hardcoded medium words)."""
         fb_qa = gemini_service.inspect_asset_vision_qa(
             fb_qa_prompt,
