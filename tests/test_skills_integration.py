@@ -2957,7 +2957,7 @@ def test_lyria_music_scoring_3bus_mixer_stems_export_and_backup_restore(
         root = Path(__file__).resolve().parent.parent
         app_js = (root / "app" / "static" / "js" / "app.js").read_text(encoding="utf-8")
         styles_css = (root / "app" / "static" / "styles.css").read_text(encoding="utf-8")
-        for sym in ("Film Music Score", "Generate Score (Lyria)", "Music + Action", "Download Stems (.zip)", "export-stems"):
+        for sym in ("Generate Score", "Music + Action", "Download Stems (.zip)", "export-stems"):
             assert sym in app_js
         for cls in (".badge-music", ".style-music-card", ".music-preview-bar", ".scene-audio-mode-row"):
             assert cls in styles_css

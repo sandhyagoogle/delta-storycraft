@@ -2148,7 +2148,7 @@ function buildStage2StylesView() {
     const freshBtn = el("button", {
       type: "button",
       className: "btn btn-ghost btn-xs",
-      text: "↻ Regenerate Prompt",
+      text: "↻ Refresh",
       title: `Generate a fresh alternative ${label.toLowerCase()} for this story`,
     });
     const steerToggleBtn = el("button", {
@@ -2165,7 +2165,7 @@ function buildStage2StylesView() {
     const applyBtn = el("button", {
       type: "button",
       className: "btn btn-secondary btn-xs",
-      text: "Rewrite",
+      text: "Apply",
     });
 
     async function runRegenerate(feedbackText) {
@@ -2173,7 +2173,7 @@ function buildStage2StylesView() {
       freshBtn.disabled = true;
       applyBtn.disabled = true;
       steerToggleBtn.disabled = true;
-      freshBtn.textContent = "Rewriting...";
+      freshBtn.textContent = "…";
       try {
         const res = await apiPost(`/api/projects/${project.id}/styles/suggest`, {
           target,
@@ -2187,7 +2187,7 @@ function buildStage2StylesView() {
         freshBtn.disabled = false;
         applyBtn.disabled = false;
         steerToggleBtn.disabled = false;
-        freshBtn.textContent = "↻ Regenerate Prompt";
+        freshBtn.textContent = "↻ Refresh";
       }
     }
 
@@ -2553,28 +2553,26 @@ function buildStage2StylesView() {
         })
       );
     }
-  } else {
+  } else if (visualSt.isBusy || visualSt.state === "failed") {
     visualFrame.appendChild(
       buildMediaStatusBlock({
         state: visualSt.state,
         pillText: visualSt.badgeText,
-        title: visualSt.title,
-        subtitle:
-          visualSt.state === "action_needed"
-            ? "Click Generate below or click here to upload an image/video."
-            : visualSt.subtitle,
-        actionLabel:
-          visualSt.state === "action_needed"
-            ? "Generate Visual Key"
-            : visualSt.state === "failed"
-            ? "Retry Generate"
-            : "",
-        onAction:
-          visualSt.state === "action_needed" || visualSt.state === "failed"
-            ? triggerVisualStyleGenerate
-            : null,
+        title: visualSt.state === "failed" ? "Generation failed" : visualSt.title,
+        subtitle: visualSt.subtitle,
+        actionLabel: visualSt.state === "failed" ? "Retry" : "",
+        onAction: visualSt.state === "failed" ? triggerVisualStyleGenerate : null,
         compact: true,
       })
+    );
+  } else {
+    visualFrame.appendChild(
+      el(
+        "div",
+        { className: "style-empty-minimal" },
+        el("span", { className: "style-empty-minimal-title", text: "No keyframe yet" }),
+        el("span", { className: "style-empty-minimal-sub", text: "Click Generate below or drop/click to upload" })
+      )
     );
   }
 
@@ -2594,52 +2592,40 @@ function buildStage2StylesView() {
       { className: "style-card-header" },
       el(
         "div",
-        {},
-        el(
-          "div",
-          { className: "title-with-info" },
-          el("h3", { className: "style-card-title", text: "Visual" }),
-          infoIcon(() => {
-            const m = activeModels();
-            const hasUploaded = visual.source_type === "image" || visual.source_type === "video";
-            return {
-              title: "Visual Style • Models & Skills",
-              stageLabel: "Step 2 of 5 • Visual DNA",
-              summary:
-                "Visual Style anchors your film's rendering medium, color palette, lighting, and lens texture—locking visual cohesion across all Step 3 Cast/Set images and Step 4 Scene videos.",
-              models: [
-                { role: "Prompt Authoring & Refinement", model: m.planner, detail: "Studies the story world (and iconic genre/franchise craft) to write or steer the visual prompt." },
-                { role: "Keyframe Rendering", model: m.image, detail: "Generates the Master Style Key preview image in your project aspect ratio." },
-                { role: "Reference DNA Extraction", model: m.vision_qa, detail: "Extracts transferable medium, palette, and lighting DNA if you upload a reference image/video." },
-              ],
-              skillIds: hasUploaded
-                ? ["story-style-inspiration", "reference-analyzer", "nano-banana-assets"]
-                : ["story-style-inspiration", "nano-banana-assets"],
-              playbookId: project.pacing_template,
-              steps: [
-                "Studies the story's setting, era, emotional tone, and genre lineage to draft a concrete visual prompt.",
-                "Use '↻ Regenerate Prompt' for a fresh artistic angle or 'Refine' to steer the prompt directly.",
-                "Generates a Style Key image via Nano Banana (or extracts Visual DNA from an uploaded image/video).",
-                "Locks the resulting keyframe into Reference Slot #1 for all Cast, Props, Sets, and Omni video clips.",
-              ],
-              facts: [
-                ["Source Mode", visual.source_type || "prompt"],
-                ["Preview Version", visual.media_id ? `v${visual.version || 1} (${visual.media_kind || "image"})` : "Prompt only (not rendered yet)"],
-                ["Extracted Ref DNA", visual.analysis && visual.analysis.style_summary ? "Active" : "None (prompt-driven)"],
-              ],
-              promptLabel: "Inspect Active Visual Style Prompt",
-              promptText: visualPromptInp.value.trim() || visual.prompt || "",
-            };
-          })
-        ),
-        el("p", { className: "style-card-sub", text: `Look, colors, texture • ${activeModels().image}` })
+        { className: "title-with-info" },
+        el("h3", { className: "style-card-title", text: "Visual" }),
+        infoIcon(() => {
+          const m = activeModels();
+          const hasUploaded = visual.source_type === "image" || visual.source_type === "video";
+          return {
+            title: "Visual Style • Models & Skills",
+            stageLabel: "Step 2 of 5 • Visual DNA",
+            summary:
+              visual.suggestion_note
+                ? `Story match: ${visual.suggestion_note} — anchors rendering medium, color palette, and lighting across Cast, Sets, and Scenes.`
+                : "Visual Style anchors your film's rendering medium, color palette, lighting, and lens texture across all Cast, Sets, and Scenes.",
+            models: [
+              { role: "Prompt Authoring & Refinement", model: m.planner, detail: "Studies the story world to write or steer the visual prompt." },
+              { role: "Keyframe Rendering", model: m.image, detail: "Generates the Master Style Key preview image in your project aspect ratio." },
+              { role: "Reference DNA Extraction", model: m.vision_qa, detail: "Extracts transferable medium, palette, and lighting DNA from uploaded references." },
+            ],
+            skillIds: hasUploaded
+              ? ["story-style-inspiration", "reference-analyzer", "nano-banana-assets"]
+              : ["story-style-inspiration", "nano-banana-assets"],
+            playbookId: project.pacing_template,
+            facts: [
+              ["Source", visual.source_type || "prompt"],
+              ["Preview", visual.media_id ? `v${visual.version || 1} (${visual.media_kind || "image"})` : "Not rendered yet"],
+              ["Extracted Ref DNA", visual.analysis && visual.analysis.style_summary ? visual.analysis.style_summary : "None (prompt-driven)"],
+            ],
+            promptLabel: "Inspect Active Visual Style Prompt",
+            promptText: visualPromptInp.value.trim() || visual.prompt || "",
+          };
+        })
       ),
       el("span", { className: visualBadgeCls, text: visualTag })
     ),
     visualFrame,
-    visual.suggestion_note
-      ? el("div", { className: "style-suggestion-note", text: `Story match: ${visual.suggestion_note}` })
-      : null,
     visual.analysis && visual.analysis.style_summary
       ? el("div", { className: "style-dna-note", text: visual.analysis.style_summary })
       : null,
@@ -2654,7 +2640,8 @@ function buildStage2StylesView() {
         el("button", {
           type: "button",
           className: "btn btn-secondary btn-sm",
-          text: "Image / Video",
+          text: "Upload",
+          title: "Upload reference image or video",
           onClick: () => visualFileInp.click(),
         }),
         visual.media_id
@@ -2757,20 +2744,26 @@ function buildStage2StylesView() {
         })
       );
     }
-  } else {
+  } else if (temporalSt.isBusy || temporalSt.state === "failed") {
     temporalFrame.appendChild(
       buildMediaStatusBlock({
         state: temporalSt.state,
-        pillText: temporalSt.state === "action_needed" ? "Not Generated (Optional)" : temporalSt.badgeText,
-        title: temporalSt.title,
-        subtitle:
-          temporalSt.state === "action_needed"
-            ? "Not queued — click Generate below for a 4s motion preview, or upload a video."
-            : temporalSt.subtitle,
-        actionLabel: temporalSt.state === "failed" ? "Retry Generate" : "",
+        pillText: temporalSt.badgeText,
+        title: temporalSt.state === "failed" ? "Generation failed" : temporalSt.title,
+        subtitle: temporalSt.subtitle,
+        actionLabel: temporalSt.state === "failed" ? "Retry" : "",
         onAction: temporalSt.state === "failed" ? triggerTemporalStyleGenerate : null,
         compact: true,
       })
+    );
+  } else {
+    temporalFrame.appendChild(
+      el(
+        "div",
+        { className: "style-empty-minimal" },
+        el("span", { className: "style-empty-minimal-title", text: "Optional 4s motion preview" }),
+        el("span", { className: "style-empty-minimal-sub", text: "Generate below or click to upload reference video" })
+      )
     );
   }
 
@@ -2785,6 +2778,35 @@ function buildStage2StylesView() {
   const canShareVisualVideo =
     visual.media_kind === "video" && Boolean(visual.media_id) && !temporal.shared_with_visual;
 
+  const temporalOptionsDrawer = el(
+    "details",
+    { className: "style-more-toggle" },
+    el("summary", { text: "Options" }),
+    el(
+      "div",
+      { className: "style-more-body btn-row" },
+      el("button", {
+        type: "button",
+        className: "btn btn-ghost btn-xs",
+        text: "Use 1 video for Visual & Motion",
+        onClick: () => sharedVideoInp.click(),
+      }),
+      canShareVisualVideo
+        ? el("button", {
+            type: "button",
+            className: "btn btn-ghost btn-xs",
+            text: "Match Visual Video",
+            onClick: async () => {
+              await apiPost(`/api/projects/${project.id}/styles/update`, {
+                temporal_use_visual_video: true,
+              });
+              await refreshWorkspace();
+            },
+          })
+        : null
+    )
+  );
+
   const temporalCard = el(
     "div",
     { className: "panel style-card" },
@@ -2793,54 +2815,42 @@ function buildStage2StylesView() {
       { className: "style-card-header" },
       el(
         "div",
-        {},
-        el(
-          "div",
-          { className: "title-with-info" },
-          el("h3", { className: "style-card-title", text: "Temporal" }),
-          infoIcon(() => {
-            const m = activeModels();
-            const hasUploaded = temporal.source_type === "video" && Boolean(temporal.media_id);
-            return {
-              title: "Temporal Style • Motion & Pacing",
-              stageLabel: "Step 2 of 5 • Temporal DNA",
-              summary:
-                "Temporal Style governs how the camera moves, how shots transition, and how energy flows across time—separate from still visual look.",
-              models: [
-                { role: "Motion Prompt Authoring", model: m.planner, detail: "Matches camera trajectory and cadence to your story genre and playbook." },
-                { role: "Motion Preview Video", model: m.video, detail: "Renders a 4s single-take motion study anchored to your Visual keyframe." },
-                { role: "Temporal Video Analyzer", model: m.vision_qa, detail: "Samples frames from an uploaded reference video to extract transferable motion DNA." },
-              ],
-              skillIds: hasUploaded
-                ? ["story-style-inspiration", "omni-cinematic-direction", "camera-direction", "reference-analyzer", "causal-physics-world-lock"]
-                : ["story-style-inspiration", "omni-cinematic-direction", "camera-direction", "causal-physics-world-lock"],
-              playbookId: project.pacing_template,
-              steps: [
-                "Applies Camera Direction, Omni Cinematic Direction, Causal Physics World-Lock, and Story-Matched Style skills so the motion prompt describes one unbroken continuous camera trajectory (zero jump-cut wording).",
-                "Sanitizes any accidental cut/transition phrasing before compiling the 4s single-take motion study prompt for Gemini Omni.",
-                "Compiles Temporal Style into every Step 4 Scene SEQUENCE block while preserving rigid world-lock for stationary props.",
-              ],
-              facts: [
-                ["Source Mode", temporal.shared_with_visual ? "Shared reference video" : temporal.source_type || "prompt"],
-                ["Video Reference Active", temporal.use_video_reference && temporal.media_id ? `Yes (${temporal.duration_sec || 4}s)` : "Prompt-guided"],
-                ["Zero Jump-Cut Guard", "Active (strips cut/transition terms for single-take clips)"],
-                ["Extracted Motion DNA", temporal.analysis && temporal.analysis.motion_summary ? "Active" : "None (prompt-driven)"],
-              ],
-              promptLabel: "Inspect Active Temporal Motion Prompt",
-              promptText: temporalPromptInp.value.trim() || temporal.prompt || "",
-              secondaryPromptLabel: "Inspect Compiled 4-Part Prompt Sent to Gemini Omni",
-              secondaryPromptText: temporal.compiled_prompt || "",
-            };
-          })
-        ),
-        el("p", { className: "style-card-sub", text: `Motion, camera, pacing • ${activeModels().video}` })
+        { className: "title-with-info" },
+        el("h3", { className: "style-card-title", text: "Motion" }),
+        infoIcon(() => {
+          const m = activeModels();
+          const hasUploaded = temporal.source_type === "video" && Boolean(temporal.media_id);
+          return {
+            title: "Motion & Pacing • Temporal Style",
+            stageLabel: "Step 2 of 5 • Temporal DNA",
+            summary:
+              temporal.suggestion_note
+                ? `Story match: ${temporal.suggestion_note} — governs camera trajectory, pacing, and single-take motion cadence.`
+                : "Governs how the camera moves and how motion flows across time—separate from still visual look.",
+            models: [
+              { role: "Motion Prompt Authoring", model: m.planner, detail: "Matches camera trajectory and cadence to your story genre and playbook." },
+              { role: "Motion Preview Video", model: m.video, detail: "Renders a 4s single-take motion study anchored to your Visual keyframe." },
+              { role: "Temporal Video Analyzer", model: m.vision_qa, detail: "Extracts transferable motion DNA from uploaded reference videos." },
+            ],
+            skillIds: hasUploaded
+              ? ["story-style-inspiration", "omni-cinematic-direction", "camera-direction", "reference-analyzer", "causal-physics-world-lock"]
+              : ["story-style-inspiration", "omni-cinematic-direction", "camera-direction", "causal-physics-world-lock"],
+            playbookId: project.pacing_template,
+            facts: [
+              ["Source", temporal.shared_with_visual ? "Shared reference video" : temporal.source_type || "prompt"],
+              ["Video Reference", temporal.use_video_reference && temporal.media_id ? `Active (${temporal.duration_sec || 4}s)` : "Prompt-guided"],
+              ["Extracted Motion DNA", temporal.analysis && temporal.analysis.motion_summary ? temporal.analysis.motion_summary : "None (prompt-driven)"],
+            ],
+            promptLabel: "Inspect Active Motion Prompt",
+            promptText: temporalPromptInp.value.trim() || temporal.prompt || "",
+            secondaryPromptLabel: "Inspect Compiled 4-Part Prompt Sent to Gemini Omni",
+            secondaryPromptText: temporal.compiled_prompt || "",
+          };
+        })
       ),
       el("span", { className: temporalBadgeCls, text: temporalTag })
     ),
     temporalFrame,
-    temporal.suggestion_note
-      ? el("div", { className: "style-suggestion-note", text: `Story match: ${temporal.suggestion_note}` })
-      : null,
     temporal.analysis && temporal.analysis.motion_summary
       ? el("div", { className: "style-dna-note", text: temporal.analysis.motion_summary })
       : null,
@@ -2855,22 +2865,10 @@ function buildStage2StylesView() {
         el("button", {
           type: "button",
           className: "btn btn-secondary btn-sm",
-          text: "Video",
+          text: "Upload",
+          title: "Upload reference motion video",
           onClick: () => temporalVideoInp.click(),
         }),
-        canShareVisualVideo
-          ? el("button", {
-              type: "button",
-              className: "btn btn-ghost btn-sm",
-              text: "Same as Visual",
-              onClick: async () => {
-                await apiPost(`/api/projects/${project.id}/styles/update`, {
-                  temporal_use_visual_video: true,
-                });
-                await refreshWorkspace();
-              },
-            })
-          : null,
         temporal.media_id
           ? el("button", {
               type: "button",
@@ -2884,7 +2882,8 @@ function buildStage2StylesView() {
           : null
       ),
       temporalGenBtn
-    )
+    ),
+    temporalOptionsDrawer
   );
 
   // ---- 3. Audio Style Card ----
@@ -2997,8 +2996,7 @@ function buildStage2StylesView() {
   }
 
   const audioFrameCls = [
-    "style-preview-frame",
-    "style-audio-stage",
+    "style-audio-compact",
     audioSt.state === "running"
       ? "media-state-running"
       : audioSt.state === "queued"
@@ -3014,12 +3012,14 @@ function buildStage2StylesView() {
     "div",
     { className: audioFrameCls },
     el("div", { className: "style-voice-row" }, voiceSel, browseVoicesBtn),
-    audioSt.isBusy
+    audioSt.isBusy || audioSt.state === "failed"
       ? buildMediaStatusBlock({
           state: audioSt.state,
           pillText: audioSt.badgeText,
-          title: audioSt.title,
+          title: audioSt.state === "failed" ? "Voice audition failed" : audioSt.title,
           subtitle: audioSt.subtitle,
+          actionLabel: audioSt.state === "failed" ? "Retry" : "",
+          onAction: audioSt.state === "failed" ? triggerAudioStyleGenerate : null,
           compact: true,
         })
       : audio.media_id
@@ -3028,15 +3028,9 @@ function buildStage2StylesView() {
           controls: "true",
           preload: "metadata",
         })
-      : buildMediaStatusBlock({
-          state: audioSt.state,
-          pillText: audioSt.state === "failed" ? "! Failed" : "Not Auditioned Yet",
-          title: audioSt.state === "failed" ? "Voice preview failed" : `Voice: ${currentVoice}`,
-          subtitle:
-            audioSt.state === "failed"
-              ? audioSt.subtitle
-              : "Not queued — click Generate below to audition, or browse all 30 voices.",
-          compact: true,
+      : el("div", {
+          className: "style-audio-empty-hint",
+          text: "Click Audition below to hear this voice.",
         })
   );
 
@@ -3044,7 +3038,7 @@ function buildStage2StylesView() {
     type: "button",
     className: "btn btn-primary btn-sm",
     disabled: audioSt.isBusy,
-    text: audioSt.isBusy ? audioSt.badgeText : audio.media_id ? "Regenerate" : "Generate",
+    text: audioSt.isBusy ? audioSt.badgeText : audio.media_id ? "Re-audition" : "Audition",
     onClick: triggerAudioStyleGenerate,
   });
 
@@ -3056,41 +3050,40 @@ function buildStage2StylesView() {
       await refreshWorkspace();
       showToast(
         nextMode === "separate_tts"
-          ? "Hybrid Split active: locked Separate Studio TTS for narration, native Omni for character dialogue."
-          : "Native Omni VO active: off-screen narration will compile directly into Gemini Omni video prompts."
+          ? "Using Separate Studio TTS for off-screen narration."
+          : "Using Native Omni video audio for off-screen narration."
       );
     } catch (err) {
       showToast(err.message || "Could not switch narration mode.", true);
     }
   }
 
-  const narrationModeBox = el(
-    "div",
-    { className: "narration-mode-box" },
-    el("div", { className: "style-prompt-label", text: "Off-screen narration track" }),
+  const audioOptionsDrawer = el(
+    "details",
+    { className: "style-more-toggle" },
+    el("summary", {
+      text: `Options • ${narrationMode === "separate_tts" ? "Separate Studio TTS" : "Native Omni VO"}`,
+    }),
     el(
       "div",
-      { className: "segmented-toggle" },
-      el("button", {
-        type: "button",
-        className: narrationMode === "separate_tts" ? "seg-btn active" : "seg-btn",
-        text: "Separate Studio TTS (Recommended)",
-        onClick: () => setNarrationMode("separate_tts"),
-      }),
-      el("button", {
-        type: "button",
-        className: narrationMode === "native_omni" ? "seg-btn active" : "seg-btn",
-        text: "Native Omni Video Audio",
-        onClick: () => setNarrationMode("native_omni"),
-      })
-    ),
-    el("div", {
-      className: "narration-mode-hint",
-      text:
-        narrationMode === "separate_tts"
-          ? "Best practice: locked narrator identity, per-scene emotion control & 1s re-takes mixed over ducked Omni SFX; on-screen @Voice character dialogue stays inside Omni."
-          : "Embeds @Narrator voiceover directly inside Gemini Omni video prompts (re-directing narrator tone requires re-rendering the clip).",
-    })
+      { className: "style-more-body stack-col-8" },
+      el(
+        "div",
+        { className: "segmented-toggle" },
+        el("button", {
+          type: "button",
+          className: narrationMode === "separate_tts" ? "seg-btn active" : "seg-btn",
+          text: "Separate TTS (Recommended)",
+          onClick: () => setNarrationMode("separate_tts"),
+        }),
+        el("button", {
+          type: "button",
+          className: narrationMode === "native_omni" ? "seg-btn active" : "seg-btn",
+          text: "Native Omni Audio",
+          onClick: () => setNarrationMode("native_omni"),
+        })
+      )
+    )
   );
 
   const audioCard = el(
@@ -3101,55 +3094,39 @@ function buildStage2StylesView() {
       { className: "style-card-header" },
       el(
         "div",
-        {},
-        el(
-          "div",
-          { className: "title-with-info" },
-          el("h3", { className: "style-card-title", text: "Audio" }),
-          infoIcon(() => {
-            const m = activeModels();
-            return {
-              title: "Audio & Hybrid Narrator Architecture",
-              stageLabel: "Step 2 of 5 • Voice, Emotion & Soundscape",
-              summary:
-                "Casts the best-fit studio narrator voice from all 30 Gemini voices, separates vocal delivery direction (SpeechMetadata) from non-vocal soundscape cues, and uses a Hybrid Audio Split: on-screen @Voice character dialogue & foley render natively in Omni while off-screen narration defaults to Separate Studio TTS for locked voice identity and per-scene emotion control.",
-              models: [
-                { role: "Voice Casting & Delivery Direction", model: m.planner, detail: "Selects from all 30 Gemini TTS voices and crafts separate vocal delivery vs. score/ambience cues." },
-                { role: "Narrator Voice Synthesis", model: m.tts, detail: "Synthesizes audition clips and Step 4 scene narration using SpeechMetadata(style=...) so tone directions are never spoken aloud." },
-              ],
-              skillIds: ["narrator-voice-casting", "voice-dialogue-and-narration", "music-lipsync-timing"],
-              playbookId: project.pacing_template,
-              steps: [
-                "Matches the story's world, audience, and emotional register to one of 30 studio voices.",
-                "Sends the Delivery prompt strictly via TTS SpeechMetadata (with per-scene emotion overrides available in Step 4).",
-                "Audio-First Fit Lock ensures every scene's voiceover fits comfortably inside its 3s–15s video clip.",
-              ],
-              facts: [
-                ["Active Voice", currentVoice],
-                ["Narration Mode", narrationMode === "separate_tts" ? "Separate Studio TTS (Hybrid Split)" : "Native Omni Video Audio"],
-                ["Story-Suggested Voice", suggestedVoice || currentVoice],
-                ["Audio Preview", audio.media_id ? `v${audio.version || 1} (${audio.duration_sec ? `${audio.duration_sec.toFixed(1)}s` : "ready"})` : "Not auditioned yet"],
-                ["Non-Vocal Soundscape", audio.soundscape_hint || "Derived per scene"],
-              ],
-              promptLabel: "Inspect Narrator Delivery Direction (SpeechMetadata)",
-              promptText: audioPromptInp.value.trim() || audio.prompt || "",
-            };
-          })
-        ),
-        el("p", { className: "style-card-sub", text: `Narrator voice & delivery • ${activeModels().tts}` })
+        { className: "title-with-info" },
+        el("h3", { className: "style-card-title", text: "Voice" }),
+        infoIcon(() => {
+          const m = activeModels();
+          return {
+            title: "Narrator Voice & Hybrid Audio Split",
+            stageLabel: "Step 2 of 5 • Voice & Delivery",
+            summary:
+              audio.suggestion_note
+                ? `Voice cast: ${audio.suggestion_note} — locked Separate Studio TTS for off-screen narration, native Omni for on-screen @Voice character dialogue.`
+                : "Casts the studio narrator voice across 30 Gemini voices and applies vocal delivery via SpeechMetadata (never read aloud).",
+            models: [
+              { role: "Voice Casting & Delivery Direction", model: m.planner, detail: "Selects from all 30 Gemini TTS voices." },
+              { role: "Narrator Voice Synthesis", model: m.tts, detail: "Synthesizes audition clips and Step 4 narration." },
+            ],
+            skillIds: ["narrator-voice-casting", "voice-dialogue-and-narration", "music-lipsync-timing"],
+            playbookId: project.pacing_template,
+            facts: [
+              ["Active Voice", currentVoice],
+              ["Narration Track", narrationMode === "separate_tts" ? "Separate Studio TTS" : "Native Omni Video Audio"],
+              ["Story-Suggested Voice", suggestedVoice || currentVoice],
+              ["Audio Preview", audio.media_id ? `v${audio.version || 1} (${audio.duration_sec ? `${audio.duration_sec.toFixed(1)}s` : "ready"})` : "Not auditioned yet"],
+            ],
+            promptLabel: "Inspect Narrator Delivery Direction",
+            promptText: audioPromptInp.value.trim() || audio.prompt || "",
+          };
+        })
       ),
       el("span", { className: audioBadgeCls, text: audioTag })
     ),
     audioFrame,
-    narrationModeBox,
-    audio.suggestion_note
-      ? el("div", { className: "style-suggestion-note", text: `Voice cast: ${audio.suggestion_note}` })
-      : null,
     audioPromptTools,
     audioPromptInp,
-    audio.soundscape_hint
-      ? el("div", { className: "style-soundscape-hint", text: `Music & soundscape: ${audio.soundscape_hint}` })
-      : null,
     el(
       "div",
       { className: "row-between" },
@@ -3159,7 +3136,8 @@ function buildStage2StylesView() {
         el("button", {
           type: "button",
           className: "btn btn-secondary btn-sm",
-          text: "Audio",
+          text: "Upload",
+          title: "Upload reference audio clip",
           onClick: () => audioFileInp.click(),
         }),
         audio.media_id
@@ -3175,10 +3153,11 @@ function buildStage2StylesView() {
           : null
       ),
       audioGenBtn
-    )
+    ),
+    audioOptionsDrawer
   );
 
-  // ---- 4. Film Music Score Card (Google Flow Lyria) ----
+  // ---- 4. Music Score Card (Google Flow Lyria) ----
   const musicEnabled = music.enabled !== false;
   const musicInstrumental = music.instrumental !== false;
   const musicTier = music.model_tier === "clip" ? "clip" : "pro";
@@ -3186,7 +3165,7 @@ function buildStage2StylesView() {
   const musicSt = getStyleMediaStatus("music", Boolean(music.media_id), true);
   const musicTag =
     !musicEnabled
-      ? "Disabled"
+      ? "Off"
       : musicSt.isBusy || musicSt.state === "failed"
       ? musicSt.badgeText
       : music.source_type === "upload" && music.media_id
@@ -3250,7 +3229,7 @@ function buildStage2StylesView() {
     type: "button",
     className: "btn btn-primary btn-sm",
     disabled: musicSt.isBusy || !musicEnabled,
-    text: musicSt.isBusy ? musicSt.badgeText : music.media_id ? "Regenerate Score" : "Generate Score (Lyria)",
+    text: musicSt.isBusy ? musicSt.badgeText : music.media_id ? "Regenerate" : "Generate Score",
     onClick: triggerMusicStyleGenerate,
   });
 
@@ -3260,8 +3239,8 @@ function buildStage2StylesView() {
     onChange: () => updateMusicConfig({ music_use_style_key_ref: musicStyleRefChk.checked }),
   });
 
-  const musicPlayerStageCls = [
-    "music-player-stage",
+  const musicStageCls = [
+    "style-audio-compact",
     musicSt.state === "running"
       ? "media-state-running"
       : musicSt.state === "queued"
@@ -3275,216 +3254,170 @@ function buildStage2StylesView() {
 
   const musicPlayerStage = el(
     "div",
-    { className: musicPlayerStageCls },
-    musicSt.isBusy
+    { className: musicStageCls },
+    el(
+      "div",
+      { className: "row-between" },
+      el(
+        "div",
+        { className: "segmented-toggle" },
+        el("button", {
+          type: "button",
+          className: musicInstrumental ? "seg-btn active" : "seg-btn",
+          text: "Instrumental",
+          onClick: () => {
+            if (!musicInstrumental) updateMusicConfig({ music_instrumental: true });
+          },
+        }),
+        el("button", {
+          type: "button",
+          className: !musicInstrumental ? "seg-btn active" : "seg-btn",
+          text: "Vocals",
+          onClick: () => {
+            if (musicInstrumental) updateMusicConfig({ music_instrumental: false });
+          },
+        })
+      ),
+      el("button", {
+        type: "button",
+        className: musicEnabled ? "btn btn-ghost btn-xs" : "btn btn-secondary btn-xs",
+        text: musicEnabled ? "On" : "Off",
+        title: musicEnabled ? "Disable continuous film score" : "Enable continuous film score",
+        onClick: () =>
+          updateMusicConfig(
+            { music_enabled: !musicEnabled },
+            !musicEnabled ? "Film score enabled." : "Film score off (per-scene cues still available in Step 4)."
+          ),
+      })
+    ),
+    musicSt.isBusy || musicSt.state === "failed"
       ? buildMediaStatusBlock({
           state: musicSt.state,
           pillText: musicSt.badgeText,
-          title: musicSt.title || "Composing film score with Lyria…",
-          subtitle: musicSt.subtitle || "In progress — no action needed.",
-          compact: true,
-        })
-      : music.media_id
-      ? el(
-          "div",
-          { className: "stack-col-10 music-ready-box" },
-          el(
-            "div",
-            { className: "row-between" },
-            el("span", {
-              className: "badge badge-music",
-              text: musicInstrumental ? "♪ Instrumental Score Stem" : "♪ Score Stem (Vocals Enabled)",
-            }),
-            music.duration_sec
-              ? el("span", { className: "card-subtitle", text: `${Number(music.duration_sec).toFixed(1)}s continuous track` })
-              : null
-          ),
-          el("audio", {
-            src: `/api/media/${music.media_id}?v=${music.version || 1}`,
-            controls: "true",
-            preload: "metadata",
-          }),
-          el("div", {
-            className: "narration-mode-hint",
-            text: "Stored as Bus 3 (separate from dialogue & narrator). Auto-ducks under talking clips and swells on Music + Action scenes.",
-          }),
-          music.lyrics_or_structure
-            ? el(
-                "details",
-                { className: "disclosure" },
-                el("summary", { text: "Lyria Structure / Lyrics Notes" }),
-                el("div", { className: "disclosure-body" }, el("pre", { className: "source-script-pre", text: music.lyrics_or_structure }))
-              )
-            : null
-        )
-      : buildMediaStatusBlock({
-          state: musicSt.state,
-          pillText: musicSt.state === "failed" ? "! Generation Failed" : "Not Composed Yet (Optional)",
-          title: musicSt.state === "failed" ? "Music score failed" : "Continuous Film Score (Bus 3)",
-          subtitle:
-            musicSt.state === "failed"
-              ? musicSt.subtitle
-              : "Generate one cohesive Lyria score that flows across cuts—auto-ducking under speech and swelling on Music + Action clips—or upload your own MP3/WAV.",
-          actionLabel: musicSt.state === "failed" ? "Retry Lyria" : "",
+          title: musicSt.state === "failed" ? "Music score failed" : "Composing score…",
+          subtitle: musicSt.subtitle,
+          actionLabel: musicSt.state === "failed" ? "Retry" : "",
           onAction: musicSt.state === "failed" ? triggerMusicStyleGenerate : null,
           compact: true,
         })
+      : music.media_id
+      ? el("audio", {
+          src: `/api/media/${music.media_id}?v=${music.version || 1}`,
+          controls: "true",
+          preload: "metadata",
+        })
+      : el("div", {
+          className: "style-audio-empty-hint",
+          text: "Optional continuous score — ducks under speech, swells on Music + Action clips.",
+        })
+  );
+
+  const musicOptionsDrawer = el(
+    "details",
+    { className: "style-more-toggle" },
+    el("summary", {
+      text: `Options • ${musicTier === "clip" ? "Fast 30s Clip" : "Full Score (Pro)"}${
+        musicUseStyleRef ? " • Style Key Mood" : ""
+      }`,
+    }),
+    el(
+      "div",
+      { className: "style-more-body stack-col-8" },
+      el(
+        "div",
+        { className: "segmented-toggle" },
+        el("button", {
+          type: "button",
+          className: musicTier === "pro" ? "seg-btn active" : "seg-btn",
+          text: "Full Score (Pro)",
+          onClick: () => {
+            if (musicTier !== "pro") updateMusicConfig({ music_model_tier: "pro" });
+          },
+        }),
+        el("button", {
+          type: "button",
+          className: musicTier === "clip" ? "seg-btn active" : "seg-btn",
+          text: "Fast 30s Clip",
+          onClick: () => {
+            if (musicTier !== "clip") updateMusicConfig({ music_model_tier: "clip" });
+          },
+        })
+      ),
+      el(
+        "label",
+        { className: "checkbox-row" },
+        musicStyleRefChk,
+        "Match mood to Visual Style Key"
+      ),
+      music.lyrics_or_structure
+        ? el("pre", { className: "source-script-pre", text: music.lyrics_or_structure })
+        : null
+    )
   );
 
   const musicCard = el(
     "div",
-    { className: musicEnabled ? "panel style-music-card" : "panel style-music-card is-disabled" },
+    { className: musicEnabled ? "panel style-card style-music-card" : "panel style-card style-music-card is-disabled" },
     el(
       "div",
       { className: "style-card-header" },
       el(
         "div",
-        {},
-        el(
-          "div",
-          { className: "title-with-info" },
-          el("h3", { className: "style-card-title", text: "Film Music Score" }),
-          infoIcon(() => {
-            const m = activeModels();
-            return {
-              title: "Google Flow Lyria Music • 3-Bus Multi-Stem Audio",
-              stageLabel: "Step 2 of 5 • Continuous Film Score",
-              summary:
-                "Composes an independent musical score stem via Google Flow Lyria 3 (lyria-3-pro-preview / lyria-3-clip-preview) stored separately from video dialogue (Bus 1) and narrator voiceover (Bus 2), so you can mix & match scenes without re-rendering video.",
-              models: [
-                { role: "Full-Length Film Score", model: m.music, detail: "Generates cohesive full-length 44.1 kHz MP3 score (optionally conditioned on your Visual Style Key image)." },
-                { role: "Fast 30s Cue Preview", model: "lyria-3-clip-preview", detail: "Quick 30s musical cue ideal for fast iteration or per-scene overrides in Step 4." },
-              ],
-              skillIds: ["lyria-music-scoring", "story-style-inspiration", "music-lipsync-timing"],
-              playbookId: project.pacing_template,
-              steps: [
-                "Generates a continuous score track (default Instrumental Only so it never clashes with spoken dialogue).",
-                "Activates the Anti-Score Clash guard in Step 4 so Gemini Omni generates clean dialogue & foley without competing background music.",
-                "In Step 4, mark individual scenes as Music + Action, swap to a custom per-scene Lyria cue, or adjust music/foley levels live.",
-                "In Step 5, PyAV mixes all 3 buses smoothly with speech-gated ducking and lets you download separated 48 kHz WAV stems (.zip).",
-              ],
-              facts: [
-                ["Film Score Status", musicEnabled ? (music.media_id ? `Ready (${music.duration_sec ? `${Number(music.duration_sec).toFixed(1)}s` : "active"})` : "Enabled (not generated yet)") : "Disabled"],
-                ["Vocal Mode", musicInstrumental ? "Instrumental Only (Default)" : "Vocals Allowed"],
-                ["Lyria Tier", musicTier === "clip" ? "Fast 30s Clip" : `Pro Full Score (${m.music})`],
-              ],
-            };
-          })
-        ),
-        el("p", {
-          className: "style-card-sub",
-          text: `Continuous Bus 3 music stem • auto-ducks under speech & swells on Music + Action scenes • ${activeModels().music}`,
+        { className: "title-with-info" },
+        el("h3", { className: "style-card-title", text: "Music" }),
+        infoIcon(() => {
+          const m = activeModels();
+          return {
+            title: "Google Flow Lyria Music • 3-Bus Multi-Stem Audio",
+            stageLabel: "Step 2 of 5 • Continuous Film Score",
+            summary:
+              music.suggestion_note
+                ? `Score match: ${music.suggestion_note} — stored as Bus 3 (separate from dialogue & narrator) so you can mix & match scenes without re-rendering video.`
+                : "Composes an independent musical score stem via Google Flow Lyria 3 (lyria-3-pro-preview / lyria-3-clip-preview) stored separately from video dialogue (Bus 1) and narrator voiceover (Bus 2).",
+            models: [
+              { role: "Full-Length Film Score", model: m.music, detail: "Generates cohesive full-length 44.1 kHz MP3 score." },
+              { role: "Fast 30s Cue Preview", model: "lyria-3-clip-preview", detail: "Quick 30s musical cue ideal for fast iteration or per-scene overrides." },
+            ],
+            skillIds: ["lyria-music-scoring", "story-style-inspiration", "music-lipsync-timing"],
+            playbookId: project.pacing_template,
+            facts: [
+              ["Score Status", musicEnabled ? (music.media_id ? `Ready (${music.duration_sec ? `${Number(music.duration_sec).toFixed(1)}s` : "active"})` : "Enabled (optional)") : "Off"],
+              ["Vocal Mode", musicInstrumental ? "Instrumental Only (Default)" : "Vocals Allowed"],
+              ["Lyria Tier", musicTier === "clip" ? "Fast 30s Clip" : `Pro Full Score (${m.music})`],
+            ],
+          };
         })
       ),
+      el("span", { className: musicBadgeCls, text: musicTag })
+    ),
+    musicPlayerStage,
+    musicPromptTools,
+    musicPromptInp,
+    el(
+      "div",
+      { className: "row-between" },
       el(
         "div",
         { className: "btn-row" },
-        el("span", { className: musicBadgeCls, text: musicTag }),
         el("button", {
           type: "button",
-          className: musicEnabled ? "btn btn-secondary btn-xs" : "btn btn-ghost btn-xs",
-          text: musicEnabled ? "Score: On" : "Score: Off",
-          onClick: () =>
-            updateMusicConfig(
-              { music_enabled: !musicEnabled },
-              !musicEnabled ? "Continuous film score enabled." : "Continuous film score disabled (per-scene cues still available in Step 4)."
-            ),
-        })
-      )
-    ),
-    el(
-      "div",
-      { className: "style-music-grid" },
-      el(
-        "div",
-        { className: "stack-col-10" },
-        music.suggestion_note
-          ? el("div", { className: "style-suggestion-note", text: `Score match: ${music.suggestion_note}` })
-          : null,
-        musicPromptTools,
-        musicPromptInp,
-        el(
-          "div",
-          { className: "music-toggles-row" },
-          el(
-            "div",
-            { className: "segmented-toggle" },
-            el("button", {
+          className: "btn btn-secondary btn-sm",
+          text: "Upload",
+          title: "Upload custom MP3 / WAV / M4A music track",
+          onClick: () => musicFileInp.click(),
+        }),
+        music.media_id
+          ? el("button", {
               type: "button",
-              className: musicInstrumental ? "seg-btn active" : "seg-btn",
-              text: "Instrumental Only",
-              onClick: () => {
-                if (!musicInstrumental) updateMusicConfig({ music_instrumental: true });
-              },
-            }),
-            el("button", {
-              type: "button",
-              className: !musicInstrumental ? "seg-btn active" : "seg-btn",
-              text: "Include Vocals",
-              onClick: () => {
-                if (musicInstrumental) updateMusicConfig({ music_instrumental: false });
-              },
+              className: "btn btn-ghost btn-sm",
+              text: "Clear",
+              onClick: () => updateMusicConfig({ clear_music_media: true }, "Cleared film score track."),
             })
-          ),
-          el(
-            "div",
-            { className: "segmented-toggle" },
-            el("button", {
-              type: "button",
-              className: musicTier === "pro" ? "seg-btn active" : "seg-btn",
-              text: "Full Score (Pro)",
-              onClick: () => {
-                if (musicTier !== "pro") updateMusicConfig({ music_model_tier: "pro" });
-              },
-            }),
-            el("button", {
-              type: "button",
-              className: musicTier === "clip" ? "seg-btn active" : "seg-btn",
-              text: "Fast 30s Clip",
-              onClick: () => {
-                if (musicTier !== "clip") updateMusicConfig({ music_model_tier: "clip" });
-              },
-            })
-          )
-        ),
-        el(
-          "label",
-          { className: "checkbox-row" },
-          musicStyleRefChk,
-          visual.keyframe_media_id
-            ? "Condition Lyria mood on Visual Style Key image"
-            : "Condition Lyria mood on Visual Style Key image (once generated)"
-        )
+          : null
       ),
-      el(
-        "div",
-        { className: "stack-col-12" },
-        musicPlayerStage,
-        el(
-          "div",
-          { className: "row-between" },
-          el(
-            "div",
-            { className: "btn-row" },
-            el("button", {
-              type: "button",
-              className: "btn btn-secondary btn-sm",
-              text: "Upload MP3 / WAV",
-              onClick: () => musicFileInp.click(),
-            }),
-            music.media_id
-              ? el("button", {
-                  type: "button",
-                  className: "btn btn-ghost btn-sm",
-                  text: "Clear",
-                  onClick: () => updateMusicConfig({ clear_music_media: true }, "Cleared film score track."),
-                })
-              : null
-          ),
-          musicGenBtn
-        )
-      )
-    )
+      musicGenBtn
+    ),
+    musicOptionsDrawer
   );
 
   const hasExistingStylePrompts = Boolean(
@@ -3493,22 +3426,22 @@ function buildStage2StylesView() {
   const suggestStylesBtn = el("button", {
     type: "button",
     className: "btn btn-secondary btn-sm",
-    text: hasExistingStylePrompts ? "↻ Regenerate All Prompts" : "Suggest from Story",
-    title: "Study this story and generate fresh Visual, Temporal, Narrator Audio, and Lyria Music prompts",
+    text: hasExistingStylePrompts ? "↻ Refresh Prompts" : "Suggest from Story",
+    title: "Generate fresh Visual, Motion, Voice, and Music prompts for this story",
     onClick: async () => {
       suggestStylesBtn.disabled = true;
-      suggestStylesBtn.textContent = "Rewriting all...";
+      suggestStylesBtn.textContent = "Refreshing…";
       try {
         const res = await apiPost(`/api/projects/${project.id}/styles/suggest`, {
           target: "all",
           different_angle: hasExistingStylePrompts,
         });
-        showToast((res && res.message) || "Applied fresh story-matched style, voice & music recommendations.");
+        showToast((res && res.message) || "Refreshed story-matched styles.");
         await refreshWorkspace();
       } catch (err) {
         showToast(err.message || "Could not suggest styles.", true);
         suggestStylesBtn.disabled = false;
-        suggestStylesBtn.textContent = hasExistingStylePrompts ? "↻ Regenerate All Prompts" : "Suggest from Story";
+        suggestStylesBtn.textContent = hasExistingStylePrompts ? "↻ Refresh Prompts" : "Suggest from Story";
       }
     },
   });
@@ -3563,50 +3496,25 @@ function buildStage2StylesView() {
             const m = activeModels();
             return {
               title: "Step 2 • Style Studio Overview",
-              stageLabel: "Step 2 of 5 • Visual, Temporal, Audio & Music",
+              stageLabel: "Step 2 of 5 • Visual, Motion, Voice & Music",
               summary:
-                "Step 2 locks four independent creative pillars—Visual look, Temporal camera/motion cadence, Narrator Voice/Audio, and an optional continuous Google Flow Lyria Music Score—before generating Cast, Sets, or Scenes.",
+                "Lock your film's Visual look, Motion cadence, Narrator Voice, and optional Lyria Music Score before generating Cast, Sets, or Scenes.",
               models: [
-                { role: "Story-Matched Style & Voice Director", model: m.planner, detail: "Generates initial suggestions, fresh alternatives, and custom-steered rewrites." },
-                { role: "Visual Style Key", model: m.image, detail: "Renders the Master Style Key reference image." },
-                { role: "Temporal Motion Study", model: m.video, detail: "Renders an optional 4s motion preview clip." },
-                { role: "Voice Audition", model: m.tts, detail: "Auditions the locked narrator voice on Scene 1's opening line." },
-                { role: "Continuous Film Score", model: m.music, detail: "Composes a separate stereo music stem (Bus 3) that ducks under speech and swells on action scenes." },
+                { role: "Prompt & Ref DNA Director", model: m.planner, detail: "Writes story-matched prompts and analyzes uploaded references." },
+                { role: "Visual Style Key", model: m.image, detail: "Renders the Master Style Key image." },
+                { role: "Motion Preview", model: m.video, detail: "Renders an optional 4s motion preview." },
+                { role: "Voice Audition", model: m.tts, detail: "Auditions the locked studio narrator voice." },
+                { role: "Film Music Score", model: m.music, detail: "Composes a separate stereo music stem (Bus 3)." },
               ],
               skillIds: ["story-style-inspiration", "narrator-voice-casting", "lyria-music-scoring", "reference-analyzer", "omni-cinematic-direction", "rai-safe-prompt-craft"],
               playbookId: project.pacing_template,
-              steps: [
-                "Auto-populates story-matched prompts, narrator voice, and Lyria music direction when the blueprint is created.",
-                "Use per-card '↻ Regenerate Prompt' or 'Refine' (or '↻ Regenerate All Prompts') to explore fresh angles or steer any card independently.",
-                "Upload your own image, video, audio, or music track anytime—and keep music as a separate stem so you can mix & match in Step 4/5 without re-rendering video.",
-                "Saving/locking styles automatically recompiles all scenes and marks existing Cast/Sets for restyling if Visual Style changed.",
-              ],
             };
           })
-        ),
-        buildStageModelsRow([
-          ["Visual", activeModels().image],
-          ["Temporal", activeModels().video],
-          ["Audio", activeModels().tts],
-          ["Music", activeModels().music],
-          ["Ref DNA", activeModels().planner],
-        ])
+        )
       ),
-      el(
-        "div",
-        { className: "btn-row" },
-        suggestStylesBtn,
-        el("button", {
-          type: "button",
-          className: "btn btn-ghost btn-sm",
-          text: "Use 1 video for Visual & Temporal",
-          onClick: () => sharedVideoInp.click(),
-        }),
-        continueBtn
-      )
+      el("div", { className: "btn-row" }, suggestStylesBtn, continueBtn)
     ),
-    el("div", { className: "style-cards-grid" }, visualCard, temporalCard, audioCard),
-    musicCard
+    el("div", { className: "style-cards-grid" }, visualCard, temporalCard, audioCard, musicCard)
   );
 }
 
