@@ -2926,3 +2926,87 @@ audio {
   color: var(--accent);
 }
 
+/* ==================== LYRIA MUSIC SCORE & 3-BUS AUDIO CONTROLS ==================== */
+
+.badge-music {
+  background: rgba(167, 139, 250, 0.16);
+  color: #d8c8ff;
+  border: 1px solid rgba(167, 139, 250, 0.42);
+}
+
+.style-music-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-color: rgba(167, 139, 250, 0.28);
+}
+
+.style-music-card.is-disabled {
+  opacity: 0.72;
+  border-color: var(--border-hairline);
+}
+
+.style-music-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.music-toggles-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.music-player-stage {
+  background: #090c14;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.music-ready-box audio {
+  width: 100%;
+  height: 36px;
+}
+
+.music-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(167, 139, 250, 0.08);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+}
+
+.scene-audio-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.narration-bar.is-music-action {
+  border-color: rgba(167, 139, 250, 0.38);
+  background: linear-gradient(180deg, rgba(167, 139, 250, 0.06), rgba(20, 24, 34, 0.92));
+}
+
+@media (max-width: 960px) {
+  .style-music-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+

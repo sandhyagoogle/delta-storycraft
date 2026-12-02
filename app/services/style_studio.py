@@ -24,6 +24,7 @@ from app.seed_rules import PACING_TEMPLATES
 from app.security import (
     validate_and_store_audio_upload,
     validate_and_store_image_upload,
+    validate_and_store_music_upload,
     validate_and_store_video_upload,
 )
 from app.services.assembler import render_mock_temporal_style_mp4
@@ -31,6 +32,7 @@ from app.services.gemini_client import gemini_service
 from app.services.mock_provider import (
     infer_story_style_variation,
     render_mock_image,
+    render_mock_music_wav,
     render_mock_tts_wav,
 )
 from app.services.prompt_compiler import (
@@ -73,6 +75,7 @@ def get_normalized_style_config(
     raw_visual = raw_cfg.get("visual") if isinstance(raw_cfg.get("visual"), dict) else {}
     raw_temporal = raw_cfg.get("temporal") if isinstance(raw_cfg.get("temporal"), dict) else {}
     raw_audio = raw_cfg.get("audio") if isinstance(raw_cfg.get("audio"), dict) else {}
+    raw_music = raw_cfg.get("music") if isinstance(raw_cfg.get("music"), dict) else {}
 
     fallback_visual_prompt = (
         (style_asset or {}).get("visual_prompt")
@@ -201,6 +204,25 @@ def get_normalized_style_config(
             "version": int(raw_audio.get("version") or 0),
             "approved": bool(raw_audio.get("approved") or locked),
         },
+        "music": {
+            "enabled": bool(raw_music.get("enabled", True)),
+            "source_type": raw_music.get("source_type") if raw_music.get("source_type") in ("prompt", "upload") else "prompt",
+            "prompt": (
+                raw_music.get("prompt")
+                or guide.get("music_score_prompt")
+                or resolved_soundscape
+                or "Warm cinematic instrumental film score with expressive strings, subtle percussion, and a clear emotional arc."
+            ).strip(),
+            "instrumental": bool(raw_music.get("instrumental", template_id not in ("beat_synced_brand_ad", "app_promo_remix"))),
+            "model_tier": raw_music.get("model_tier") if raw_music.get("model_tier") in ("pro", "clip") else "pro",
+            "use_style_key_ref": bool(raw_music.get("use_style_key_ref", True)),
+            "suggestion_note": (raw_music.get("suggestion_note") or guide.get("music_rationale") or "").strip(),
+            "prompt_meta": _default_prompt_meta("music", raw_music.get("prompt_meta")),
+            "media_id": raw_music.get("media_id"),
+            "duration_sec": raw_music.get("duration_sec"),
+            "lyrics_or_structure": (raw_music.get("lyrics_or_structure") or "").strip(),
+            "version": int(raw_music.get("version") or 0),
+        },
         "locked": locked,
     }
 
@@ -248,6 +270,7 @@ def _persist_style_config(
     visual = cfg["visual"]
     temporal = cfg["temporal"]
     audio = cfg.get("audio") or {}
+    music = cfg.get("music") or {}
     locked = bool(cfg.get("locked", False))
 
     guide = dict(project.get("style_guide") or {})
@@ -270,6 +293,10 @@ def _persist_style_config(
         guide["suggested_narrator_voice"] = audio["suggested_voice"]
     if audio.get("suggestion_note"):
         guide["audio_rationale"] = audio["suggestion_note"]
+    if music.get("prompt"):
+        guide["music_score_prompt"] = music["prompt"]
+    if music.get("suggestion_note"):
+        guide["music_rationale"] = music["suggestion_note"]
 
     # Keep style_key asset synced with visual keyframe (so Stage 3 Cast & Sets and Vision QA always work)
     keyframe_id = visual.get("keyframe_media_id") or (
@@ -344,13 +371,19 @@ def update_project_styles(
     narrator_voice: Optional[str] = None,
     narration_mode: Optional[Literal["separate_tts", "native_omni"]] = None,
     temporal_use_visual_video: Optional[bool] = None,
+    music_enabled: Optional[bool] = None,
+    music_prompt: Optional[str] = None,
+    music_instrumental: Optional[bool] = None,
+    music_model_tier: Optional[Literal["pro", "clip"]] = None,
+    music_use_style_key_ref: Optional[bool] = None,
     clear_visual_media: bool = False,
     clear_temporal_media: bool = False,
     clear_audio_media: bool = False,
+    clear_music_media: bool = False,
     lock_styles: Optional[bool] = None,
 ) -> dict[str, Any]:
-    """Update Visual, Temporal, and/or Audio style prompts, voice, references, or lock styles."""
-    from app.services.scene_studio import recompile_scene
+    """Update Visual, Temporal, Audio, and/or Music style prompts, voice, references, or lock styles."""
+    from app.services.scene_studio import _invalidate_stale_final_cut, recompile_scene
 
     project = db.get_project(project_id)
     if not project:
@@ -405,6 +438,29 @@ def update_project_styles(
         cfg["audio"]["source_type"] = "prompt"
         cfg["audio"]["media_id"] = None
         cfg["audio"]["duration_sec"] = None
+
+    music_mix_changed = False
+    if music_enabled is not None:
+        if bool(music_enabled) != bool(cfg["music"].get("enabled", True)):
+            music_mix_changed = True
+        cfg["music"]["enabled"] = bool(music_enabled)
+    if music_prompt is not None and music_prompt.strip():
+        cfg["music"]["prompt"] = music_prompt.strip()
+    if music_instrumental is not None:
+        cfg["music"]["instrumental"] = bool(music_instrumental)
+    if music_model_tier in ("pro", "clip"):
+        cfg["music"]["model_tier"] = music_model_tier
+    if music_use_style_key_ref is not None:
+        cfg["music"]["use_style_key_ref"] = bool(music_use_style_key_ref)
+    if clear_music_media:
+        cfg["music"]["source_type"] = "prompt"
+        cfg["music"]["media_id"] = None
+        cfg["music"]["duration_sec"] = None
+        cfg["music"]["lyrics_or_structure"] = ""
+        music_mix_changed = True
+
+    if music_mix_changed:
+        _invalidate_stale_final_cut(project_id)
 
     if temporal_use_visual_video is True:
         if cfg["visual"].get("source_type") != "video" or not cfg["visual"].get("media_id"):
@@ -802,14 +858,115 @@ def generate_audio_style_from_prompt(
     }
 
 
+def measure_audio_bytes_duration(audio_bytes: bytes) -> float:
+    """Measure exact duration in seconds of any MP3/WAV/M4A/OGG audio buffer via PyAV."""
+    try:
+        with av.open(io.BytesIO(audio_bytes)) as container:
+            if container.duration and container.duration > 0:
+                return round(float(container.duration) / 1_000_000.0, 2)
+            if container.streams.audio:
+                stream = container.streams.audio[0]
+                total_samples = 0
+                sr = stream.rate or 44100
+                for frame in container.decode(audio=0):
+                    total_samples += frame.samples
+                if total_samples > 0 and sr > 0:
+                    return round(total_samples / float(sr), 2)
+    except Exception as exc:
+        logger.warning("Could not measure music duration via PyAV: %s", exc)
+    return 30.0
+
+
+def generate_music_style_from_prompt(
+    project_id: str,
+    prompt: str,
+    *,
+    instrumental: bool = True,
+    model_tier: Literal["pro", "clip"] = "pro",
+    use_style_key_ref: bool = True,
+    duration_hint_sec: Optional[int] = None,
+) -> dict[str, Any]:
+    """Generate (or regenerate) the project's film-wide Lyria music score, optionally conditioned on the Step 2 Visual Style Key."""
+    from app.services.scene_studio import _invalidate_stale_final_cut, recompile_scene
+
+    project = db.get_project(project_id)
+    if not project:
+        raise ValueError("Project not found.")
+
+    clean_prompt = prompt.strip()
+    cfg = get_normalized_style_config(project)
+    next_version = int(cfg["music"].get("version") or 0) + 1
+    target_dur = duration_hint_sec or int(project.get("target_duration_sec") or 60)
+
+    # Optionally attach Step 2 Master Style Key image so Lyria 3 Pro aligns musical color & mood to visuals
+    style_img_ref: tuple[bytes, str] | None = None
+    if use_style_key_ref:
+        ref_mid = cfg["visual"].get("keyframe_media_id") or (
+            cfg["visual"].get("media_id") if cfg["visual"].get("media_kind") == "image" else None
+        )
+        if ref_mid:
+            mf = db.get_media_file(ref_mid)
+            if mf:
+                try:
+                    style_img_ref = (get_media_storage().get_bytes(mf["stored_filename"]), mf["mime_type"])
+                except FileNotFoundError:
+                    style_img_ref = None
+
+    if get_settings().is_mock_mode:
+        raw_bytes, duration_sec, structure_note = render_mock_music_wav(
+            clean_prompt,
+            duration_sec=min(45.0, max(16.0, float(target_dur))),
+        )
+        mime = "audio/wav"
+        ext = ".wav"
+    else:
+        raw_bytes, mime, structure_note = gemini_service.generate_music(
+            clean_prompt,
+            model_tier=model_tier,
+            instrumental=instrumental,
+            reference_image=style_img_ref,
+            duration_hint_sec=target_dur,
+        )
+        low_mime = (mime or "").lower()
+        ext = ".wav" if "wav" in low_mime else ".mp3"
+        mime = "audio/wav" if ext == ".wav" else "audio/mpeg"
+        duration_sec = measure_audio_bytes_duration(raw_bytes)
+
+    stored_name = get_media_storage().put_bytes(raw_bytes, ext, mime_type=mime)
+    media = db.create_media_file(project_id, stored_name, mime, len(raw_bytes))
+
+    cfg["music"]["enabled"] = True
+    cfg["music"]["source_type"] = "prompt"
+    cfg["music"]["prompt"] = clean_prompt
+    cfg["music"]["instrumental"] = bool(instrumental)
+    cfg["music"]["model_tier"] = model_tier
+    cfg["music"]["use_style_key_ref"] = bool(use_style_key_ref)
+    cfg["music"]["media_id"] = media["id"]
+    cfg["music"]["duration_sec"] = duration_sec
+    cfg["music"]["lyrics_or_structure"] = (structure_note or "")[:1200]
+    cfg["music"]["version"] = next_version
+
+    updated_project, normalized = _persist_style_config(project_id, cfg)
+    _invalidate_stale_final_cut(project_id)
+    for sc in db.list_scenes(project_id):
+        recompile_scene(project_id, sc["id"])
+
+    mode_lbl = "Instrumental" if instrumental else "Vocal"
+    return {
+        "project": updated_project,
+        "style_config": normalized,
+        "message": f"Lyria Film Score ready ({mode_lbl}, {duration_sec:.1f}s, v{next_version})",
+    }
+
+
 def upload_style_reference(
     project_id: str,
-    target: Literal["visual", "temporal", "audio", "both"],
+    target: Literal["visual", "temporal", "audio", "music", "both"],
     raw_bytes: bytes,
     filename: str,
 ) -> dict[str, Any]:
-    """Upload an image (visual), reference video (visual/temporal/both), or reference audio (audio)."""
-    from app.services.scene_studio import recompile_scene
+    """Upload an image (visual), reference video (visual/temporal/both), reference audio (audio), or music track (music)."""
+    from app.services.scene_studio import _invalidate_stale_final_cut, recompile_scene
 
     project = db.get_project(project_id)
     if not project:
@@ -820,6 +977,30 @@ def upload_style_reference(
     is_image_ext = ext in (".png", ".jpg", ".jpeg", ".webp")
     is_video_ext = ext in (".mp4", ".mov", ".webm")
     is_audio_ext = ext in (".wav", ".mp3", ".m4a", ".ogg")
+
+    if target == "music":
+        if not is_audio_ext:
+            raise HTTPException(
+                status_code=400,
+                detail="Music track uploads must be MP3, WAV, M4A, or OGG audio files.",
+            )
+        cfg = get_normalized_style_config(project)
+        stored_name, mime, byte_size, duration_sec = validate_and_store_music_upload(raw_bytes, safe_name)
+        media = db.create_media_file(project_id, stored_name, mime, byte_size)
+        cfg["music"]["enabled"] = True
+        cfg["music"]["source_type"] = "upload"
+        cfg["music"]["media_id"] = media["id"]
+        cfg["music"]["duration_sec"] = duration_sec
+        cfg["music"]["version"] = int(cfg["music"].get("version") or 0) + 1
+        updated_project, normalized = _persist_style_config(project_id, cfg)
+        _invalidate_stale_final_cut(project_id)
+        for sc in db.list_scenes(project_id):
+            recompile_scene(project_id, sc["id"])
+        return {
+            "project": updated_project,
+            "style_config": normalized,
+            "message": f"Uploaded Film Music Score ({duration_sec:.1f}s).",
+        }
 
     if target == "audio":
         if not is_audio_ext:
@@ -1028,10 +1209,19 @@ class AudioStylePromptSuggestion(BaseModel):
     )
 
 
+class MusicStylePromptSuggestion(BaseModel):
+    music_score_prompt: str = Field(
+        description="Concrete Google Flow Lyria music score prompt naming genre, instrumentation, tempo/BPM, and emotional arc."
+    )
+    music_rationale: str = Field(
+        description="One concise sentence explaining why this musical palette elevates this story's talking and action scenes."
+    )
+
+
 def suggest_styles_from_story(
     project_id: str,
     *,
-    target: Literal["all", "visual", "temporal", "audio"] = "all",
+    target: Literal["all", "visual", "temporal", "audio", "music"] = "all",
     feedback: str = "",
     different_angle: bool = False,
 ) -> dict[str, Any]:
@@ -1160,6 +1350,23 @@ Cast strictly from all 30 official Gemini studio voices in the skill roster abov
                 thinking_level="LOW",
             )
             suggestion = res.model_dump()
+        elif target == "music":
+            prompt = f"""You are StoryCraft's Film Composer crafting a Google Flow Lyria 3 Pro musical score direction for this film.
+
+Current visual style: {cfg['visual'].get('prompt', '')}
+Current rejected/prior music prompt (move away if requesting a fresh angle): {cfg['music'].get('prompt', '')}
+
+{base_context}
+
+Write a vivid, concrete `music_score_prompt` naming genre, exact instruments, tempo/BPM, and dynamic emotional arc (starting subtle under opening/dialogue and swelling cleanly for Music + Action beats), plus a 1-sentence `music_rationale`."""
+            res = gemini_service.generate_structured(
+                prompt,
+                MusicStylePromptSuggestion,
+                model=MODEL_PLANNER,
+                fast=True,
+                thinking_level="LOW",
+            )
+            suggestion = res.model_dump()
         else:
             prompt = f"""You are StoryCraft's Style & Voice Casting Director. Study the creator's story deeply and design a cohesive, authentic Step 2 Style Trio (Visual Style, Temporal Style, and Narrator Voice + Audio Direction).
 
@@ -1252,6 +1459,22 @@ Execution Checklist:
         cfg["audio"]["approved"] = False
         guide["voice_user_locked"] = False
 
+    if target in ("all", "music"):
+        music_p = (suggestion.get("music_score_prompt") or suggestion.get("audio_style") or "").strip()
+        if music_p:
+            cfg["music"]["prompt"] = music_p
+            guide["music_score_prompt"] = music_p
+        if suggestion.get("music_rationale"):
+            cfg["music"]["suggestion_note"] = suggestion["music_rationale"].strip()
+            guide["music_rationale"] = suggestion["music_rationale"].strip()
+        cfg["music"]["prompt_meta"] = {
+            "model": MODEL_PLANNER,
+            "skills_applied": get_style_suggestion_skill_ids("music"),
+            "playbook": template_id,
+            "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
+            "feedback": clean_feedback,
+        }
+
     cfg["locked"] = False
     db.update_project_fields(project_id, style_guide_json=json.dumps(guide))
 
@@ -1267,8 +1490,10 @@ Execution Checklist:
         msg = "Refreshed Temporal motion prompt — click Generate/Regenerate to preview."
     elif target == "audio":
         msg = f"Refreshed Audio direction • Suggested narrator voice: {voice}"
+    elif target == "music":
+        msg = "Refreshed Lyria Music Score prompt — click Generate Score to audition."
     else:
-        msg = f"Story-matched Visual, Temporal & Audio styles suggested • Recommended voice: {voice}"
+        msg = f"Story-matched Visual, Temporal, Audio & Music styles suggested • Recommended voice: {voice}"
 
     return {
         "project": updated_project,

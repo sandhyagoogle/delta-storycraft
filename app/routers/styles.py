@@ -19,6 +19,7 @@ from app.security import (
 from app.services.jobs import job_manager
 from app.services.style_studio import (
     generate_audio_style_from_prompt,
+    generate_music_style_from_prompt,
     generate_temporal_style_from_prompt,
     generate_visual_style_from_prompt,
     suggest_styles_from_story,
@@ -72,9 +73,15 @@ async def update_styles(
         narrator_voice=body.narrator_voice,
         narration_mode=body.narration_mode,
         temporal_use_visual_video=body.temporal_use_visual_video,
+        music_enabled=body.music_enabled,
+        music_prompt=body.music_prompt,
+        music_instrumental=body.music_instrumental,
+        music_model_tier=body.music_model_tier,
+        music_use_style_key_ref=body.music_use_style_key_ref,
         clear_visual_media=body.clear_visual_media,
         clear_temporal_media=body.clear_temporal_media,
         clear_audio_media=body.clear_audio_media,
+        clear_music_media=body.clear_music_media,
         lock_styles=body.lock_styles,
     )
     return result
@@ -136,6 +143,33 @@ async def trigger_generate_style(
         )
         return {"job": job}
 
+    if body.target == "music":
+        async def _run_music(job_id: str):
+            u = db.update_job(
+                job_id,
+                progress_pct=25,
+                message="Composing Film Music Score with Google Flow Lyria...",
+            )
+            if u:
+                await job_manager.publish(project_id, "job_update", u)
+            return await asyncio.to_thread(
+                generate_music_style_from_prompt,
+                project_id,
+                body.prompt,
+                instrumental=body.music_instrumental,
+                model_tier=body.music_model_tier,
+                use_style_key_ref=body.music_use_style_key_ref,
+            )
+
+        job = job_manager.spawn(
+            project_id=project_id,
+            job_type="style_music_generate",
+            target_id=None,
+            initial_message="Composing Film Music Score with Lyria...",
+            coro_factory=_run_music,
+        )
+        return {"job": job}
+
     async def _run_temporal(job_id: str):
         u = db.update_job(
             job_id,
@@ -165,7 +199,7 @@ async def trigger_generate_style(
 async def upload_style_media(
     project_id: str,
     request: Request,
-    target: Literal["visual", "temporal", "audio", "both"] = Query(...),
+    target: Literal["visual", "temporal", "audio", "music", "both"] = Query(...),
     file: UploadFile = File(...),
     _session: SessionRecord = Depends(require_authenticated_session),
 ):

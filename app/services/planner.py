@@ -63,6 +63,13 @@ class BlueprintStyleGuide(BaseModel):
         default="",
         description="Non-vocal musical score and ambient soundscape direction tailored to this story (for Gemini Omni SOUND blocks & Step 2 hint).",
     )
+    music_score_prompt: str = Field(
+        default="",
+        description=(
+            "Cohesive film-wide Google Flow Lyria music score prompt specifying genre, instrumentation, BPM/tempo, "
+            "and dynamic emotional arc (instrumental-first unless a vocal music-video playbook)."
+        ),
+    )
     style_key_prompt: str = Field(
         description="Vivid 1-2 sentence Nano Banana Pro (gemini-3-pro-image) Visual Style anchor prompt inspired authentically by this story's world or cinematic lineage."
     )
@@ -77,6 +84,10 @@ class BlueprintStyleGuide(BaseModel):
     audio_rationale: str = Field(
         default="",
         description="Short 1-sentence explanation of why this narrator voice and audio direction fit this specific story.",
+    )
+    music_rationale: str = Field(
+        default="",
+        description="Short 1-sentence explanation of why this Lyria musical score palette fits this story's emotional arc.",
     )
 
 
@@ -154,6 +165,18 @@ class BlueprintSceneItem(BaseModel):
             "spoken dialogue cues synced to shots when characters speak, ordered foley tied to physical actions, "
             "quiet pause for emotional landing, subtle musical swell ducked cleanly beneath speech)."
         )
+    )
+    audio_mode: Literal["dialogue", "narration", "music_action", "ambient_only"] = Field(
+        default="narration",
+        description=(
+            "Intentional audio role for this scene: 'dialogue' (characters speak on screen; narration_text empty), "
+            "'narration' (off-screen narrator overlay), 'music_action' (zero talking — pure visual action/montage/reveal "
+            "driven by Lyria music overlay + crisp diegetic foley), or 'ambient_only' (quiet atmospheric soundscape)."
+        ),
+    )
+    music_cue_hint: str = Field(
+        default="",
+        description="Optional short per-scene Lyria musical cue direction (mood/tempo shift) especially for 'music_action' scenes.",
     )
     asset_names: list[str] = Field(
         description="Up to 5 exact names from locations/characters/props appearing in this scene, ordered Locations first, then Characters, then Props."
@@ -514,6 +537,7 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
 - NEVER INVENT AN UNREQUESTED VISIBLE NARRATOR: Do NOT create a `"Narrator"` or `"Storyteller Host"` asset in `characters` unless the creator's premise or uploaded script explicitly includes an on-camera Host/presenter (e.g. `[HOST]` lines). Off-screen narration (`narration_text`) is spoken strictly off-screen — never shown visually.
 - STRICT NARRATION WORD BUDGET (NEVER EXCEED CLIP LENGTH): Expressive storytelling runs ~1.7–1.95 words/second, and Gemini Omni clips max out at 15 seconds (13.5s safe spoken window). Keep EVERY scene's `narration_text` to **12–19 crisp words (STRICT MAXIMUM 21 WORDS)** so voiceover ALWAYS finishes comfortably inside the video clip on the first try with breathing room before and after. If a story beat needs more narration, split it into two scenes rather than overloading one scene.
 - ON-SCREEN CHARACTER DIALOGUE (`voice-dialogue-and-narration`): Let characters speak on screen with real lip-sync whenever the story or script calls for dialogue (or an on-camera Host speaks to the audience)! Embed each speaking character's exact quoted dialogue directly inside `action_prompt` (`EACH SHOT`) beside their physical acting beat in clear natural language: e.g., `Juliet lifts the glowing cobalt phial steadily and says in a hushed, resolute voice: "Give it to me, Father. Fear shall not keep us apart." The monk nods solemnly and replies in a low, weathered baritone: "My courier rides to Romeo at once."` Keep turn-taking clean (one speaker at a time, silent reactive listener, <=22 spoken words total per clip) and **leave `narration_text` EMPTY (`""`) on pure character-speaking scenes** so the character's lip-synced voice shines cleanly with zero off-screen narrator overlap.
+- BALANCED PACING WITH MUSIC + ACTION BEATS (`lyria-music-scoring`): Not every scene needs someone talking! Set `audio_mode` intentionally per scene (`dialogue` | `narration` | `music_action` | `ambient_only`). Unless an uploaded script explicitly has dialogue/narration on every beat, include **at least 1–2 pure visual `music_action` scenes** (such as an atmospheric opening reveal, kinetic action/montage beat, or emotional finale) with `narration_text: ""`, zero spoken dialogue, rich physical choreography + crisp diegetic foley, and a fitting `music_cue_hint`. Also write a cohesive film-wide `music_score_prompt` (genre, instruments, BPM, dynamic arc) and `music_rationale` in `style_guide` for Google Flow's Lyria 3 Pro score generator.
 - RESPONSIBLE AI & REJECTION-PROOF PROMPT CRAFT (`rai-safe-prompt-craft` — MANDATORY): Prevent `400 prohibited_content` / `certain prominent individuals` rejections BEFORE generation! Give every human character ordinary, completely original, non-celebrity facial features (never resembling living actors, politicians, or public figures; never use real celebrity likenesses or trademarked logos). Keep all scenes PG-13 and clean (substitute rainwater streaks, soot smudges, scuffed fabric, or tense posture for any injury aftermath). Whenever a story features children/minors or superhero/fantasy archetypes, strongly favor stylized graphic-novel, painterly, or animated craft over raw photorealistic 35mm photography.
 - TRADEMARKED CHARACTER REPLACEMENT (`trademark-original-adaptation` — MANDATORY): Whenever the creator's premise or uploaded script names a copyrighted or trademarked character or mascot (such as Spider-Man, Batman, Superman, Iron Man, Mickey Mouse, Pikachu, Mario, Darth Vader, etc.), **replace them upfront with a completely original, legally distinct fictional character** that preserves the exact story role, personality, humor, and plot beats — give them a fresh original name, fresh non-trademarked color palette, and original costume/gear silhouette with ZERO copyrighted emblems, webbed suits, or studio logos so Step 3 images and Step 4 videos succeed cleanly on the first try!
 - CONCISE PRODUCTION PROMPTS (FAST GENERATION): Keep every asset `description`, `visual_prompt`, `portrait_prompt`, `full_body_prompt`, and `acting_style` crisp and focused (1–2 concrete sentences each, no filler). Keep each scene's `action_prompt` tight (`SEQUENCE:` + 1–2 crisp `Shot` beats, ~50–75 words total) and `audio_prompt` to 1 chronological sentence (~20–30 words).
@@ -692,6 +716,29 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
             "version": 0,
             "approved": False,
         },
+        "music": {
+            "enabled": True,
+            "source_type": "prompt",
+            "prompt": (
+                style_guide.get("music_score_prompt")
+                or style_guide.get("audio_style")
+                or "Warm cinematic instrumental film score with expressive strings, subtle tactile percussion, and an uplifting dynamic arc."
+            ).strip(),
+            "instrumental": tpl_id not in ("beat_synced_brand_ad", "app_promo_remix"),
+            "model_tier": "pro",
+            "use_style_key_ref": True,
+            "suggestion_note": (style_guide.get("music_rationale") or "").strip(),
+            "prompt_meta": {
+                "model": MODEL_PLANNER,
+                "skills_applied": get_style_suggestion_skill_ids("music"),
+                "playbook": tpl_id,
+                "source": "blueprint",
+            },
+            "media_id": None,
+            "duration_sec": None,
+            "lyrics_or_structure": "",
+            "version": 0,
+        },
         "locked": False,
     }
 
@@ -718,8 +765,12 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
             if len(linked_assets) >= max_scene_assets:
                 break
 
+        raw_audio_mode = str(sc.get("audio_mode") or "auto").strip().lower()
+        if raw_audio_mode not in ("auto", "dialogue", "narration", "music_action", "ambient_only"):
+            raw_audio_mode = "auto"
+        sc_narr = "" if raw_audio_mode in ("music_action", "ambient_only", "dialogue") else sc.get("narration_text", "")
         est_dur = compute_recommended_duration(
-            sc.get("narration_text", ""),
+            sc_narr,
             action_prompt=sc.get("action_prompt", ""),
         )
         created_scene = db.create_scene(
@@ -727,12 +778,23 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
             scene_index=idx,
             title=sc.get("title") or f"Scene {idx}",
             beat_summary=sc.get("beat_summary", ""),
-            narration_text=sc.get("narration_text", ""),
+            narration_text=sc_narr,
             on_screen_text=sc.get("on_screen_text", ""),
             action_prompt=sc.get("action_prompt", ""),
             audio_prompt=sc.get("audio_prompt", ""),
             asset_ids=[a["id"] for a in linked_assets],
             duration_sec=est_dur,
+        )
+        scene_music_source = "none" if raw_audio_mode == "ambient_only" else "film_score"
+        scene_music_prompt = (sc.get("music_cue_hint") or "").strip()
+        created_scene = (
+            db.update_scene(
+                created_scene["id"],
+                audio_mode=raw_audio_mode,
+                music_source=scene_music_source,
+                music_prompt=scene_music_prompt[:1200],
+            )
+            or created_scene
         )
         compiled = compile_scene_prompt(
             updated_project or project,

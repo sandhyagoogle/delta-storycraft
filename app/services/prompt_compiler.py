@@ -647,6 +647,20 @@ def compile_character_reel_video_prompt(
     )
 
 
+def resolve_scene_audio_mode(scene: dict[str, Any], *, has_char_dialogue: Optional[bool] = None) -> str:
+    """Resolve a scene's effective audio mode: 'dialogue' | 'narration' | 'music_action' | 'ambient_only'."""
+    raw = str(scene.get("audio_mode") or "auto").strip().lower()
+    if raw in ("dialogue", "narration", "music_action", "ambient_only"):
+        return raw
+    if (scene.get("narration_text") or "").strip():
+        return "narration"
+    if has_char_dialogue is None:
+        has_char_dialogue = _scene_has_character_dialogue(scene.get("action_prompt") or "")
+    if has_char_dialogue:
+        return "dialogue"
+    return "music_action"
+
+
 def compile_scene_prompt(
     project: dict[str, Any],
     scene: dict[str, Any],
@@ -893,20 +907,6 @@ def compile_scene_prompt(
     if narration_mode not in ("separate_tts", "native_omni"):
         narration_mode = "separate_tts"
 
-    narration_fit = evaluate_narration_fit(
-        narration_text,
-        duration_sec=duration,
-        tts_duration_sec=scene.get("tts_duration_sec"),
-        has_video=bool(scene.get("video_media_id")),
-    )
-    if narration_fit["status"] == "overflow":
-        warnings.append(
-            f"Narration audio ({narration_fit['effective_audio_sec']}s) exceeds "
-            f"{'rendered ' if narration_fit['exceeds_rendered_clip'] else 'max '}"
-            f"{narration_fit['effective_limit_sec']}s clip window by ~{narration_fit['overflow_sec']}s — "
-            f"tighten to ~{narration_fit['max_recommended_words']} words."
-        )
-
     char_voice_entries: list[tuple[str, str, str]] = []
     for asset in unique_scene_assets:
         if asset.get("kind") != "character":
@@ -921,13 +921,41 @@ def compile_scene_prompt(
             char_voice_entries.append((sanitize_prompt_text(asset.get("name") or "Character"), v_name, v_desc))
 
     has_char_dialogue = _scene_has_character_dialogue(raw_action, [vn for _, vn, _ in char_voice_entries])
+    effective_audio_mode = resolve_scene_audio_mode(scene, has_char_dialogue=has_char_dialogue)
+    if effective_audio_mode in ("music_action", "ambient_only"):
+        has_char_dialogue = False
+
+    if effective_audio_mode == "narration":
+        narration_fit = evaluate_narration_fit(
+            narration_text,
+            duration_sec=duration,
+            tts_duration_sec=scene.get("tts_duration_sec"),
+            has_video=bool(scene.get("video_media_id")),
+        )
+        if narration_fit["status"] == "overflow":
+            warnings.append(
+                f"Narration audio ({narration_fit['effective_audio_sec']}s) exceeds "
+                f"{'rendered ' if narration_fit['exceeds_rendered_clip'] else 'max '}"
+                f"{narration_fit['effective_limit_sec']}s clip window by ~{narration_fit['overflow_sec']}s — "
+                f"tighten to ~{narration_fit['max_recommended_words']} words."
+            )
+
     uses_at_voice_syntax = bool(
         re.search(r"\busing\s+@\S+", raw_action, re.IGNORECASE)
         or any(f"@{vn.lower()}" in raw_action.lower() for _, vn, _ in char_voice_entries)
     )
-    embed_narration_in_omni = bool(narration_text) and narration_mode == "native_omni"
+    embed_narration_in_omni = (
+        bool(narration_text)
+        and narration_mode == "native_omni"
+        and effective_audio_mode not in ("music_action", "ambient_only")
+    )
 
-    if has_char_dialogue and narration_text and narration_mode == "separate_tts":
+    if (
+        effective_audio_mode not in ("music_action", "ambient_only")
+        and has_char_dialogue
+        and narration_text
+        and narration_mode == "separate_tts"
+    ):
         warnings.append(
             "This scene has both on-screen character dialogue and off-screen narration — clear off-screen narration so the narrator does not talk over the speaking character."
         )
@@ -1045,6 +1073,17 @@ def compile_scene_prompt(
 
     # ==================== 4. SOUND ====================
     # Keep non-vocal score/ambience separate from narrator vocal-delivery direction.
+    music_setup = style_setup.get("music") if isinstance(style_setup.get("music"), dict) else {}
+    scene_music_src = (scene.get("music_source") or "film_score").strip()
+    has_external_music_track = (
+        effective_audio_mode != "ambient_only"
+        and scene_music_src != "none"
+        and (
+            (scene_music_src == "scene_cue" and bool(scene.get("music_media_id")))
+            or (bool(music_setup.get("enabled", True)) and bool(music_setup.get("media_id")))
+        )
+    )
+
     global_audio_style = _extract_non_vocal_audio_style(
         audio_setup.get("prompt", ""),
         audio_setup.get("soundscape_hint", ""),
@@ -1058,10 +1097,28 @@ def compile_scene_prompt(
         "SOUND",
         f"- Audio timeline (in the exact order heard): {audio_text}.",
     ]
-    if global_audio_style:
+    if has_external_music_track:
+        sound_section.append(
+            "- External Lyria soundtrack separation (CRITICAL — ZERO VIDEO MUSIC): An independent studio Lyria music "
+            "track is mixed in post-production. Render ONLY crisp diegetic physical foley, natural room ambience, "
+            "and any scripted on-screen character dialogue — DO NOT generate background music, orchestral score, "
+            "or synth soundtrack inside the video audio so tracks never clash."
+        )
+    elif global_audio_style:
         sound_section.append(f"- Overall audio & music style: {global_audio_style}.")
 
-    if has_char_dialogue or embed_narration_in_omni:
+    if effective_audio_mode == "music_action":
+        sound_section.append(
+            "- Music + Action beat (ZERO SPEECH): No spoken dialogue. No voiceover narration. Keep all characters' "
+            "mouths closed; emphasize crisp, punchy diegetic physical foley (footsteps, cloth rustle, "
+            "props, impacts, weather) cleanly timed to the visual choreography so the Lyria music overlay shines in the foreground."
+        )
+    elif effective_audio_mode == "ambient_only":
+        sound_section.append(
+            "- Quiet ambient beat (ZERO SPEECH, ZERO SCORE): Natural room tone and subtle diegetic physical foley only. "
+            "No spoken dialogue. No voiceover narration. No background musical score."
+        )
+    elif has_char_dialogue or embed_narration_in_omni:
         voice_mix_parts: list[str] = []
         if has_char_dialogue:
             if uses_at_voice_syntax:
@@ -1085,7 +1142,9 @@ def compile_scene_prompt(
                 "No off-screen narrator voiceover in the video track (the locked studio narrator voiceover is mixed separately in post-production)."
             )
         voice_mix_parts.append(
-            "Gently duck diegetic foley and non-vocal music beneath spoken lines; zero unintended background chatter or gibberish."
+            "Gently duck diegetic foley beneath spoken lines; zero unintended background chatter or gibberish."
+            if has_external_music_track
+            else "Gently duck diegetic foley and non-vocal music beneath spoken lines; zero unintended background chatter or gibberish."
         )
         sound_section.append("- Voice & dialogue mix: " + " ".join(voice_mix_parts))
     else:

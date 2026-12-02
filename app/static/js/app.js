@@ -64,6 +64,8 @@ const state = {
   renderingSceneBatch: false,
   voicingSceneIds: new Set(),
   voicingSceneBatch: false,
+  generatingSceneMusicIds: new Set(),
+  previewSceneMusicEnabled: true,
   tighteningSceneBatch: false,
   assemblingFilm: false,
   applyingContinuity: false,
@@ -331,6 +333,7 @@ function clearOptimisticJobState() {
   state.renderingSceneBatch = false;
   state.voicingSceneIds.clear();
   state.voicingSceneBatch = false;
+  state.generatingSceneMusicIds.clear();
   state.tighteningSceneBatch = false;
   state.assemblingFilm = false;
   state.savingFilm = false;
@@ -431,7 +434,7 @@ function syncJobStateFromWorkspace() {
   if (!runningJobs.some((j) => j.job_type === "save_backup")) {
     state.savingFilm = false;
   }
-  for (const pillar of ["visual", "temporal", "audio"]) {
+  for (const pillar of ["visual", "temporal", "audio", "music"]) {
     if (!runningJobs.some((j) => j.job_type === `style_${pillar}_generate`)) {
       state.generatingStyleTargets.delete(pillar);
     }
@@ -439,6 +442,7 @@ function syncJobStateFromWorkspace() {
 
   const activeAssetTargets = new Set();
   const activeSceneTargets = new Set();
+  const activeSceneMusicTargets = new Set();
   for (const j of runningJobs) {
     const meta = (j.meta && typeof j.meta === "object") ? j.meta : {};
     if (
@@ -450,6 +454,8 @@ function syncJobStateFromWorkspace() {
       for (const rid of meta.running_ids || []) activeAssetTargets.add(rid);
     } else if (j.job_type === "scene_video") {
       if (j.target_id) activeSceneTargets.add(j.target_id);
+    } else if (j.job_type === "scene_music") {
+      if (j.target_id) activeSceneMusicTargets.add(j.target_id);
     }
   }
   for (const aid of Array.from(state.generatingAssetIds)) {
@@ -462,6 +468,11 @@ function syncJobStateFromWorkspace() {
     const sc = (ws.scenes || []).find((s) => s.id === sid);
     if (!activeSceneTargets.has(sid) && (!sc || sc.status !== "generating")) {
       state.renderingSceneIds.delete(sid);
+    }
+  }
+  for (const sid of Array.from(state.generatingSceneMusicIds)) {
+    if (!activeSceneMusicTargets.has(sid)) {
+      state.generatingSceneMusicIds.delete(sid);
     }
   }
   renderJobBanner();
@@ -745,9 +756,22 @@ function getSceneMediaStatus(scene) {
     }
   }
 
+  const directMusic = activeJobs.find(
+    (j) => j.job_type === "scene_music" && j.target_id === scene.id
+  );
+  let musicState = "none";
+  if (directMusic) {
+    musicState = directMusic.status === "queued" ? "queued" : "running";
+  } else if (state.generatingSceneMusicIds.has(scene.id)) {
+    musicState = "running";
+  } else if (scene.music_media_id) {
+    musicState = "ready";
+  }
+
   return {
     videoState,
     ttsState,
+    musicState,
     queuePos,
     queueTotal,
     pct,
@@ -755,6 +779,7 @@ function getSceneMediaStatus(scene) {
     error,
     isVideoBusy: videoState === "running" || videoState === "queued",
     isTtsBusy: ttsState === "running" || ttsState === "queued",
+    isMusicBusy: musicState === "running" || musicState === "queued",
   };
 }
 
@@ -982,6 +1007,8 @@ function connectEvents(projectId) {
             state.generatingStyleTargets.delete(job.job_type.slice(6, -9));
           } else if (job.job_type === "scene_video" && job.target_id) {
             state.renderingSceneIds.delete(job.target_id);
+          } else if (job.job_type === "scene_music" && job.target_id) {
+            state.generatingSceneMusicIds.delete(job.target_id);
           } else if (job.target_id) {
             state.generatingAssetIds.delete(job.target_id);
             state.generatingAssetModes.delete(job.target_id);
@@ -1231,6 +1258,7 @@ function activeModels() {
     image: m.image || "gemini-3-pro-image",
     video: m.video || "gemini-omni-1.2-flash",
     tts: m.tts || "gemini-3.8-flash-tts",
+    music: m.music || "lyria-3-pro-preview",
   };
 }
 
@@ -1649,6 +1677,31 @@ function buildNewFilmHeroView() {
   );
 }
 
+const AUDIO_MODE_OPTIONS = [
+  { id: "dialogue", label: "Dialogue", shortLabel: "Dialogue", badgeCls: "badge badge-teal" },
+  { id: "narration", label: "Narrator", shortLabel: "Narrator", badgeCls: "badge badge-muted" },
+  { id: "music_action", label: "♪ Music + Action", shortLabel: "♪ Music + Action", badgeCls: "badge badge-music" },
+  { id: "ambient_only", label: "Ambient Only", shortLabel: "Ambient", badgeCls: "badge badge-muted" },
+];
+
+function resolveClientSceneAudioMode(scene) {
+  if (!scene) return "narration";
+  if (scene.effective_audio_mode && ["dialogue", "narration", "music_action", "ambient_only"].includes(scene.effective_audio_mode)) {
+    return scene.effective_audio_mode;
+  }
+  const raw = String(scene.audio_mode || "auto").trim().toLowerCase();
+  if (["dialogue", "narration", "music_action", "ambient_only"].includes(raw)) {
+    return raw;
+  }
+  if ((scene.narration_text || "").trim()) return "narration";
+  if (scene.dialogue_info && scene.dialogue_info.has_dialogue) return "dialogue";
+  return "music_action";
+}
+
+function getAudioModeMeta(modeId) {
+  return AUDIO_MODE_OPTIONS.find((m) => m.id === modeId) || AUDIO_MODE_OPTIONS[1];
+}
+
 // ==================== STAGE 1: STORYBOARD ====================
 
 function buildStage1StoryView() {
@@ -1740,6 +1793,17 @@ function buildStage1StoryView() {
       .map((id) => assetById.get(id))
       .filter(Boolean)
       .map((a) => a.name);
+    const effMode = resolveClientSceneAudioMode(sc);
+    const modeMeta = getAudioModeMeta(effMode);
+    const hasNarr = Boolean((sc.narration_text || "").trim());
+    const beatLine =
+      effMode === "music_action"
+        ? `Visual Action + Lyria Music Overlay: ${sc.beat_summary || sc.title}`
+        : effMode === "ambient_only"
+        ? `Silent Visual / Diegetic Foley: ${sc.beat_summary || sc.title}`
+        : hasNarr
+        ? `"${sc.narration_text}"`
+        : sc.beat_summary || "On-screen character dialogue beat";
 
     return el(
       "div",
@@ -1753,6 +1817,7 @@ function buildStage1StoryView() {
           { className: "script-scene-title" },
           el("span", { text: sc.title }),
           el("span", { className: "badge badge-muted", text: `~${sc.duration_sec}s` }),
+          el("span", { className: modeMeta.badgeCls, text: modeMeta.shortLabel }),
           sc.on_screen_text
             ? el("span", { className: "badge badge-warn", text: `Title: "${sc.on_screen_text}"` })
             : null,
@@ -1787,7 +1852,7 @@ function buildStage1StoryView() {
             };
           })
         ),
-        el("p", { className: "script-quote", text: `"${sc.narration_text}"` }),
+        el("p", { className: "script-quote", text: beatLine }),
         el("p", {
           className: "script-action-summary",
           text: linkedNames.length ? `Appearing: ${linkedNames.join(", ")}` : sc.beat_summary,
@@ -2000,6 +2065,18 @@ function buildStage2StylesView() {
     media_id: null,
     version: 0,
   };
+  const music = styleCfg.music || {
+    enabled: true,
+    source_type: "prompt",
+    prompt: "",
+    instrumental: true,
+    model_tier: "pro",
+    use_style_key_ref: true,
+    media_id: null,
+    duration_sec: null,
+    lyrics_or_structure: "",
+    version: 0,
+  };
 
   // Hidden file inputs
   const sharedVideoInp = el("input", {
@@ -2020,6 +2097,11 @@ function buildStage2StylesView() {
   const audioFileInp = el("input", {
     type: "file",
     accept: "audio/wav,audio/mpeg,audio/mp4,audio/ogg,.wav,.mp3,.m4a,.ogg",
+    className: "file-input-hidden",
+  });
+  const musicFileInp = el("input", {
+    type: "file",
+    accept: "audio/mpeg,audio/wav,audio/mp4,audio/ogg,.mp3,.wav,.m4a,.ogg",
     className: "file-input-hidden",
   });
 
@@ -2048,6 +2130,9 @@ function buildStage2StylesView() {
   );
   audioFileInp.addEventListener("change", () =>
     handleStyleUpload(audioFileInp, "audio", "audio reference")
+  );
+  musicFileInp.addEventListener("change", () =>
+    handleStyleUpload(musicFileInp, "music", "music score")
   );
 
   const storyTitleLabel = (project.title || "this story").trim();
@@ -2161,6 +2246,11 @@ function buildStage2StylesView() {
     className: "style-prompt-input",
     value: audio.prompt || "",
     placeholder: `Narrator delivery for "${storyTitleLabel}" (tone, warmth, cadence — never spoken aloud)...`,
+  });
+  const musicPromptInp = el("textarea", {
+    className: "style-prompt-input",
+    value: music.prompt || "",
+    placeholder: `Google Flow Lyria score prompt for "${storyTitleLabel}" (genre, instruments, BPM, emotional arc)...`,
   });
 
   const visualPromptTools = buildPromptRegenTools({
@@ -2309,6 +2399,53 @@ function buildStage2StylesView() {
     if (val && val !== (audio.prompt || "").trim()) {
       try {
         await apiPost(`/api/projects/${project.id}/styles/update`, { audio_prompt: val });
+        markWorkspaceUnsavedLocally();
+      } catch {
+        // retry on generate/continue
+      }
+    }
+  });
+
+  const musicPromptTools = buildPromptRegenTools({
+    target: "music",
+    label: "Music score prompt",
+    placeholder: "e.g. Hans Zimmer cello pulse, upbeat synth groove, Studio Ghibli piano...",
+    chips: ["Cinematic orchestral", "Warm acoustic piano", "Upbeat synth-pop", "Tense noir strings"],
+    promptInfoSpec: () => {
+      const m = activeModels();
+      const meta = music.prompt_meta || {};
+      return {
+        title: "Lyria Music Score Prompt • 3-Bus Architecture",
+        stageLabel: "Step 2 of 5 • Continuous Film Score",
+        summary:
+          "Generates a standalone continuous film score via Google Flow Lyria stored as Bus 3 (separate from video dialogue and narrator voiceover). Auto-ducks smoothly under speech and swells on Music + Action scenes.",
+        models: [
+          { role: "Score Prompt Composer", model: meta.model || m.planner, detail: "Writes concrete genre, instrumentation, tempo/BPM, and dynamic arc cues." },
+          { role: "Music Generator", model: m.music, detail: "Synthesizes full-length (lyria-3-pro-preview) or 30s clip cues, optionally conditioned on your Visual Style Key." },
+        ],
+        skillIds: ["lyria-music-scoring", "story-style-inspiration", "music-lipsync-timing"],
+        playbookId: meta.playbook || project.pacing_template,
+        steps: [
+          "Generates a separate stereo music stem (never baked destructively into scene video clips).",
+          "Automatically instructs Gemini Omni NOT to generate competing background music (Anti-Score Clash).",
+          "Continues seamlessly across scene cuts in Step 5, auto-ducking under dialogue/narration and swelling on Music + Action clips.",
+        ],
+        facts: [
+          ["Track Mode", music.instrumental !== false ? "Instrumental Only (Recommended)" : "Vocals Allowed"],
+          ["Lyria Tier", music.model_tier === "clip" ? "Fast 30s Clip (lyria-3-clip-preview)" : `Full Score (${m.music})`],
+          ["Visual-to-Music Ref", music.use_style_key_ref !== false && visual.keyframe_media_id ? "Anchored to Visual Style Key" : "Prompt-only"],
+        ],
+        promptLabel: "Inspect Lyria Music Score Prompt",
+        promptText: musicPromptInp.value.trim() || music.prompt || "",
+      };
+    },
+  });
+
+  musicPromptInp.addEventListener("blur", async () => {
+    const val = musicPromptInp.value.trim();
+    if (val && val !== (music.prompt || "").trim()) {
+      try {
+        await apiPost(`/api/projects/${project.id}/styles/update`, { music_prompt: val });
         markWorkspaceUnsavedLocally();
       } catch {
         // retry on generate/continue
@@ -3041,6 +3178,315 @@ function buildStage2StylesView() {
     )
   );
 
+  // ---- 4. Film Music Score Card (Google Flow Lyria) ----
+  const musicEnabled = music.enabled !== false;
+  const musicInstrumental = music.instrumental !== false;
+  const musicTier = music.model_tier === "clip" ? "clip" : "pro";
+  const musicUseStyleRef = music.use_style_key_ref !== false;
+  const musicSt = getStyleMediaStatus("music", Boolean(music.media_id), true);
+  const musicTag =
+    !musicEnabled
+      ? "Disabled"
+      : musicSt.isBusy || musicSt.state === "failed"
+      ? musicSt.badgeText
+      : music.source_type === "upload" && music.media_id
+      ? `Uploaded${music.duration_sec ? ` • ${Number(music.duration_sec).toFixed(0)}s` : ""}`
+      : music.media_id
+      ? `v${music.version || 1}${music.duration_sec ? ` • ${Number(music.duration_sec).toFixed(0)}s` : ""}`
+      : "Optional";
+  const musicBadgeCls =
+    !musicEnabled
+      ? "badge badge-muted"
+      : musicSt.isBusy || musicSt.state === "failed"
+      ? musicSt.badgeClass
+      : music.media_id
+      ? "badge badge-music"
+      : "badge badge-muted";
+
+  async function updateMusicConfig(patch, toastMsg = "") {
+    try {
+      await apiPost(`/api/projects/${project.id}/styles/update`, patch);
+      if (toastMsg) showToast(toastMsg);
+      await refreshWorkspace();
+    } catch (err) {
+      showToast(err.message || "Could not update music settings.", true);
+    }
+  }
+
+  async function triggerMusicStyleGenerate() {
+    if (musicSt.isBusy) return;
+    const prompt = musicPromptInp.value.trim();
+    if (prompt.length < 3) {
+      showToast("Enter a music score prompt first.", true);
+      return;
+    }
+    ensureEventsConnected(project.id);
+    state.generatingStyleTargets.add("music");
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/styles/generate`, {
+        target: "music",
+        prompt,
+        music_instrumental: musicInstrumental,
+        music_model_tier: musicTier,
+        music_use_style_key_ref: musicUseStyleRef,
+      });
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast(
+        musicTier === "clip"
+          ? "Composing 30s Lyria music score..."
+          : "Composing full continuous Lyria 3 Pro film score..."
+      );
+    } catch (err) {
+      state.generatingStyleTargets.delete("music");
+      renderWorkspace();
+      showToast(err.message || "Failed to generate music score.", true);
+    }
+  }
+
+  const musicGenBtn = el("button", {
+    type: "button",
+    className: "btn btn-primary btn-sm",
+    disabled: musicSt.isBusy || !musicEnabled,
+    text: musicSt.isBusy ? musicSt.badgeText : music.media_id ? "Regenerate Score" : "Generate Score (Lyria)",
+    onClick: triggerMusicStyleGenerate,
+  });
+
+  const musicStyleRefChk = el("input", {
+    type: "checkbox",
+    checked: musicUseStyleRef,
+    onChange: () => updateMusicConfig({ music_use_style_key_ref: musicStyleRefChk.checked }),
+  });
+
+  const musicPlayerStageCls = [
+    "music-player-stage",
+    musicSt.state === "running"
+      ? "media-state-running"
+      : musicSt.state === "queued"
+      ? "media-state-queued"
+      : musicSt.state === "failed"
+      ? "media-state-failed"
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const musicPlayerStage = el(
+    "div",
+    { className: musicPlayerStageCls },
+    musicSt.isBusy
+      ? buildMediaStatusBlock({
+          state: musicSt.state,
+          pillText: musicSt.badgeText,
+          title: musicSt.title || "Composing film score with Lyria…",
+          subtitle: musicSt.subtitle || "In progress — no action needed.",
+          compact: true,
+        })
+      : music.media_id
+      ? el(
+          "div",
+          { className: "stack-col-10 music-ready-box" },
+          el(
+            "div",
+            { className: "row-between" },
+            el("span", {
+              className: "badge badge-music",
+              text: musicInstrumental ? "♪ Instrumental Score Stem" : "♪ Score Stem (Vocals Enabled)",
+            }),
+            music.duration_sec
+              ? el("span", { className: "card-subtitle", text: `${Number(music.duration_sec).toFixed(1)}s continuous track` })
+              : null
+          ),
+          el("audio", {
+            src: `/api/media/${music.media_id}?v=${music.version || 1}`,
+            controls: "true",
+            preload: "metadata",
+          }),
+          el("div", {
+            className: "narration-mode-hint",
+            text: "Stored as Bus 3 (separate from dialogue & narrator). Auto-ducks under talking clips and swells on Music + Action scenes.",
+          }),
+          music.lyrics_or_structure
+            ? el(
+                "details",
+                { className: "disclosure" },
+                el("summary", { text: "Lyria Structure / Lyrics Notes" }),
+                el("div", { className: "disclosure-body" }, el("pre", { className: "source-script-pre", text: music.lyrics_or_structure }))
+              )
+            : null
+        )
+      : buildMediaStatusBlock({
+          state: musicSt.state,
+          pillText: musicSt.state === "failed" ? "! Generation Failed" : "Not Composed Yet (Optional)",
+          title: musicSt.state === "failed" ? "Music score failed" : "Continuous Film Score (Bus 3)",
+          subtitle:
+            musicSt.state === "failed"
+              ? musicSt.subtitle
+              : "Generate one cohesive Lyria score that flows across cuts—auto-ducking under speech and swelling on Music + Action clips—or upload your own MP3/WAV.",
+          actionLabel: musicSt.state === "failed" ? "Retry Lyria" : "",
+          onAction: musicSt.state === "failed" ? triggerMusicStyleGenerate : null,
+          compact: true,
+        })
+  );
+
+  const musicCard = el(
+    "div",
+    { className: musicEnabled ? "panel style-music-card" : "panel style-music-card is-disabled" },
+    el(
+      "div",
+      { className: "style-card-header" },
+      el(
+        "div",
+        {},
+        el(
+          "div",
+          { className: "title-with-info" },
+          el("h3", { className: "style-card-title", text: "Film Music Score" }),
+          infoIcon(() => {
+            const m = activeModels();
+            return {
+              title: "Google Flow Lyria Music • 3-Bus Multi-Stem Audio",
+              stageLabel: "Step 2 of 5 • Continuous Film Score",
+              summary:
+                "Composes an independent musical score stem via Google Flow Lyria 3 (lyria-3-pro-preview / lyria-3-clip-preview) stored separately from video dialogue (Bus 1) and narrator voiceover (Bus 2), so you can mix & match scenes without re-rendering video.",
+              models: [
+                { role: "Full-Length Film Score", model: m.music, detail: "Generates cohesive full-length 44.1 kHz MP3 score (optionally conditioned on your Visual Style Key image)." },
+                { role: "Fast 30s Cue Preview", model: "lyria-3-clip-preview", detail: "Quick 30s musical cue ideal for fast iteration or per-scene overrides in Step 4." },
+              ],
+              skillIds: ["lyria-music-scoring", "story-style-inspiration", "music-lipsync-timing"],
+              playbookId: project.pacing_template,
+              steps: [
+                "Generates a continuous score track (default Instrumental Only so it never clashes with spoken dialogue).",
+                "Activates the Anti-Score Clash guard in Step 4 so Gemini Omni generates clean dialogue & foley without competing background music.",
+                "In Step 4, mark individual scenes as Music + Action, swap to a custom per-scene Lyria cue, or adjust music/foley levels live.",
+                "In Step 5, PyAV mixes all 3 buses smoothly with speech-gated ducking and lets you download separated 48 kHz WAV stems (.zip).",
+              ],
+              facts: [
+                ["Film Score Status", musicEnabled ? (music.media_id ? `Ready (${music.duration_sec ? `${Number(music.duration_sec).toFixed(1)}s` : "active"})` : "Enabled (not generated yet)") : "Disabled"],
+                ["Vocal Mode", musicInstrumental ? "Instrumental Only (Default)" : "Vocals Allowed"],
+                ["Lyria Tier", musicTier === "clip" ? "Fast 30s Clip" : `Pro Full Score (${m.music})`],
+              ],
+            };
+          })
+        ),
+        el("p", {
+          className: "style-card-sub",
+          text: `Continuous Bus 3 music stem • auto-ducks under speech & swells on Music + Action scenes • ${activeModels().music}`,
+        })
+      ),
+      el(
+        "div",
+        { className: "btn-row" },
+        el("span", { className: musicBadgeCls, text: musicTag }),
+        el("button", {
+          type: "button",
+          className: musicEnabled ? "btn btn-secondary btn-xs" : "btn btn-ghost btn-xs",
+          text: musicEnabled ? "Score: On" : "Score: Off",
+          onClick: () =>
+            updateMusicConfig(
+              { music_enabled: !musicEnabled },
+              !musicEnabled ? "Continuous film score enabled." : "Continuous film score disabled (per-scene cues still available in Step 4)."
+            ),
+        })
+      )
+    ),
+    el(
+      "div",
+      { className: "style-music-grid" },
+      el(
+        "div",
+        { className: "stack-col-10" },
+        music.suggestion_note
+          ? el("div", { className: "style-suggestion-note", text: `Score match: ${music.suggestion_note}` })
+          : null,
+        musicPromptTools,
+        musicPromptInp,
+        el(
+          "div",
+          { className: "music-toggles-row" },
+          el(
+            "div",
+            { className: "segmented-toggle" },
+            el("button", {
+              type: "button",
+              className: musicInstrumental ? "seg-btn active" : "seg-btn",
+              text: "Instrumental Only",
+              onClick: () => {
+                if (!musicInstrumental) updateMusicConfig({ music_instrumental: true });
+              },
+            }),
+            el("button", {
+              type: "button",
+              className: !musicInstrumental ? "seg-btn active" : "seg-btn",
+              text: "Include Vocals",
+              onClick: () => {
+                if (musicInstrumental) updateMusicConfig({ music_instrumental: false });
+              },
+            })
+          ),
+          el(
+            "div",
+            { className: "segmented-toggle" },
+            el("button", {
+              type: "button",
+              className: musicTier === "pro" ? "seg-btn active" : "seg-btn",
+              text: "Full Score (Pro)",
+              onClick: () => {
+                if (musicTier !== "pro") updateMusicConfig({ music_model_tier: "pro" });
+              },
+            }),
+            el("button", {
+              type: "button",
+              className: musicTier === "clip" ? "seg-btn active" : "seg-btn",
+              text: "Fast 30s Clip",
+              onClick: () => {
+                if (musicTier !== "clip") updateMusicConfig({ music_model_tier: "clip" });
+              },
+            })
+          )
+        ),
+        el(
+          "label",
+          { className: "checkbox-row" },
+          musicStyleRefChk,
+          visual.keyframe_media_id
+            ? "Condition Lyria mood on Visual Style Key image"
+            : "Condition Lyria mood on Visual Style Key image (once generated)"
+        )
+      ),
+      el(
+        "div",
+        { className: "stack-col-12" },
+        musicPlayerStage,
+        el(
+          "div",
+          { className: "row-between" },
+          el(
+            "div",
+            { className: "btn-row" },
+            el("button", {
+              type: "button",
+              className: "btn btn-secondary btn-sm",
+              text: "Upload MP3 / WAV",
+              onClick: () => musicFileInp.click(),
+            }),
+            music.media_id
+              ? el("button", {
+                  type: "button",
+                  className: "btn btn-ghost btn-sm",
+                  text: "Clear",
+                  onClick: () => updateMusicConfig({ clear_music_media: true }, "Cleared film score track."),
+                })
+              : null
+          ),
+          musicGenBtn
+        )
+      )
+    )
+  );
+
   const hasExistingStylePrompts = Boolean(
     (visual.prompt || "").trim() || (temporal.prompt || "").trim() || (audio.prompt || "").trim()
   );
@@ -3048,7 +3494,7 @@ function buildStage2StylesView() {
     type: "button",
     className: "btn btn-secondary btn-sm",
     text: hasExistingStylePrompts ? "↻ Regenerate All Prompts" : "Suggest from Story",
-    title: "Study this story and generate fresh Visual, Temporal, and Narrator Audio prompts",
+    title: "Study this story and generate fresh Visual, Temporal, Narrator Audio, and Lyria Music prompts",
     onClick: async () => {
       suggestStylesBtn.disabled = true;
       suggestStylesBtn.textContent = "Rewriting all...";
@@ -3057,7 +3503,7 @@ function buildStage2StylesView() {
           target: "all",
           different_angle: hasExistingStylePrompts,
         });
-        showToast((res && res.message) || "Applied fresh story-matched style & voice recommendations.");
+        showToast((res && res.message) || "Applied fresh story-matched style, voice & music recommendations.");
         await refreshWorkspace();
       } catch (err) {
         showToast(err.message || "Could not suggest styles.", true);
@@ -3078,6 +3524,7 @@ function buildStage2StylesView() {
           visual_prompt: visualPromptInp.value.trim(),
           temporal_prompt: temporalPromptInp.value.trim(),
           audio_prompt: audioPromptInp.value.trim(),
+          music_prompt: musicPromptInp.value.trim(),
           narrator_voice: voiceSel.value,
           lock_styles: true,
         });
@@ -3100,6 +3547,7 @@ function buildStage2StylesView() {
     visualFileInp,
     temporalVideoInp,
     audioFileInp,
+    musicFileInp,
     el(
       "div",
       { className: "stage-header" },
@@ -3115,21 +3563,22 @@ function buildStage2StylesView() {
             const m = activeModels();
             return {
               title: "Step 2 • Style Studio Overview",
-              stageLabel: "Step 2 of 5 • Visual, Temporal & Audio",
+              stageLabel: "Step 2 of 5 • Visual, Temporal, Audio & Music",
               summary:
-                "Step 2 locks three independent creative axes—Visual look, Temporal camera/motion cadence, and Narrator Voice/Audio—before generating any Cast, Set, or Scene renders.",
+                "Step 2 locks four independent creative pillars—Visual look, Temporal camera/motion cadence, Narrator Voice/Audio, and an optional continuous Google Flow Lyria Music Score—before generating Cast, Sets, or Scenes.",
               models: [
                 { role: "Story-Matched Style & Voice Director", model: m.planner, detail: "Generates initial suggestions, fresh alternatives, and custom-steered rewrites." },
                 { role: "Visual Style Key", model: m.image, detail: "Renders the Master Style Key reference image." },
                 { role: "Temporal Motion Study", model: m.video, detail: "Renders an optional 4s motion preview clip." },
                 { role: "Voice Audition", model: m.tts, detail: "Auditions the locked narrator voice on Scene 1's opening line." },
+                { role: "Continuous Film Score", model: m.music, detail: "Composes a separate stereo music stem (Bus 3) that ducks under speech and swells on action scenes." },
               ],
-              skillIds: ["story-style-inspiration", "narrator-voice-casting", "reference-analyzer", "omni-cinematic-direction", "rai-safe-prompt-craft"],
+              skillIds: ["story-style-inspiration", "narrator-voice-casting", "lyria-music-scoring", "reference-analyzer", "omni-cinematic-direction", "rai-safe-prompt-craft"],
               playbookId: project.pacing_template,
               steps: [
-                "Auto-populates story-matched prompts and recommended voice when the blueprint is created.",
+                "Auto-populates story-matched prompts, narrator voice, and Lyria music direction when the blueprint is created.",
                 "Use per-card '↻ Regenerate Prompt' or 'Refine' (or '↻ Regenerate All Prompts') to explore fresh angles or steer any card independently.",
-                "Upload your own image, video, or audio clip anytime—Vision QA extracts transferable Style/Motion DNA without copying subjects.",
+                "Upload your own image, video, audio, or music track anytime—and keep music as a separate stem so you can mix & match in Step 4/5 without re-rendering video.",
                 "Saving/locking styles automatically recompiles all scenes and marks existing Cast/Sets for restyling if Visual Style changed.",
               ],
             };
@@ -3139,6 +3588,7 @@ function buildStage2StylesView() {
           ["Visual", activeModels().image],
           ["Temporal", activeModels().video],
           ["Audio", activeModels().tts],
+          ["Music", activeModels().music],
           ["Ref DNA", activeModels().planner],
         ])
       ),
@@ -3155,7 +3605,8 @@ function buildStage2StylesView() {
         continueBtn
       )
     ),
-    el("div", { className: "style-cards-grid" }, visualCard, temporalCard, audioCard)
+    el("div", { className: "style-cards-grid" }, visualCard, temporalCard, audioCard),
+    musicCard
   );
 }
 
@@ -4896,6 +5347,8 @@ function buildStage4ScenesDirectorView() {
       cardStateCls = "is-action";
     }
 
+    const scMode = resolveClientSceneAudioMode(sc);
+    const pillTitlePrefix = scMode === "music_action" ? "♪ " : "";
     const pillCls = ["scene-pill-card", isSelected ? "active" : "", cardStateCls].filter(Boolean).join(" ");
     strip.appendChild(
       el(
@@ -4914,9 +5367,50 @@ function buildStage4ScenesDirectorView() {
           el("span", { text: `Scene ${sc.scene_index} • ${sc.duration_sec}s` }),
           el("span", { className: pillStatusCls, text: statusLabel })
         ),
-        el("div", { className: "scene-pill-name", text: sc.title })
+        el("div", { className: "scene-pill-name", text: `${pillTitlePrefix}${sc.title}` })
       )
     );
+  }
+
+  // Resolve this scene's active audio mode and Bus 3 music source for synced live preview & controls
+  const activeSceneAudioMode = resolveClientSceneAudioMode(scene);
+  const step4MusicCfg = (step4StyleCfg && step4StyleCfg.music) || {};
+  const filmScoreEnabled = step4MusicCfg.enabled !== false;
+  const filmScoreMediaId = filmScoreEnabled ? step4MusicCfg.media_id || null : null;
+  const sceneMusicSource = ["film_score", "scene_cue", "none"].includes(scene.music_source)
+    ? scene.music_source
+    : "film_score";
+
+  // Cumulative timeline offset (seconds) for seamless continuous Film Score preview
+  let autoMusicTimelineOffsetSec = 0;
+  for (let i = 0; i < activeIdx; i += 1) {
+    const prevDur = Number(scenes[i].duration_sec || 8);
+    autoMusicTimelineOffsetSec += Math.max(0.5, prevDur - 0.25);
+  }
+  const effectiveMusicOffsetSec =
+    scene.music_offset_sec !== null && scene.music_offset_sec !== undefined && scene.music_offset_sec !== ""
+      ? Math.max(0, Number(scene.music_offset_sec) || 0)
+      : sceneMusicSource === "scene_cue"
+      ? 0
+      : autoMusicTimelineOffsetSec;
+
+  let previewMusicSpec = null;
+  if (activeSceneAudioMode !== "ambient_only" && sceneMusicSource !== "none") {
+    if (sceneMusicSource === "scene_cue" && scene.music_media_id) {
+      previewMusicSpec = {
+        mediaId: scene.music_media_id,
+        offsetSec: effectiveMusicOffsetSec,
+        label: "Custom Scene Cue",
+        source: "scene_cue",
+      };
+    } else if (filmScoreMediaId) {
+      previewMusicSpec = {
+        mediaId: filmScoreMediaId,
+        offsetSec: effectiveMusicOffsetSec,
+        label: "Continuous Film Score",
+        source: "film_score",
+      };
+    }
   }
 
   // Focused Single-Scene Cinema Stage
@@ -4986,14 +5480,128 @@ function buildStage4ScenesDirectorView() {
       };
     }, "craft-info-btn-overlay")
   );
+  let musicPreviewBar = null;
   if (scene.video_media_id) {
-    cinema.appendChild(
-      el("video", {
-        src: `/api/media/${scene.video_media_id}`,
-        controls: "true",
-        preload: "metadata",
-      })
-    );
+    const sceneVideoEl = el("video", {
+      src: `/api/media/${scene.video_media_id}`,
+      controls: "true",
+      preload: "metadata",
+    });
+    cinema.appendChild(sceneVideoEl);
+
+    if (previewMusicSpec) {
+      const syncAudioEl = el("audio", {
+        src: `/api/media/${previewMusicSpec.mediaId}`,
+        preload: "auto",
+        loop: "true",
+        className: "hidden",
+      });
+      cinema.appendChild(syncAudioEl);
+
+      const isForegroundMusic = activeSceneAudioMode === "music_action";
+      const musicTrimLin = Math.pow(10, (Number(scene.music_gain_db || 0)) / 20);
+      const videoTrimLin = Math.pow(10, (Number(scene.video_audio_gain_db || 0)) / 20);
+      const baseMusicVol = isForegroundMusic
+        ? Math.min(1, Math.max(0.05, 0.85 * musicTrimLin))
+        : Math.min(0.42, Math.max(0.04, 0.22 * musicTrimLin));
+      const baseVideoVol = isForegroundMusic
+        ? Math.min(1, Math.max(0.05, 0.56 * videoTrimLin))
+        : Math.min(1, Math.max(0.05, 1.0 * videoTrimLin));
+
+      const applyPreviewVolumes = () => {
+        if (state.previewSceneMusicEnabled && !sceneVideoEl.muted) {
+          syncAudioEl.muted = false;
+          syncAudioEl.volume = Math.max(0, Math.min(1, baseMusicVol * sceneVideoEl.volume));
+          sceneVideoEl.volume = Math.max(0, Math.min(1, baseVideoVol));
+        } else {
+          syncAudioEl.muted = true;
+        }
+      };
+
+      const syncAudioTime = () => {
+        const dur = Number(syncAudioEl.duration);
+        const rawPos = previewMusicSpec.offsetSec + (Number(sceneVideoEl.currentTime) || 0);
+        if (Number.isFinite(dur) && dur > 0.5) {
+          syncAudioEl.currentTime = rawPos % dur;
+        } else if (rawPos >= 0) {
+          try {
+            syncAudioEl.currentTime = rawPos;
+          } catch {
+            // Audio metadata not ready yet; will align once loaded
+          }
+        }
+      };
+
+      sceneVideoEl.addEventListener("play", () => {
+        applyPreviewVolumes();
+        if (!state.previewSceneMusicEnabled) return;
+        syncAudioTime();
+        syncAudioEl.play().catch(() => {});
+      });
+      sceneVideoEl.addEventListener("pause", () => {
+        syncAudioEl.pause();
+      });
+      sceneVideoEl.addEventListener("ended", () => {
+        syncAudioEl.pause();
+      });
+      sceneVideoEl.addEventListener("seeked", () => {
+        if (state.previewSceneMusicEnabled) {
+          syncAudioTime();
+        }
+      });
+      sceneVideoEl.addEventListener("volumechange", () => {
+        if (sceneVideoEl.muted || !state.previewSceneMusicEnabled) {
+          syncAudioEl.muted = true;
+        } else {
+          syncAudioEl.muted = false;
+          syncAudioEl.volume = Math.max(0, Math.min(1, baseMusicVol * sceneVideoEl.volume));
+        }
+      });
+
+      const togglePreviewBtn = el("button", {
+        type: "button",
+        className: state.previewSceneMusicEnabled ? "btn btn-secondary btn-xs" : "btn btn-ghost btn-xs",
+        text: state.previewSceneMusicEnabled ? "♪ Music Preview: On" : "♪ Music Preview: Muted",
+        onClick: () => {
+          state.previewSceneMusicEnabled = !state.previewSceneMusicEnabled;
+          togglePreviewBtn.textContent = state.previewSceneMusicEnabled
+            ? "♪ Music Preview: On"
+            : "♪ Music Preview: Muted";
+          togglePreviewBtn.className = state.previewSceneMusicEnabled
+            ? "btn btn-secondary btn-xs"
+            : "btn btn-ghost btn-xs";
+          if (state.previewSceneMusicEnabled) {
+            applyPreviewVolumes();
+            if (!sceneVideoEl.paused) {
+              syncAudioTime();
+              syncAudioEl.play().catch(() => {});
+            }
+          } else {
+            syncAudioEl.pause();
+            syncAudioEl.muted = true;
+            sceneVideoEl.volume = 1.0;
+          }
+        },
+      });
+
+      musicPreviewBar = el(
+        "div",
+        { className: "music-preview-bar" },
+        el(
+          "div",
+          { className: "btn-row" },
+          el("span", { className: "badge badge-music", text: "♪ Synced Audio Preview" }),
+          el("span", {
+            className: "card-subtitle",
+            text: `${previewMusicSpec.label} @ ${previewMusicSpec.offsetSec.toFixed(1)}s • ${
+              isForegroundMusic ? "Foreground Swell (foley -5 dB)" : "Auto-Ducked under speech"
+            }`,
+          })
+        ),
+        togglePreviewBtn
+      );
+    }
+
     if (activeSt.isVideoBusy) {
       cinema.appendChild(
         buildMediaBusyOverlay({
@@ -5359,7 +5967,47 @@ function buildStage4ScenesDirectorView() {
       )
     : null;
 
-  const narrationPrimaryText = hasSceneNarration
+  const isMusicActionMode = activeSceneAudioMode === "music_action";
+  const isAmbientOnlyMode = activeSceneAudioMode === "ambient_only";
+  const isNarratorMode = activeSceneAudioMode === "narration";
+
+  async function setSceneAudioMode(nextMode) {
+    if (nextMode === activeSceneAudioMode && scene.audio_mode === nextMode) return;
+    try {
+      await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+        audio_mode: nextMode,
+      });
+      await refreshWorkspace();
+      const modeLbl = getAudioModeMeta(nextMode).label;
+      showToast(`Scene ${scene.scene_index} audio mode → ${modeLbl}`);
+    } catch (err) {
+      showToast(err.message || "Could not switch scene audio mode.", true);
+    }
+  }
+
+  const audioModeSelectorRow = el(
+    "div",
+    { className: "scene-audio-mode-row" },
+    el("span", { className: "emotion-dir-label", text: "Scene Audio Mode" }),
+    el(
+      "div",
+      { className: "segmented-toggle" },
+      ...AUDIO_MODE_OPTIONS.map((opt) =>
+        el("button", {
+          type: "button",
+          className: activeSceneAudioMode === opt.id ? "seg-btn active" : "seg-btn",
+          text: opt.label,
+          onClick: () => setSceneAudioMode(opt.id),
+        })
+      )
+    )
+  );
+
+  const narrationPrimaryText = isMusicActionMode
+    ? "♪ Music + Action Overlay — Characters stay silent while Google Flow Lyria music takes foreground over subtle foley."
+    : isAmbientOnlyMode
+    ? "◌ Ambient Only — Pure diegetic foley & visual breathing room (no speech, no music)."
+    : hasSceneNarration
     ? `"${scene.narration_text}"`
     : hasCharDialogue && dialLines.length
     ? `On-screen character speech: ${dialLines.map((ln) => `"${ln}"`).join("  /  ")}`
@@ -5369,7 +6017,15 @@ function buildStage4ScenesDirectorView() {
 
   const narrationBar = el(
     "div",
-    { className: isAudioOverflow ? "narration-bar has-overflow" : "narration-bar" },
+    {
+      className:
+        isNarratorMode && isAudioOverflow
+          ? "narration-bar has-overflow"
+          : isMusicActionMode
+          ? "narration-bar is-music-action"
+          : "narration-bar",
+    },
+    audioModeSelectorRow,
     el(
       "div",
       { className: "row-between" },
@@ -5380,11 +6036,11 @@ function buildStage4ScenesDirectorView() {
       el(
         "div",
         { className: "btn-row" },
-        dialogueModePill,
-        ttsFitPill,
-        ttsStatusPill,
-        ttsInfoBtn,
-        isAudioOverflow || isAudioTight
+        !isMusicActionMode && !isAmbientOnlyMode ? dialogueModePill : null,
+        isNarratorMode ? ttsFitPill : null,
+        isNarratorMode ? ttsStatusPill : null,
+        isNarratorMode ? ttsInfoBtn : null,
+        isNarratorMode && (isAudioOverflow || isAudioTight)
           ? el("button", {
               type: "button",
               className: isAudioOverflow ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm",
@@ -5392,7 +6048,7 @@ function buildStage4ScenesDirectorView() {
               onClick: (e) => triggerTightenNarration(e.currentTarget),
             })
           : null,
-        hasSceneNarration
+        isNarratorMode && hasSceneNarration
           ? el("button", {
               type: "button",
               className: "btn btn-ghost btn-sm",
@@ -5410,12 +6066,269 @@ function buildStage4ScenesDirectorView() {
           : null
       )
     ),
-    speechOverlapBanner,
-    overflowBanner,
-    scene.tts_media_id
+    !isMusicActionMode && !isAmbientOnlyMode ? speechOverlapBanner : null,
+    isNarratorMode ? overflowBanner : null,
+    isNarratorMode && scene.tts_media_id
       ? el("audio", { src: `/api/media/${scene.tts_media_id}`, controls: "true", preload: "metadata" })
       : null,
-    emotionControls
+    isNarratorMode ? emotionControls : null
+  );
+
+  // Per-Scene Music Overlay & Stem Mix Drawer (zero video re-render!)
+  const sceneMusicFileInp = el("input", {
+    type: "file",
+    accept: "audio/mpeg,audio/wav,audio/mp4,audio/ogg,.mp3,.wav,.m4a,.ogg",
+    className: "file-input-hidden",
+  });
+  sceneMusicFileInp.addEventListener("change", async () => {
+    const file = sceneMusicFileInp.files && sceneMusicFileInp.files[0];
+    sceneMusicFileInp.value = "";
+    if (!file) return;
+    showToast(`Uploading music cue for Scene ${scene.scene_index}...`);
+    try {
+      const res = await apiUpload(`/api/projects/${project.id}/scenes/${scene.id}/music/upload`, file);
+      showToast((res && res.message) || `Attached music cue to Scene ${scene.scene_index}.`);
+      await refreshWorkspace();
+    } catch (err) {
+      showToast(err.message || "Failed to upload scene music cue.", true);
+    }
+  });
+
+  let sceneCueInstrumental = true;
+  const sceneMusicPromptInp = el("textarea", {
+    className: "style-prompt-input",
+    value: scene.music_prompt || "",
+    placeholder: `Custom Lyria cue for Scene ${scene.scene_index} (genre, instruments, energy, BPM)...`,
+  });
+
+  const sceneMusicGainInp = el("input", {
+    type: "number",
+    min: "-24",
+    max: "6",
+    step: "1",
+    value: String(scene.music_gain_db !== null && scene.music_gain_db !== undefined ? scene.music_gain_db : 0),
+  });
+  const sceneVideoAudioGainInp = el("input", {
+    type: "number",
+    min: "-60",
+    max: "6",
+    step: "1",
+    value: String(
+      scene.video_audio_gain_db !== null && scene.video_audio_gain_db !== undefined ? scene.video_audio_gain_db : 0
+    ),
+  });
+  const sceneMusicOffsetInp = el("input", {
+    type: "number",
+    min: "0",
+    max: "600",
+    step: "0.5",
+    value:
+      scene.music_offset_sec !== null && scene.music_offset_sec !== undefined
+        ? String(scene.music_offset_sec)
+        : "",
+    placeholder: `Auto (${autoMusicTimelineOffsetSec.toFixed(1)}s)`,
+  });
+
+  async function setSceneMusicSource(nextSrc) {
+    if (nextSrc === sceneMusicSource) return;
+    try {
+      await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+        music_source: nextSrc,
+      });
+      await refreshWorkspace();
+    } catch (err) {
+      showToast(err.message || "Could not update music source.", true);
+    }
+  }
+
+  async function triggerSceneMusicGenerate() {
+    if (activeSt.isMusicBusy) return;
+    ensureEventsConnected(project.id);
+    state.generatingSceneMusicIds.add(scene.id);
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/music`, {
+        prompt: sceneMusicPromptInp.value.trim() || null,
+        instrumental: sceneCueInstrumental,
+        model_tier: "clip",
+        use_scene_visual_ref: true,
+      });
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast(`Composing Lyria music cue for Scene ${scene.scene_index}...`);
+    } catch (err) {
+      state.generatingSceneMusicIds.delete(scene.id);
+      renderWorkspace();
+      showToast(err.message || "Failed to compose scene music cue.", true);
+    }
+  }
+
+  const cueInstBtn = el("button", {
+    type: "button",
+    className: "seg-btn active",
+    text: "Instrumental",
+  });
+  const cueVocBtn = el("button", {
+    type: "button",
+    className: "seg-btn",
+    text: "Vocals",
+  });
+  cueInstBtn.addEventListener("click", () => {
+    sceneCueInstrumental = true;
+    cueInstBtn.className = "seg-btn active";
+    cueVocBtn.className = "seg-btn";
+  });
+  cueVocBtn.addEventListener("click", () => {
+    sceneCueInstrumental = false;
+    cueInstBtn.className = "seg-btn";
+    cueVocBtn.className = "seg-btn active";
+  });
+
+  const musicOverlaySummaryLabel =
+    isAmbientOnlyMode || sceneMusicSource === "none"
+      ? "Music Overlay & Stem Mix (Off for this scene)"
+      : sceneMusicSource === "scene_cue"
+      ? `Music Overlay & Stem Mix (Custom Scene Cue${scene.music_duration_sec ? ` • ${Number(scene.music_duration_sec).toFixed(0)}s` : ""})`
+      : filmScoreMediaId
+      ? `Music Overlay & Stem Mix (Continuing Film Score @ ${effectiveMusicOffsetSec.toFixed(1)}s)`
+      : "Music Overlay & Stem Mix (No Film Score yet — set up in Step 2 or generate custom cue)";
+
+  const musicOverlayDrawer = el(
+    "details",
+    {
+      className: "disclosure",
+      open: isMusicActionMode || sceneMusicSource === "scene_cue" ? "true" : undefined,
+    },
+    el("summary", { text: musicOverlaySummaryLabel }),
+    el(
+      "div",
+      { className: "disclosure-body stack-col-12" },
+      sceneMusicFileInp,
+      el(
+        "div",
+        { className: "row-between" },
+        el(
+          "div",
+          { className: "segmented-toggle" },
+          el("button", {
+            type: "button",
+            className: sceneMusicSource === "film_score" ? "seg-btn active" : "seg-btn",
+            text: "Continue Film Score",
+            onClick: () => setSceneMusicSource("film_score"),
+          }),
+          el("button", {
+            type: "button",
+            className: sceneMusicSource === "scene_cue" ? "seg-btn active" : "seg-btn",
+            text: "Custom Scene Cue",
+            onClick: () => setSceneMusicSource("scene_cue"),
+          }),
+          el("button", {
+            type: "button",
+            className: sceneMusicSource === "none" ? "seg-btn active" : "seg-btn",
+            text: "No Music",
+            onClick: () => setSceneMusicSource("none"),
+          })
+        ),
+        !filmScoreMediaId && sceneMusicSource === "film_score"
+          ? el("button", {
+              type: "button",
+              className: "btn btn-secondary btn-xs",
+              text: "Go to Step 2 Film Score →",
+              onClick: () => {
+                state.activeStage = "stage2";
+                renderAll();
+              },
+            })
+          : null
+      ),
+      sceneMusicSource === "scene_cue"
+        ? el(
+            "div",
+            { className: "stack-col-10 panel-soft" },
+            el("div", { className: "style-prompt-label", text: "Custom Scene Cue Prompt (Lyria)" }),
+            sceneMusicPromptInp,
+            el(
+              "div",
+              { className: "row-between" },
+              el("div", { className: "btn-row" }, el("div", { className: "segmented-toggle" }, cueInstBtn, cueVocBtn)),
+              el(
+                "div",
+                { className: "btn-row" },
+                el("button", {
+                  type: "button",
+                  className: "btn btn-secondary btn-sm",
+                  text: "Upload MP3 / WAV",
+                  onClick: () => sceneMusicFileInp.click(),
+                }),
+                scene.music_media_id
+                  ? el("button", {
+                      type: "button",
+                      className: "btn btn-ghost btn-sm",
+                      text: "Clear Cue",
+                      onClick: async () => {
+                        await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+                          clear_music_media: true,
+                        });
+                        await refreshWorkspace();
+                        showToast(`Cleared custom cue on Scene ${scene.scene_index}.`);
+                      },
+                    })
+                  : null,
+                el("button", {
+                  type: "button",
+                  className: "btn btn-primary btn-sm",
+                  disabled: activeSt.isMusicBusy,
+                  text: activeSt.isMusicBusy
+                    ? "Composing Cue…"
+                    : scene.music_media_id
+                    ? "Regenerate Cue"
+                    : "Generate Scene Cue (Lyria)",
+                  onClick: triggerSceneMusicGenerate,
+                })
+              )
+            ),
+            scene.music_media_id
+              ? el("audio", {
+                  src: `/api/media/${scene.music_media_id}`,
+                  controls: "true",
+                  preload: "metadata",
+                })
+              : null
+          )
+        : null,
+      el(
+        "div",
+        { className: "form-row" },
+        el("div", { className: "field" }, el("label", { text: "Music Trim (dB, -24 to +6)" }), sceneMusicGainInp),
+        el("div", { className: "field" }, el("label", { text: "Video Dialogue/Foley Trim (dB)" }), sceneVideoAudioGainInp),
+        el("div", { className: "field" }, el("label", { text: "Music Offset (sec, blank=Auto)" }), sceneMusicOffsetInp)
+      ),
+      el(
+        "div",
+        { className: "row-between" },
+        el("span", {
+          className: "card-subtitle",
+          text: "Adjusting music cues or mix levels updates Step 4 live preview & Step 5 mastering immediately — zero video re-render needed.",
+        }),
+        el("button", {
+          type: "button",
+          className: "btn btn-secondary btn-sm",
+          text: "Save Mix Settings",
+          onClick: async () => {
+            const rawOff = sceneMusicOffsetInp.value.trim();
+            await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+              music_prompt: sceneMusicPromptInp.value.trim(),
+              music_gain_db: Math.max(-24, Math.min(6, Number(sceneMusicGainInp.value) || 0)),
+              video_audio_gain_db: Math.max(-60, Math.min(6, Number(sceneVideoAudioGainInp.value) || 0)),
+              music_offset_sec: rawOff === "" ? -1 : Math.max(0, Math.min(600, Number(rawOff) || 0)),
+            });
+            await refreshWorkspace();
+            showToast(`Saved Scene ${scene.scene_index} music & audio mix.`);
+          },
+        })
+      )
+    )
   );
 
   // Director action row (clear, uncluttered)
@@ -6040,6 +6953,7 @@ function buildStage4ScenesDirectorView() {
         buildStageModelsRow([
           ["Video", activeModels().video],
           ["Voiceover", activeModels().tts],
+          ["Music", activeModels().music],
           ["Clip QA", activeModels().vision_qa],
         ])
       ),
@@ -6104,10 +7018,11 @@ function buildStage4ScenesDirectorView() {
       "div",
       { className: "director-stage" },
       cinema,
+      musicPreviewBar,
       narrationBar,
       sceneQaStrip,
       actionsBar,
-      el("div", { className: "stack-col-12" }, editDrawer, castDrawer, advancedDrawer)
+      el("div", { className: "stack-col-12" }, musicOverlayDrawer, editDrawer, castDrawer, advancedDrawer)
     )
   );
 }
@@ -6174,6 +7089,8 @@ function buildStage5FinalFilmView() {
   const rendered = scenes.filter((s) => Boolean(s.video_media_id));
 
   const duckInput = el("input", { type: "number", min: "-30", max: "0", step: "1", value: "-14" });
+  const musicGainInput = el("input", { type: "number", min: "-24", max: "6", step: "1", value: "0" });
+  const musicDuckInput = el("input", { type: "number", min: "-32", max: "0", step: "1", value: "-17" });
   const xfadeSel = el(
     "select",
     {},
@@ -6193,13 +7110,15 @@ function buildStage5FinalFilmView() {
     try {
       const res = await apiPost(`/api/projects/${project.id}/assemble`, {
         ambient_duck_db: Number(duckInput.value) || -14,
+        music_gain_db: Number(musicGainInput.value) || 0,
+        music_duck_db: Number(musicDuckInput.value) || -17,
         crossfade_sec: Number(xfadeSel.value) || 0,
         include_subtitles: srtChk.checked,
       });
       if (res && res.job) {
         registerStartedJob(res.job);
       }
-      showToast("Assembling final film...");
+      showToast("Assembling final film with 3-bus audio mix...");
     } catch (err) {
       state.assemblingFilm = false;
       renderWorkspace();
@@ -6261,13 +7180,15 @@ function buildStage5FinalFilmView() {
         el("div", { className: "tile-title", text: `${sc.scene_index}. ${sc.title}` }),
         el("div", {
           className: "project-item-meta",
-          text: sc.video_media_id
-            ? `${sc.duration_sec}s • Ready`
-            : scSt.videoState === "running"
-            ? `${sc.duration_sec}s • Rendering…`
-            : scSt.videoState === "queued"
-            ? `${sc.duration_sec}s • Queued`
-            : `${sc.duration_sec}s • Step 4 Action Needed`,
+          text: `${sc.duration_sec}s • ${getAudioModeMeta(resolveClientSceneAudioMode(sc)).shortLabel} • ${
+            sc.video_media_id
+              ? "Ready"
+              : scSt.videoState === "running"
+              ? "Rendering…"
+              : scSt.videoState === "queued"
+              ? "Queued"
+              : "Step 4 Action Needed"
+          }`,
         })
       )
     );
@@ -6399,23 +7320,25 @@ function buildStage5FinalFilmView() {
       el(
         "span",
         { className: "title-with-info" },
-        el("span", { text: "Mix & Transition Options" }),
+        el("span", { text: "3-Bus Mix & Transition Options" }),
         infoIcon(() => ({
-          title: "Audio Ducking, Crossfade & Subtitle Mastering",
+          title: "3-Bus Multi-Stem Mastering & Audio Ducking",
           stageLabel: "Step 5 of 5 • Mix Controls",
           summary:
-            "Fine-tune how StoryCraft balances Gemini Omni's ambient sound effects against Gemini TTS voiceover, transitions between scenes, and generates .srt caption files.",
+            "Fine-tune how StoryCraft balances Bus 1 (Video Dialogue & Foley), Bus 2 (Locked Narrator Voiceover), and Bus 3 (Google Flow Lyria Music Score & Scene Cues), plus transitions and .srt captions.",
           models: [
-            { role: "Mastering Engine", model: "PyAV H.264 + AAC", detail: "In-process lossless-timestamp video stitching and dual-track audio mixing." },
+            { role: "Mastering Engine", model: "PyAV 3-Bus H.264 + AAC", detail: "In-process lossless-timestamp video stitching, speech-gated ducking, soft peak limiting, and 48 kHz WAV stem export." },
           ],
-          skillIds: ["music-lipsync-timing"],
+          skillIds: ["lyria-music-scoring", "music-lipsync-timing"],
           steps: [
-            "Attenuates each clip's ambient SFX/music bed by your Background Ducking dB while narrator speech plays.",
-            "Blends adjacent scenes using hard cuts (0s) or smooth opacity/audio crossfades (0.25s / 0.5s).",
-            "Writes frame-accurate .srt subtitles synced to each scene's true timeline offset.",
+            "Attenuates Bus 1 ambient SFX by Background Ducking dB while narrator speech plays.",
+            "Smoothly ducks Bus 3 Lyria music under spoken dialogue and narration (Music Ducking Under Speech dB), then swells to foreground on Music + Action scenes.",
+            "Continues the Step 2 Film Score phase-locked across scene cuts with a 1.2s outro fade and optional separated 48 kHz WAV stems (.zip) export.",
           ],
           facts: [
             ["Ambient Ducking", `${duckInput.value} dB`],
+            ["Music Master Level", `${musicGainInput.value} dB`],
+            ["Music Ducking (Speech)", `${musicDuckInput.value} dB`],
             ["Transition", `${xfadeSel.value}s`],
             ["Export Subtitles", srtChk.checked ? "Enabled (.srt)" : "Disabled"],
           ],
@@ -6424,11 +7347,13 @@ function buildStage5FinalFilmView() {
     ),
     el(
       "div",
-      { className: "disclosure-body" },
+      { className: "disclosure-body stack-col-12" },
       el(
         "div",
         { className: "form-row" },
-        el("div", { className: "field" }, el("label", { text: "Background Ducking (dB)" }), duckInput),
+        el("div", { className: "field" }, el("label", { text: "Background Foley Ducking (dB)" }), duckInput),
+        el("div", { className: "field" }, el("label", { text: "Music Master Level (dB)" }), musicGainInput),
+        el("div", { className: "field" }, el("label", { text: "Music Ducking Under Speech (dB)" }), musicDuckInput),
         el("div", { className: "field" }, el("label", { text: "Scene Transition" }), xfadeSel)
       ),
       el("label", { className: "checkbox-row" }, srtChk, "Export synced .srt subtitles")
@@ -6805,6 +7730,22 @@ function buildStage5FinalFilmView() {
               "Downloading .SRT subtitles…"
             )
           : null,
+        rendered.length > 0
+          ? makeAuthenticatedDownloadLink(
+              () => {
+                const params = new URLSearchParams({
+                  ambient_duck_db: String(Number(duckInput.value) || -14),
+                  music_gain_db: String(Number(musicGainInput.value) || 0),
+                  music_duck_db: String(Number(musicDuckInput.value) || -17),
+                  crossfade_sec: String(Number(xfadeSel.value) || 0.25),
+                });
+                return `/api/projects/${project.id}/export-stems?${params.toString()}`;
+              },
+              "Download Stems (.zip)",
+              "btn btn-secondary",
+              "Packaging time-aligned 48 kHz WAV stems (.zip)…"
+            )
+          : null,
         rendered.length >= 2
           ? el("button", {
               type: "button",
@@ -7100,11 +8041,14 @@ function getSavedVaultLabel() {
   return backend === "gcs" ? "Cloud Vault (GCS)" : "Local Vault";
 }
 
-function makeAuthenticatedDownloadLink(apiPath, label, className, noticeText = "") {
-  const safePath = typeof apiPath === "string" && apiPath.startsWith("/api/") ? apiPath : "/api/auth/session";
+function makeAuthenticatedDownloadLink(apiPathOrFn, label, className, noticeText = "") {
+  const resolveSafePath = () => {
+    const raw = typeof apiPathOrFn === "function" ? apiPathOrFn() : apiPathOrFn;
+    return typeof raw === "string" && raw.startsWith("/api/") ? raw : "/api/auth/session";
+  };
   return el("a", {
     className,
-    href: safePath,
+    href: resolveSafePath(),
     text: label,
     onClick: async (e) => {
       e.preventDefault();
@@ -7116,6 +8060,7 @@ function makeAuthenticatedDownloadLink(apiPath, label, className, noticeText = "
           showLockScreen("Your studio session expired. Enter your password to continue.");
           return;
         }
+        const safePath = resolveSafePath();
         if (noticeText) {
           showToast(noticeText);
         }

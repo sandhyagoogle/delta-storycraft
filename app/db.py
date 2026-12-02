@@ -112,12 +112,21 @@ class Database:
                     qa_notes TEXT NOT NULL DEFAULT '',
                     qa_report_json TEXT NOT NULL DEFAULT '{}',
                     continuity_frame_media_id TEXT,
+                    audio_mode TEXT NOT NULL DEFAULT 'auto',
+                    music_source TEXT NOT NULL DEFAULT 'film_score',
+                    music_prompt TEXT NOT NULL DEFAULT '',
+                    music_media_id TEXT,
+                    music_duration_sec REAL,
+                    music_offset_sec REAL NOT NULL DEFAULT -1.0,
+                    music_gain_db REAL NOT NULL DEFAULT 0.0,
+                    video_audio_gain_db REAL NOT NULL DEFAULT 0.0,
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL,
                     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
                     FOREIGN KEY (tts_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
                     FOREIGN KEY (video_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
-                    FOREIGN KEY (continuity_frame_media_id) REFERENCES media_files(id) ON DELETE SET NULL
+                    FOREIGN KEY (continuity_frame_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
+                    FOREIGN KEY (music_media_id) REFERENCES media_files(id) ON DELETE SET NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS failure_rules (
@@ -188,6 +197,22 @@ class Database:
                 conn.execute("ALTER TABLE scenes ADD COLUMN continuity_frame_media_id TEXT")
             if "narration_delivery" not in scene_cols:
                 conn.execute("ALTER TABLE scenes ADD COLUMN narration_delivery TEXT NOT NULL DEFAULT ''")
+            if "audio_mode" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN audio_mode TEXT NOT NULL DEFAULT 'auto'")
+            if "music_source" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN music_source TEXT NOT NULL DEFAULT 'film_score'")
+            if "music_prompt" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN music_prompt TEXT NOT NULL DEFAULT ''")
+            if "music_media_id" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN music_media_id TEXT")
+            if "music_duration_sec" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN music_duration_sec REAL")
+            if "music_offset_sec" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN music_offset_sec REAL NOT NULL DEFAULT -1.0")
+            if "music_gain_db" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN music_gain_db REAL NOT NULL DEFAULT 0.0")
+            if "video_audio_gain_db" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN video_audio_gain_db REAL NOT NULL DEFAULT 0.0")
 
             asset_cols = {
                 row["name"] for row in conn.execute("PRAGMA table_info(assets)").fetchall()
@@ -572,6 +597,14 @@ class Database:
             "qa_notes",
             "qa_report_json",
             "continuity_frame_media_id",
+            "audio_mode",
+            "music_source",
+            "music_prompt",
+            "music_media_id",
+            "music_duration_sec",
+            "music_offset_sec",
+            "music_gain_db",
+            "video_audio_gain_db",
         }
         updates = {k: v for k, v in fields.items() if k in allowed}
         if not updates:

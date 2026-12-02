@@ -6,12 +6,12 @@ import asyncio
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.db import db
 from app.models import ApplyContinuityFeedbackRequest, AssembleFilmRequest
 from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
-from app.services.assembler import assemble_project_film
+from app.services.assembler import assemble_project_film, build_project_audio_stems_zip_bytes
 from app.services.jobs import job_manager
 from app.services.scene_studio import (
     apply_continuity_feedback,
@@ -199,13 +199,15 @@ async def trigger_assemble_film(
         raise HTTPException(status_code=400, detail="Generate at least one scene video before assembling the film.")
 
     async def _run(job_id: str):
-        u = db.update_job(job_id, progress_pct=20, message=f"Stitching {len(scenes)} scenes + mixing locked narrator audio...")
+        u = db.update_job(job_id, progress_pct=20, message=f"Stitching {len(scenes)} scenes + 3-bus audio mix (dialogue, narrator, Lyria music)...")
         if u:
             await job_manager.publish(project_id, "job_update", u)
         return await asyncio.to_thread(
             assemble_project_film,
             project_id,
             ambient_duck_db=body.ambient_duck_db,
+            music_gain_db=body.music_gain_db,
+            music_duck_db=body.music_duck_db,
             crossfade_sec=body.crossfade_sec,
             include_subtitles=body.include_subtitles,
         )
@@ -214,7 +216,47 @@ async def trigger_assemble_film(
         project_id=project_id,
         job_type="assemble_film",
         target_id=project_id,
-        initial_message="Assembling final MP4 film & subtitles...",
+        initial_message="Assembling final MP4 film, 3-bus mix & subtitles...",
         coro_factory=_run,
     )
     return {"job": job}
+
+
+@router.get("/export-stems")
+async def export_project_audio_stems(
+    project_id: str,
+    request: Request,
+    ambient_duck_db: float = Query(default=-14.0, ge=-30.0, le=0.0),
+    music_gain_db: float = Query(default=0.0, ge=-24.0, le=6.0),
+    music_duck_db: float = Query(default=-17.0, ge=-32.0, le=0.0),
+    crossfade_sec: float = Query(default=0.25, ge=0.0, le=1.0),
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Download time-aligned 48 kHz WAV audio stems (.zip) for Premiere / DaVinci Resolve / CapCut."""
+    validate_uuid(project_id, "project_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
+    project = db.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    try:
+        zip_bytes, filename = await asyncio.to_thread(
+            build_project_audio_stems_zip_bytes,
+            project_id,
+            ambient_duck_db=ambient_duck_db,
+            music_gain_db=music_gain_db,
+            music_duck_db=music_duck_db,
+            crossfade_sec=crossfade_sec,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )

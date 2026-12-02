@@ -15,15 +15,17 @@ from pydantic import BaseModel, Field
 
 from app.config import MAX_CLIP_DURATION_SEC, MAX_OMNI_REFERENCE_IMAGES, MODEL_PLANNER, MODEL_VISION_QA, get_settings
 from app.db import db
+from app.security import validate_and_store_music_upload
 from app.services.assembler import render_mock_scene_mp4
 from app.services.gemini_client import gemini_service
-from app.services.mock_provider import render_mock_image, render_mock_tts_wav
+from app.services.mock_provider import render_mock_image, render_mock_music_wav, render_mock_tts_wav
 from app.services.prompt_compiler import (
     NARRATION_EST_WPS,
     compile_scene_prompt,
     compute_recommended_duration,
     evaluate_narration_fit,
     evaluate_scene_dialogue,
+    resolve_scene_audio_mode,
     sanitize_rai_visual_hazards,
 )
 from app.services.skill_registry import (
@@ -33,7 +35,11 @@ from app.services.skill_registry import (
     get_voice_dialogue_skill_text,
 )
 from app.services.storage import get_media_storage
-from app.services.style_studio import extract_video_sample_frames, get_normalized_style_config
+from app.services.style_studio import (
+    extract_video_sample_frames,
+    get_normalized_style_config,
+    measure_audio_bytes_duration,
+)
 
 logger = logging.getLogger("storycraft.scene_studio")
 
@@ -239,18 +245,21 @@ class RenderErrorFixResponse(BaseModel):
 
 
 def attach_scene_audio_fit(scene: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
-    """Attach deterministic `audio_fit` & `dialogue_info` diagnostics onto a scene dict for UI & API consumers."""
+    """Attach deterministic `effective_audio_mode`, `audio_fit`, and `dialogue_info` diagnostics onto a scene dict."""
     if not scene:
         return scene
+    eff_mode = resolve_scene_audio_mode(scene)
+    scene["effective_audio_mode"] = eff_mode
+    fit_narration = (scene.get("narration_text") or "") if eff_mode == "narration" else ""
     scene["audio_fit"] = evaluate_narration_fit(
-        scene.get("narration_text") or "",
+        fit_narration,
         duration_sec=int(scene.get("duration_sec") or 10),
-        tts_duration_sec=scene.get("tts_duration_sec"),
+        tts_duration_sec=scene.get("tts_duration_sec") if eff_mode == "narration" else None,
         has_video=bool(scene.get("video_media_id")),
     )
     scene["dialogue_info"] = evaluate_scene_dialogue(
         scene.get("action_prompt") or "",
-        scene.get("narration_text") or "",
+        fit_narration,
     )
     return scene
 
@@ -645,6 +654,136 @@ def _is_rai_rejection_error(exc: Exception) -> bool:
     )
 
 
+def generate_scene_music(
+    project_id: str,
+    scene_id: str,
+    *,
+    prompt: Optional[str] = None,
+    instrumental: bool = True,
+    model_tier: Literal["pro", "clip"] = "clip",
+    use_scene_visual_ref: bool = True,
+) -> dict[str, Any]:
+    """Generate a custom per-scene Google Flow Lyria music cue stored as a separate audio stem."""
+    project = db.get_project(project_id)
+    scene = db.get_scene(scene_id)
+    if not project or not scene or scene["project_id"] != project_id:
+        raise ValueError("Project or scene not found.")
+
+    style_cfg = get_normalized_style_config(project)
+    film_score_prompt = ((style_cfg.get("music") or {}).get("prompt") or "").strip()
+    clean_prompt = (prompt or "").strip() or (scene.get("music_prompt") or "").strip()
+    if not clean_prompt:
+        beat = (scene.get("beat_summary") or scene.get("title") or "").strip()
+        if film_score_prompt:
+            clean_prompt = f"{film_score_prompt} — tailored scene cue for '{scene.get('title', '')}': {beat}"[:1100]
+        else:
+            clean_prompt = (
+                f"Cinematic instrumental scene cue for '{scene.get('title', '')}': {beat}. "
+                "Expressive strings, subtle percussion, clean dynamic arc."
+            )[:1100]
+
+    dur_hint = max(15, min(90, int(scene.get("duration_sec") or 10) + 6))
+    storage = get_media_storage()
+    lyrics_text = ""
+
+    if get_settings().is_mock_mode:
+        audio_bytes, duration_sec, lyrics_text = render_mock_music_wav(clean_prompt, duration_sec=float(dur_hint))
+        mime = "audio/wav"
+        ext = ".wav"
+    else:
+        ref_image: Optional[tuple[bytes, str]] = None
+        if use_scene_visual_ref:
+            candidate_mids: list[str] = []
+            if scene.get("continuity_frame_media_id"):
+                candidate_mids.append(str(scene["continuity_frame_media_id"]))
+            all_assets = {a["id"]: a for a in db.list_assets(project_id)}
+            for aid in scene.get("asset_ids") or []:
+                asset = all_assets.get(aid)
+                if asset and asset.get("kind") == "location" and asset.get("media_id"):
+                    candidate_mids.append(str(asset["media_id"]))
+            vis_kf = (style_cfg.get("visual") or {}).get("keyframe_media_id")
+            if vis_kf:
+                candidate_mids.append(str(vis_kf))
+            for mid in candidate_mids:
+                m_row = db.get_media_file(mid)
+                if m_row and storage.exists(m_row["stored_filename"]):
+                    try:
+                        img_bytes = storage.get_bytes(m_row["stored_filename"])
+                        if img_bytes:
+                            ref_image = (img_bytes, m_row.get("mime_type") or "image/png")
+                            break
+                    except Exception:
+                        continue
+
+        audio_bytes, mime, lyrics_text = gemini_service.generate_music(
+            clean_prompt,
+            model_tier=model_tier,
+            instrumental=instrumental,
+            reference_image=ref_image,
+            duration_hint_sec=dur_hint,
+        )
+        low_mime = (mime or "").lower()
+        ext = ".wav" if "wav" in low_mime else ".mp3"
+        mime = "audio/wav" if ext == ".wav" else "audio/mpeg"
+        duration_sec = measure_audio_bytes_duration(audio_bytes)
+
+    stored_name = storage.put_bytes(audio_bytes, ext, mime_type=mime)
+    media = db.create_media_file(project_id, stored_name, mime, len(audio_bytes))
+
+    db.update_scene(
+        scene_id,
+        music_source="scene_cue",
+        music_prompt=clean_prompt,
+        music_media_id=media["id"],
+        music_duration_sec=duration_sec,
+    )
+    _invalidate_stale_final_cut(project_id)
+    recompile_scene(project_id, scene_id)
+    updated_scene = attach_scene_audio_fit(db.get_scene(scene_id))
+    assert updated_scene is not None
+
+    return {
+        "scene": updated_scene,
+        "music_media_id": media["id"],
+        "music_duration_sec": duration_sec,
+        "lyrics_or_structure": lyrics_text,
+        "message": f"Scene {scene['scene_index']} Lyria cue ready ({duration_sec:.1f}s)",
+    }
+
+
+def upload_scene_music(
+    project_id: str,
+    scene_id: str,
+    raw_bytes: bytes,
+    filename: str,
+) -> dict[str, Any]:
+    """Validate, re-encode, and attach a custom uploaded music cue to a scene without re-rendering video."""
+    project = db.get_project(project_id)
+    scene = db.get_scene(scene_id)
+    if not project or not scene or scene["project_id"] != project_id:
+        raise ValueError("Project or scene not found.")
+
+    stored_name, mime, size_bytes, duration_sec = validate_and_store_music_upload(raw_bytes, filename)
+    media = db.create_media_file(project_id, stored_name, mime, size_bytes)
+    db.update_scene(
+        scene_id,
+        music_source="scene_cue",
+        music_media_id=media["id"],
+        music_duration_sec=duration_sec,
+    )
+    _invalidate_stale_final_cut(project_id)
+    recompile_scene(project_id, scene_id)
+    updated_scene = attach_scene_audio_fit(db.get_scene(scene_id))
+    assert updated_scene is not None
+
+    return {
+        "scene": updated_scene,
+        "music_media_id": media["id"],
+        "music_duration_sec": duration_sec,
+        "message": f"Uploaded custom cue for Scene {scene['scene_index']} ({duration_sec:.1f}s)",
+    }
+
+
 def generate_scene_video(project_id: str, scene_id: str) -> dict[str, Any]:
     """Compile scene prompt with active Failure Rules and generate R2V clip via Gemini Omni 1.2 Flash."""
     project = db.get_project(project_id)
@@ -655,10 +794,11 @@ def generate_scene_video(project_id: str, scene_id: str) -> dict[str, Any]:
     style_cfg = get_normalized_style_config(project)
     narration_mode = ((style_cfg.get("audio") or {}).get("narration_mode") or "separate_tts").strip()
     narration = (scene.get("narration_text") or "").strip()
+    eff_mode = resolve_scene_audio_mode(scene)
 
-    # Audio-first sizing in Separate Studio TTS mode: measure exact WAV length BEFORE rendering video,
-    # and automatically fit narration if an existing/slow voiceover exceeds Gemini Omni's 15s max ceiling!
-    if narration and narration_mode == "separate_tts":
+    # Audio-first sizing in Separate Studio TTS mode: only voice narrator when this scene is in narration mode!
+    # Music + Action, Ambient Only, and On-Screen Character Dialogue scenes skip TTS cleanly.
+    if eff_mode == "narration" and narration and narration_mode == "separate_tts":
         if not scene.get("tts_media_id"):
             generate_scene_tts(project_id, scene_id, auto_fit=True)
             scene = db.get_scene(scene_id)
@@ -691,7 +831,7 @@ def generate_scene_video(project_id: str, scene_id: str) -> dict[str, Any]:
             db.update_scene(scene_id, duration_sec=fit["recommended_clip_sec"])
             scene = db.get_scene(scene_id)
             assert scene is not None
-    elif narration and narration_mode == "native_omni":
+    elif eff_mode == "narration" and narration and narration_mode == "native_omni":
         fit = evaluate_narration_fit(
             narration,
             duration_sec=int(scene.get("duration_sec") or 10),
@@ -713,16 +853,16 @@ def generate_scene_video(project_id: str, scene_id: str) -> dict[str, Any]:
             db.update_scene(scene_id, duration_sec=fit["recommended_clip_sec"])
             scene = db.get_scene(scene_id)
             assert scene is not None
-    elif not narration:
-        # Pure on-screen character dialogue or silent beat: clear any leftover TTS so it never plays over characters,
-        # and ensure clip duration accommodates any quoted character dialogue comfortably.
+    else:
+        # Dialogue, Music + Action, Ambient Only, or empty narration: clear leftover TTS so it never overlaps!
         clear_fields: dict[str, Any] = {}
         if scene.get("tts_media_id") or scene.get("tts_duration_sec"):
             clear_fields["tts_media_id"] = None
             clear_fields["tts_duration_sec"] = None
-        dial_dur = compute_recommended_duration("", action_prompt=scene.get("action_prompt") or "")
-        if dial_dur > int(scene.get("duration_sec") or 0):
-            clear_fields["duration_sec"] = dial_dur
+        if eff_mode == "dialogue":
+            dial_dur = compute_recommended_duration("", action_prompt=scene.get("action_prompt") or "")
+            if dial_dur > int(scene.get("duration_sec") or 0):
+                clear_fields["duration_sec"] = dial_dur
         if clear_fields:
             db.update_scene(scene_id, **clear_fields)
             scene = db.get_scene(scene_id)

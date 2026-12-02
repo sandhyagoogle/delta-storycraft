@@ -7,12 +7,14 @@ import json
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
+from app.config import MAX_MUSIC_UPLOAD_BYTES
 from app.db import db
 from app.models import (
     ApplySceneQAFeedbackRequest,
     FixRenderErrorRequest,
+    GenerateSceneMusicRequest,
     ReportSceneIssueRequest,
     TightenNarrationRequest,
     UpdateSceneRequest,
@@ -20,16 +22,23 @@ from app.models import (
 from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
 from app.services.jobs import job_manager
 from app.services.planner import diagnose_and_patch_scene_failure
-from app.services.prompt_compiler import compute_recommended_duration, evaluate_narration_fit
+from app.services.prompt_compiler import (
+    compute_recommended_duration,
+    evaluate_narration_fit,
+    resolve_scene_audio_mode,
+)
 from app.services.scene_studio import (
+    _invalidate_stale_final_cut,
     apply_scene_qa_feedback,
     attach_scene_audio_fit,
     fix_scene_from_render_error,
+    generate_scene_music,
     generate_scene_tts,
     generate_scene_video,
     recompile_scene,
     run_scene_video_qa,
     tighten_scene_narration,
+    upload_scene_music,
 )
 from app.services.style_studio import get_normalized_style_config
 
@@ -52,11 +61,36 @@ async def update_scene(
         raise HTTPException(status_code=404, detail="Scene not found.")
 
     fields = body.model_dump(exclude_none=True)
+    clear_music = bool(fields.pop("clear_music_media", False))
+    mix_changed = clear_music or any(
+        k in fields
+        for k in (
+            "audio_mode",
+            "music_source",
+            "music_offset_sec",
+            "music_gain_db",
+            "video_audio_gain_db",
+        )
+    )
+    if clear_music:
+        fields["music_media_id"] = None
+        fields["music_duration_sec"] = None
+        if fields.get("music_source") is None and scene.get("music_source") == "scene_cue":
+            fields["music_source"] = "film_score"
+
+    if "music_offset_sec" in fields and fields["music_offset_sec"] is not None and float(fields["music_offset_sec"]) < 0.0:
+        fields["music_offset_sec"] = None
+
     if "asset_ids" in fields:
         # Validate every supplied asset ID belongs to this project
         valid_ids = {a["id"] for a in db.list_assets(project_id) if a["kind"] != "style_key"}
         clean_ids = [aid for aid in fields.pop("asset_ids") if aid in valid_ids][:5]
         fields["asset_ids_json"] = json.dumps(clean_ids)
+
+    # If switching to non-narration audio mode, clear stale TTS audio so it never overlaps
+    if fields.get("audio_mode") in ("music_action", "ambient_only", "dialogue"):
+        fields["tts_media_id"] = None
+        fields["tts_duration_sec"] = None
 
     # If narration text changed, clear stale TTS audio so old duration/speech never lingers
     effective_action = fields.get("action_prompt", scene.get("action_prompt") or "")
@@ -73,6 +107,8 @@ async def update_scene(
         fields["duration_sec"] = compute_recommended_duration("", action_prompt=effective_action)
 
     db.update_scene(scene_id, **fields)
+    if mix_changed:
+        _invalidate_stale_final_cut(project_id)
     bundle = recompile_scene(project_id, scene_id)
     return {
         "scene": attach_scene_audio_fit(bundle["scene"]),
@@ -99,6 +135,8 @@ async def trigger_tighten_all_overflowing_scenes(
 
     overflowing: list[dict] = []
     for sc in db.list_scenes(project_id):
+        if resolve_scene_audio_mode(sc) != "narration":
+            continue
         fit = evaluate_narration_fit(
             sc.get("narration_text") or "",
             duration_sec=int(sc.get("duration_sec") or 10),
@@ -286,6 +324,76 @@ async def trigger_scene_tts(
     return result
 
 
+@router.post("/{scene_id}/music")
+async def trigger_scene_music(
+    project_id: str,
+    scene_id: str,
+    request: Request,
+    body: Optional[GenerateSceneMusicRequest] = None,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Generate a custom per-scene Google Flow Lyria music cue as a separate audio stem."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(scene_id, "scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    scene = db.get_scene(scene_id)
+    if not scene or scene["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+
+    req = body or GenerateSceneMusicRequest()
+
+    async def _run(job_id: str):
+        u = db.update_job(
+            job_id,
+            progress_pct=25,
+            message=f"Composing Lyria music cue for Scene {scene['scene_index']}...",
+        )
+        if u:
+            await job_manager.publish(project_id, "job_update", u)
+        return await asyncio.to_thread(
+            generate_scene_music,
+            project_id,
+            scene_id,
+            prompt=req.prompt,
+            instrumental=req.instrumental,
+            model_tier=req.model_tier,
+            use_scene_visual_ref=req.use_scene_visual_ref,
+        )
+
+    job = job_manager.spawn(
+        project_id=project_id,
+        job_type="scene_music",
+        target_id=scene_id,
+        initial_message=f"Queued Lyria music cue for Scene {scene['scene_index']}",
+        coro_factory=_run,
+    )
+    return {"job": job}
+
+
+@router.post("/{scene_id}/music/upload")
+async def upload_scene_music_route(
+    project_id: str,
+    scene_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Upload a custom MP3/WAV/M4A/OGG music cue for a specific scene without re-rendering video."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(scene_id, "scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "upload", 20)
+    scene = db.get_scene(scene_id)
+    if not scene or scene["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+
+    raw = await file.read(MAX_MUSIC_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_MUSIC_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Music file exceeds 25 MB limit.")
+    result = await asyncio.to_thread(upload_scene_music, project_id, scene_id, raw, file.filename or "cue.mp3")
+    await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+    return result
+
+
 @router.post("/tts-all")
 async def trigger_all_tts(
     project_id: str,
@@ -298,9 +406,13 @@ async def trigger_all_tts(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
 
-    scenes = [sc for sc in db.list_scenes(project_id) if (sc.get("narration_text") or "").strip()]
+    scenes = [
+        sc
+        for sc in db.list_scenes(project_id)
+        if (sc.get("narration_text") or "").strip() and resolve_scene_audio_mode(sc) == "narration"
+    ]
     if not scenes:
-        return {"message": "No scenes have narrator overlay text to voice.", "job": None}
+        return {"message": "No scenes in Narrator mode have voiceover text to voice.", "job": None}
 
     tts_queued = [sc["id"] for sc in scenes]
     tts_running: list[str] = []

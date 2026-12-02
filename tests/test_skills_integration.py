@@ -79,7 +79,7 @@ def _sample_png() -> bytes:
 
 def test_all_gemini_adapted_skills_and_playbooks_loaded():
     summary = list_active_skills()
-    assert len(summary["core"]) == len(CORE_SKILLS) == 19
+    assert len(summary["core"]) == len(CORE_SKILLS) == 20
     assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 10
     assert all(s["loaded"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
     assert all(p["loaded"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
@@ -166,8 +166,9 @@ def test_asset_foundry_applies_nano_banana_location_and_prop_skill_directives():
 def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_skills_studio: Path):
     with TestClient(app) as client:
         health = client.get("/api/health").json()
-        assert len(health["skills"]["core"]) == 19
+        assert len(health["skills"]["core"]) == 20
         assert len(health["skills"]["playbooks"]) == 10
+        assert health["models"]["music"] == "lyria-3-pro-preview"
 
         sess = client.get("/api/auth/session").json()
         headers = {"X-CSRF-Token": sess["csrf_token"]}
@@ -2600,6 +2601,364 @@ def test_celebrity_likeness_qa_fail_auto_redesigns_and_enforces_3_4_angle(
     assert res2["trademark_adapted"] is True
     assert res2["asset"]["name"] == "Rowan Alder"
     assert res2["qa_report"]["status"] == "pass"
+
+
+def test_lyria_music_scoring_3bus_mixer_stems_export_and_backup_restore(
+    isolated_skills_studio: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """End-to-end verification of Google Flow Lyria film score, per-scene audio modes (music_action/dialogue/narration/ambient_only),
+    Anti-Score Clash compiler directive, upload magic-byte security, 3-bus speech-gated ducking, WAV stems ZIP export, and backup remapping."""
+    import io
+    import wave
+    import zipfile
+
+    from app.db import db
+    from app.services.assembler import (
+        AUDIO_SAMPLE_RATE,
+        _mix_scene_three_buses,
+        assemble_project_film,
+        build_srt_text,
+    )
+    from app.services.backup_service import build_film_backup_zip, restore_film_from_zip_bytes
+    from app.services.mock_provider import render_mock_music_wav
+    from app.services.prompt_compiler import compile_scene_prompt, resolve_scene_audio_mode
+    from app.services.scene_studio import generate_scene_video
+    from app.services.skill_registry import get_lyria_music_skill_text
+
+    # 1. Core Lyria music scoring skill loaded cleanly
+    lyria_skill = get_lyria_music_skill_text()
+    assert "3-Bus Stem Separation" in lyria_skill
+    assert "Anti-Clash Rule" in lyria_skill
+    assert "music_action" in lyria_skill
+
+    # 2. Prompt compiler: music_action silences dialogue/VO + Anti-Score Clash activates ONLY when external Lyria music is active
+    base_proj = {
+        "pacing_template": "fable_legend",
+        "narrator_voice": "Orus",
+        "style_guide": {"visual_style": "Painterly cinematic animation"},
+        "style_config": {
+            "visual": {"prompt": "Painterly cinematic animation", "media_id": "m-sk"},
+            "temporal": {"prompt": "Sweeping crane glide"},
+            "audio": {"voice": "Orus", "narration_mode": "separate_tts"},
+            "music": {"enabled": True, "media_id": "m-score-1", "prompt": "Warm orchestral strings, 96 BPM"},
+        },
+    }
+    sk = {"id": "sk1", "kind": "style_key", "name": "Master Style Key", "media_id": "m-sk"}
+    hero = {
+        "id": "c1",
+        "kind": "character",
+        "name": "Rowan",
+        "description": "Young traveler in indigo cloak",
+        "media_id": "m-c1",
+        "character_profile": {"base_voice": "Puck", "performance_style": "Bright brave youth"},
+    }
+    scene_music_action = {
+        "duration_sec": 8,
+        "audio_mode": "music_action",
+        "music_source": "film_score",
+        "narration_text": "Leftover narration should be ignored in music_action mode.",
+        "action_prompt": 'Shot 1 [0-8s]: Rowan leaps across the lantern bridge and shouts: "Follow me!"',
+        "audio_prompt": "Swift footsteps on timber and rushing river wind",
+    }
+    assert resolve_scene_audio_mode(scene_music_action) == "music_action"
+    c_ma = compile_scene_prompt(base_proj, scene_music_action, sk, [hero], [])
+    assert "No spoken dialogue. No voiceover narration." in c_ma.compiled_prompt
+    assert "Character voice references:" not in c_ma.compiled_prompt
+    assert "DO NOT generate background music" in c_ma.compiled_prompt
+    assert "External Lyria soundtrack separation" in c_ma.compiled_prompt
+
+    # When film score is disabled and scene has no cue, Anti-Score Clash is NOT injected
+    proj_no_music = {
+        **base_proj,
+        "style_config": {
+            **base_proj["style_config"],
+            "music": {"enabled": False, "media_id": "m-score-1"},
+        },
+    }
+    c_nomusic = compile_scene_prompt(proj_no_music, scene_music_action, sk, [hero], [])
+    assert "DO NOT generate background music" not in c_nomusic.compiled_prompt
+
+    # 3. DSP unit proof: Bus 3 smoothly ducks under active narration speech vs full foreground on music_action
+    n_samples = AUDIO_SAMPLE_RATE * 3  # 3 seconds
+    const_music = [0.6] * n_samples
+    loud_tts = [0.5 if (AUDIO_SAMPLE_RATE // 2 <= i < AUDIO_SAMPLE_RATE * 2) else 0.0 for i in range(n_samples)]
+    _, _, b3_narr, mode_n, src_n = _mix_scene_three_buses(
+        {"audio_mode": "narration", "music_source": "film_score"},
+        clip_sample_count=n_samples,
+        ambient=[0.1] * n_samples,
+        tts=loud_tts,
+        tts_offset=0,
+        has_native_omni_narration=False,
+        has_native_char_dialogue=False,
+        film_score_samples=const_music,
+        scene_cue_samples=[],
+        timeline_sample_cursor=0,
+        ambient_duck_db=-14.0,
+        music_gain_db=0.0,
+        music_duck_db=-18.0,
+    )
+    assert mode_n == "narration" and src_n == "film_score"
+    b1_ma, _, b3_ma, mode_ma, src_ma = _mix_scene_three_buses(
+        {"audio_mode": "music_action", "music_source": "film_score"},
+        clip_sample_count=n_samples,
+        ambient=[0.4] * n_samples,
+        tts=[],
+        tts_offset=0,
+        has_native_omni_narration=False,
+        has_native_char_dialogue=False,
+        film_score_samples=const_music,
+        scene_cue_samples=[],
+        timeline_sample_cursor=0,
+        ambient_duck_db=-14.0,
+        music_gain_db=0.0,
+        music_duck_db=-18.0,
+    )
+    assert mode_ma == "music_action" and src_ma == "film_score"
+    mid_idx = AUDIO_SAMPLE_RATE  # right in the middle of speech
+    assert b3_narr[mid_idx] < b3_ma[mid_idx] * 0.30  # sharply ducked under speech (~ -18 dB)
+    assert abs(b3_ma[mid_idx] - 0.6) < 0.02  # full foreground on music_action
+    assert b1_ma[mid_idx] < 0.4 * 0.65  # raw video foley trimmed ~ -5 dB beneath foreground score
+
+    # 4. Full API + Security + 3-Bus Assembly + Stems ZIP + Backup/Restore flow
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        assert sess["models"]["music"] == "lyria-3-pro-preview"
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "title": "Lyria 3-Bus Film Test",
+                "premise": "A clockmaker races across golden rooftops before midnight chimes.",
+                "skip_intake_questions": True,
+            },
+        ).json()["project"]
+        pid = proj["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+
+        # Step 2: Suggest music prompt (target="music")
+        r_sug = client.post(
+            f"/api/projects/{pid}/styles/suggest",
+            headers=headers,
+            json={"target": "music", "different_angle": True, "feedback": "Driving strings and ticking percussion"},
+        )
+        assert r_sug.status_code == 200
+        assert "ticking percussion" in r_sug.json()["style_config"]["music"]["prompt"].lower()
+
+        # Step 2: Generate continuous film score (CSRF enforced + async job completes cleanly)
+        assert (
+            client.post(f"/api/projects/{pid}/styles/generate", json={"target": "music"}).status_code == 403
+        )
+        r_gen_m = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={
+                "target": "music",
+                "prompt": "Driving cinematic strings, 108 BPM, ticking clock percussion",
+                "music_instrumental": True,
+                "music_model_tier": "pro",
+            },
+        )
+        assert r_gen_m.status_code == 200
+        m_job = r_gen_m.json()["job"]
+        assert m_job["job_type"] == "style_music_generate"
+        done_m = _wait_for(
+            lambda: next(
+                (
+                    j
+                    for j in client.get(f"/api/projects/{pid}").json()["jobs"]
+                    if j["id"] == m_job["id"] and j["status"] in ("completed", "failed")
+                ),
+                None,
+            ),
+            timeout_sec=15.0,
+        )
+        assert done_m["status"] == "completed"
+
+        ws_m = client.get(f"/api/projects/{pid}").json()
+        film_score_mid = ws_m["style_config"]["music"]["media_id"]
+        assert film_score_mid
+        assert client.get(f"/api/media/{film_score_mid}").status_code == 200
+
+        # Security check: spoofed .mp3 upload containing HTML/script payload must be rejected with 400!
+        r_spoof = client.post(
+            f"/api/projects/{pid}/styles/upload?target=music",
+            headers=headers,
+            files={"file": ("evil.mp3", b"<script>alert(1)</script>not-real-audio", "audio/mpeg")},
+        )
+        assert r_spoof.status_code == 400
+
+        # Valid WAV uploaded as target="music" succeeds and re-encodes cleanly to audio/mpeg (.mp3)
+        valid_wav, _, _ = render_mock_music_wav("Upbeat test score", duration_sec=6.0)
+        r_up_m = client.post(
+            f"/api/projects/{pid}/styles/upload?target=music",
+            headers=headers,
+            files={"file": ("custom_theme.wav", valid_wav, "audio/wav")},
+        )
+        assert r_up_m.status_code == 200
+        uploaded_score_mid = r_up_m.json()["style_config"]["music"]["media_id"]
+        assert uploaded_score_mid and uploaded_score_mid != film_score_mid
+        r_serve_mp3 = client.get(f"/api/media/{uploaded_score_mid}")
+        assert r_serve_mp3.status_code == 200
+        assert r_serve_mp3.headers["content-type"].startswith("audio/mpeg")
+
+        # Step 4: Configure 4 distinct scenes across modes (narration, music_action + film_score, music_action + scene_cue, ambient_only)
+        scenes = ws_m["scenes"]
+        assert len(scenes) >= 4
+        s0, s1, s2, s3 = scenes[0], scenes[1], scenes[2], scenes[3]
+
+        # Scene 1: Narration + Continuous Film Score (default)
+        assert (
+            client.post(
+                f"/api/projects/{pid}/scenes/{s0['id']}/update",
+                headers=headers,
+                json={"audio_mode": "narration", "music_source": "film_score", "duration_sec": 4},
+            ).status_code
+            == 200
+        )
+        # Scene 2: Music + Action + Continuous Film Score (clears stale TTS!)
+        r_s1 = client.post(
+            f"/api/projects/{pid}/scenes/{s1['id']}/update",
+            headers=headers,
+            json={"audio_mode": "music_action", "music_source": "film_score", "duration_sec": 4, "music_gain_db": 1.0},
+        )
+        assert r_s1.status_code == 200
+        assert r_s1.json()["scene"]["effective_audio_mode"] == "music_action"
+        assert "DO NOT generate background music" in r_s1.json()["scene"]["compiled_prompt"]
+
+        # Scene 3: Music + Action + Per-scene Custom Lyria Cue (CSRF checked)
+        assert client.post(f"/api/projects/{pid}/scenes/{s2['id']}/music", json={}).status_code == 403
+        r_s2_m = client.post(
+            f"/api/projects/{pid}/scenes/{s2['id']}/music",
+            headers=headers,
+            json={"prompt": "Dramatic taiko drums and brass fanfare, 128 BPM", "instrumental": True, "model_tier": "clip"},
+        )
+        assert r_s2_m.status_code == 200
+        s2_m_job = r_s2_m.json()["job"]
+        done_s2m = _wait_for(
+            lambda: next(
+                (
+                    j
+                    for j in client.get(f"/api/projects/{pid}").json()["jobs"]
+                    if j["id"] == s2_m_job["id"] and j["status"] in ("completed", "failed")
+                ),
+                None,
+            ),
+            timeout_sec=15.0,
+        )
+        assert done_s2m["status"] == "completed"
+        assert (
+            client.post(
+                f"/api/projects/{pid}/scenes/{s2['id']}/update",
+                headers=headers,
+                json={"audio_mode": "music_action", "duration_sec": 4},
+            ).status_code
+            == 200
+        )
+
+        # Scene 4: Ambient Only (no music, no narration)
+        assert (
+            client.post(
+                f"/api/projects/{pid}/scenes/{s3['id']}/update",
+                headers=headers,
+                json={"audio_mode": "ambient_only", "music_source": "none", "duration_sec": 3},
+            ).status_code
+            == 200
+        )
+
+        # Render all 4 scenes in mock mode & confirm music_action scenes never auto-generated TTS
+        for sc_obj in (s0, s1, s2, s3):
+            res_v = generate_scene_video(pid, sc_obj["id"])
+            assert res_v["scene"]["video_media_id"]
+        s1_post = db.get_scene(s1["id"])
+        assert s1_post is not None and s1_post.get("tts_media_id") is None
+        s2_post = db.get_scene(s2["id"])
+        assert s2_post is not None and s2_post.get("music_media_id")
+
+        # SRT skips music_action & ambient_only scenes cleanly
+        srt_text = build_srt_text(db.list_scenes(pid))
+        assert (s0["narration_text"] or "")[:20] in srt_text
+        assert (s1["narration_text"] or "NOMATCH")[:20] not in srt_text
+
+        # Step 5: 3-Bus Assembly produces valid MP4 with has_music_mix=True
+        asm = assemble_project_film(
+            pid,
+            ambient_duck_db=-14.0,
+            music_gain_db=0.0,
+            music_duck_db=-17.0,
+            crossfade_sec=0.25,
+            include_subtitles=True,
+        )
+        assert asm["has_music_mix"] is True
+        assert asm["final_video_media_id"]
+
+        # Step 5: Export separated 48 kHz WAV Audio Stems (.zip)
+        r_stems = client.get(
+            f"/api/projects/{pid}/export-stems?ambient_duck_db=-14&music_gain_db=0&music_duck_db=-17&crossfade_sec=0.25"
+        )
+        assert r_stems.status_code == 200
+        assert r_stems.headers["content-type"] == "application/zip"
+        assert r_stems.headers.get("x-content-type-options") == "nosniff"
+        with zipfile.ZipFile(io.BytesIO(r_stems.content), "r") as zf:
+            names = set(zf.namelist())
+            assert {
+                "01_dialogue_and_foley.wav",
+                "02_narrator_voiceover.wav",
+                "03_music_score.wav",
+                "04_full_master_mix.wav",
+                "stems_readme.txt",
+            }.issubset(names)
+            with wave.open(io.BytesIO(zf.read("03_music_score.wav")), "rb") as wf:
+                assert wf.getframerate() == AUDIO_SAMPLE_RATE
+                assert wf.getnframes() > AUDIO_SAMPLE_RATE * 5
+            readme = zf.read("stems_readme.txt").decode("utf-8")
+            assert "mode=music_action" in readme
+            assert "music=scene_cue" in readme
+            assert "music=film_score" in readme
+
+        # Backup & Restore preserves & remaps BOTH style_config.music.media_id and scene.music_media_id!
+        b_bytes, _manifest = build_film_backup_zip(pid)
+        restored = restore_film_from_zip_bytes(b_bytes)
+        r_pid = restored["project"]["id"]
+        r_ws = client.get(f"/api/projects/{r_pid}").json()
+        r_score_mid = r_ws["style_config"]["music"]["media_id"]
+        assert r_score_mid and r_score_mid != uploaded_score_mid
+        assert client.get(f"/api/media/{r_score_mid}").status_code == 200
+        r_s2 = next(s for s in r_ws["scenes"] if s["scene_index"] == s2["scene_index"])
+        assert r_s2["music_media_id"] and r_s2["music_media_id"] != s2_post["music_media_id"]
+        assert client.get(f"/api/media/{r_s2['music_media_id']}").status_code == 200
+        assert r_s2["audio_mode"] == "music_action"
+        assert r_s2["music_source"] == "scene_cue"
+
+        # Frontend music controls & CSS invariants present
+        root = Path(__file__).resolve().parent.parent
+        app_js = (root / "app" / "static" / "js" / "app.js").read_text(encoding="utf-8")
+        styles_css = (root / "app" / "static" / "styles.css").read_text(encoding="utf-8")
+        for sym in ("Film Music Score", "Generate Score (Lyria)", "Music + Action", "Download Stems (.zip)", "export-stems"):
+            assert sym in app_js
+        for cls in (".badge-music", ".style-music-card", ".music-preview-bar", ".scene-audio-mode-row"):
+            assert cls in styles_css
+
+        # Verify live-mode 3-tuple unpacking in BOTH generate_music_style_from_prompt and generate_scene_music
+        from app.services import scene_studio as ss_mod
+        from app.services import style_studio as st_mod
+
+        monkeypatch.setenv("STUDIO_MOCK_MODE", "false")
+        monkeypatch.setenv("GEMINI_API_KEY", "test-fake-key-for-unit")
+        monkeypatch.setattr(
+            st_mod.gemini_service,
+            "generate_music",
+            lambda *a, **kw: (valid_wav, "audio/wav", "[Intro] Warm strings"),
+        )
+        live_style_res = st_mod.generate_music_style_from_prompt(pid, prompt="Warm strings", instrumental=True)
+        assert live_style_res["style_config"]["music"]["media_id"]
+        assert live_style_res["style_config"]["music"]["lyrics_or_structure"] == "[Intro] Warm strings"
+
+        live_scene_res = ss_mod.generate_scene_music(pid, s2["id"], prompt="Heroic chase", instrumental=True)
+        assert live_scene_res["music_media_id"]
+        assert live_scene_res["lyrics_or_structure"] == "[Intro] Warm strings"
+
 
 
 

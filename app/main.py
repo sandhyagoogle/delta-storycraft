@@ -13,6 +13,7 @@ from app.config import (
     ALLOWED_NARRATOR_VOICES,
     GEMINI_TTS_VOICE_CATALOG,
     MODEL_IMAGE,
+    MODEL_MUSIC,
     MODEL_PLANNER,
     MODEL_TTS,
     MODEL_VIDEO,
@@ -178,6 +179,7 @@ def _build_authenticated_session_payload(rec: SessionRecord, *, password_require
             "image": MODEL_IMAGE,
             "video": MODEL_VIDEO,
             "tts": MODEL_TTS,
+            "music": MODEL_MUSIC,
         },
         "skills": list_active_skills(),
     }
@@ -206,6 +208,7 @@ async def health_check():
             "image": MODEL_IMAGE,
             "video": MODEL_VIDEO,
             "tts": MODEL_TTS,
+            "music": MODEL_MUSIC,
         },
         "skills": list_active_skills(),
     }

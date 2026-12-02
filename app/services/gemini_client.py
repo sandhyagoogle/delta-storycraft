@@ -25,6 +25,9 @@ from app.config import (
     MODEL_IMAGE,
     MODEL_IMAGE_FALLBACK,
     MODEL_IMAGE_FAST,
+    MODEL_MUSIC,
+    MODEL_MUSIC_CLIP,
+    MODEL_MUSIC_FALLBACK,
     MODEL_PLANNER,
     MODEL_TTS,
     MODEL_VIDEO,
@@ -634,6 +637,150 @@ class GeminiService:
             fast=True,
             thinking_level="LOW",
         )
+
+    def _generate_music_vertex_lyria002(
+        self,
+        prompt: str,
+        *,
+        negative_prompt: str = "",
+        project_id: str,
+    ) -> tuple[bytes, str, str]:
+        """Fallback to Vertex AI regional lyria-002:predict (30s 48kHz stereo WAV instrumental)."""
+        import json as _json
+        import urllib.error as _urlerr
+        import urllib.request as _urlreq
+        import google.auth
+        from google.auth.transport.requests import Request
+
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        creds.refresh(Request())
+        instance: dict[str, Any] = {"prompt": prompt}
+        if negative_prompt:
+            instance["negative_prompt"] = negative_prompt
+        url = (
+            f"https://us-central1-aiplatform.googleapis.com/v1/projects/{project_id}"
+            f"/locations/us-central1/publishers/google/models/{MODEL_MUSIC_FALLBACK}:predict"
+        )
+        req = _urlreq.Request(
+            url,
+            data=_json.dumps({"instances": [instance]}).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {creds.token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with _urlreq.urlopen(req, timeout=180) as resp:
+                data = _json.loads(resp.read().decode("utf-8"))
+        except _urlerr.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:260]
+            raise RuntimeError(f"Vertex {MODEL_MUSIC_FALLBACK} HTTP {exc.code}: {detail}") from exc
+
+        preds = data.get("predictions") or []
+        if not preds or not preds[0].get("bytesBase64Encoded"):
+            raise RuntimeError(f"No audio returned by Vertex {MODEL_MUSIC_FALLBACK}.")
+        raw = base64.b64decode(preds[0]["bytesBase64Encoded"])
+        mime = preds[0].get("mimeType") or "audio/wav"
+        return raw, mime, ""
+
+    def generate_music(
+        self,
+        prompt: str,
+        *,
+        model_tier: str = "pro",
+        instrumental: bool = True,
+        reference_image: Optional[tuple[bytes, str]] = None,
+        negative_prompt: str = "",
+        duration_hint_sec: Optional[int] = None,
+    ) -> tuple[bytes, str, str]:
+        """Generate studio music via Google Flow's Lyria 3 models (lyria-3-pro-preview / lyria-3-clip-preview / lyria-002 fallback).
+
+        Returns `(audio_bytes, mime_type, lyrics_or_structure_text)`.
+        """
+        settings = get_settings()
+        clean_prompt = (prompt or "").strip()
+        if not clean_prompt:
+            raise ValueError("Music prompt cannot be empty.")
+
+        prompt_parts = [clean_prompt]
+        if duration_hint_sec and int(duration_hint_sec) > 0:
+            prompt_parts.append(f"Target length around {int(duration_hint_sec)} seconds with a clean musical resolution.")
+        if instrumental:
+            prompt_parts.append("Instrumental only, no vocals, no singing, no lyrics.")
+        full_prompt = " ".join(prompt_parts)
+
+        candidates = (
+            [MODEL_MUSIC_CLIP, MODEL_MUSIC]
+            if (model_tier or "").strip().lower() == "clip"
+            else [MODEL_MUSIC, MODEL_MUSIC_CLIP]
+        )
+        # Deduplicate while preserving order
+        model_candidates: list[str] = []
+        for m in candidates:
+            if m and m not in model_candidates:
+                model_candidates.append(m)
+
+        client = self._client(timeout_sec=240)
+        if reference_image:
+            img_bytes, img_mime = reference_image
+            input_payload: Any = [
+                {
+                    "type": "image",
+                    "data": base64.b64encode(img_bytes).decode("utf-8"),
+                    "mime_type": img_mime,
+                },
+                {"type": "text", "text": full_prompt},
+            ]
+        else:
+            input_payload = full_prompt
+
+        last_exc: Exception | None = None
+        for idx, model_id in enumerate(model_candidates):
+            try:
+                interaction = client.interactions.create(
+                    model=model_id,
+                    input=input_payload,
+                )
+                out_audio = getattr(interaction, "output_audio", None)
+                if not out_audio:
+                    raise RuntimeError(f"No audio returned by {model_id}.")
+                audio_data = getattr(out_audio, "data", None)
+                audio_uri = getattr(out_audio, "uri", None)
+                mime = getattr(out_audio, "mime_type", None) or "audio/mpeg"
+                if audio_data:
+                    raw = audio_data if isinstance(audio_data, bytes) else base64.b64decode(audio_data)
+                elif audio_uri and str(audio_uri).startswith("gs://"):
+                    raw = _download_gcs_uri_bytes(str(audio_uri), project_id=settings.gcp_project_id)
+                elif audio_uri:
+                    raw = client.files.download(file=audio_uri)
+                else:
+                    raise RuntimeError(f"Empty audio payload returned by {model_id}.")
+                lyrics_text = (getattr(interaction, "output_text", None) or "").strip()
+                return raw, mime, lyrics_text
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    "Lyria music model %s failed (%s); trying next fallback if available.",
+                    model_id,
+                    sanitize_error(exc),
+                )
+                continue
+
+        # Final resilient Vertex AI fallback: lyria-002:predict (us-central1 30s 48kHz WAV instrumental)
+        if settings.resolved_auth_mode == "vertex" and settings.gcp_project_id and MODEL_MUSIC_FALLBACK:
+            try:
+                neg = negative_prompt or ("vocals, singing, lyrics, speech, crowd chatter" if instrumental else "")
+                return self._generate_music_vertex_lyria002(
+                    full_prompt,
+                    negative_prompt=neg,
+                    project_id=settings.gcp_project_id,
+                )
+            except Exception as fb_exc:
+                last_exc = fb_exc
+                logger.error("Vertex %s music fallback failed: %s", MODEL_MUSIC_FALLBACK, sanitize_error(fb_exc))
+
+        raise RuntimeError(f"Music generation failed: {sanitize_error(last_exc or RuntimeError('unknown'))}")
 
 
 gemini_service = GeminiService()

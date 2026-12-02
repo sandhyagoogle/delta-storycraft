@@ -18,7 +18,7 @@ from app.security import SAFE_MEDIA_FILENAME_RE, resolve_safe_media_path
 
 logger = logging.getLogger("storycraft.storage")
 
-ALLOWED_EXTS = (".png", ".jpg", ".webp", ".wav", ".mp4", ".srt")
+ALLOWED_EXTS = (".png", ".jpg", ".webp", ".wav", ".mp3", ".mp4", ".srt")
 SAFE_BACKUP_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 GCS_MEDIA_TIMEOUT_SEC = 120
 GCS_BACKUP_TIMEOUT_SEC = 300

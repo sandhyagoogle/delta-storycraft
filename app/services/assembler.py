@@ -6,7 +6,9 @@ import array
 import io
 import logging
 import math
+import re
 import wave
+import zipfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -14,7 +16,7 @@ import av
 from PIL import Image, ImageDraw, ImageFont
 
 from app.db import db
-from app.services.prompt_compiler import extract_character_dialogue_lines
+from app.services.prompt_compiler import extract_character_dialogue_lines, resolve_scene_audio_mode
 from app.services.storage import get_media_storage
 
 logger = logging.getLogger("storycraft.assembler")
@@ -32,14 +34,17 @@ def _format_srt_ts(seconds: float) -> str:
 
 
 def build_srt_text(scenes: list[dict[str, Any]], crossfade_sec: float = 0.0) -> str:
-    """Build standard .srt subtitle file synced to scene durations."""
+    """Build standard .srt subtitle file synced to scene durations (skipping pure music/ambient scenes)."""
     lines: list[str] = []
     cursor = 0.0
     cue_idx = 1
     for i, sc in enumerate(scenes):
         dur = float(sc.get("duration_sec") or 8)
-        text = (sc.get("narration_text") or "").strip()
-        if not text:
+        eff_mode = resolve_scene_audio_mode(sc)
+        text = ""
+        if eff_mode == "narration":
+            text = (sc.get("narration_text") or "").strip()
+        elif eff_mode == "dialogue":
             dial_lines = extract_character_dialogue_lines(sc.get("action_prompt") or "")
             if dial_lines:
                 text = " ".join(dial_lines)
@@ -122,6 +127,313 @@ def _extract_mp4_audio_mono_float(mp4_path: Path, target_rate: int = AUDIO_SAMPL
     except Exception as exc:
         logger.warning("Could not decode ambient audio from %s: %s", mp4_path.name, exc)
     return samples
+
+
+def _read_audio_file_mono_float(audio_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> list[float]:
+    """Decode any supported audio container (MP3, WAV, M4A, OGG, FLAC, AAC) via PyAV into 48 kHz mono float samples."""
+    if not audio_path.exists():
+        return []
+    samples: list[float] = []
+    try:
+        with av.open(str(audio_path)) as container:
+            if not container.streams.audio:
+                return _read_wav_mono_float(audio_path, target_rate)
+            resampler = av.AudioResampler(format="s16", layout="mono", rate=target_rate)
+            for frame in container.decode(audio=0):
+                for rframe in resampler.resample(frame):
+                    pcm = array.array("h")
+                    pcm.frombytes(bytes(rframe.planes[0]))
+                    samples.extend(v / 32768.0 for v in pcm)
+            for rframe in resampler.resample(None):
+                pcm = array.array("h")
+                pcm.frombytes(bytes(rframe.planes[0]))
+                samples.extend(v / 32768.0 for v in pcm)
+        if samples:
+            return samples
+    except Exception as exc:
+        logger.warning("PyAV audio decode failed for %s (%s); falling back to WAV reader.", audio_path.name, exc)
+    return _read_wav_mono_float(audio_path, target_rate)
+
+
+def _slice_looped_music(
+    samples: list[float],
+    start_idx: int,
+    length: int,
+    loop_xfade_samples: int = AUDIO_SAMPLE_RATE // 2,
+) -> list[float]:
+    """Slice `length` samples from a music track starting at `start_idx`, looping seamlessly with crossfades if needed."""
+    if not samples or length <= 0:
+        return [0.0] * max(0, length)
+    n = len(samples)
+    if start_idx >= 0 and start_idx + length <= n:
+        return samples[start_idx : start_idx + length]
+
+    xfade = min(loop_xfade_samples, n // 4)
+    eff_len = max(1, n - xfade) if xfade > 0 else n
+    out = [0.0] * length
+    for i in range(length):
+        abs_pos = max(0, start_idx) + i
+        pos = abs_pos % eff_len
+        if xfade > 0 and abs_pos >= eff_len and pos < xfade:
+            alpha = pos / float(xfade)
+            tail_idx = eff_len + pos
+            tail_v = samples[tail_idx] if tail_idx < n else 0.0
+            out[i] = tail_v * (1.0 - alpha) + samples[pos] * alpha
+        else:
+            out[i] = samples[pos]
+    return out
+
+
+def _compute_smooth_speech_duck_gains(
+    speech_samples: list[float],
+    total_len: int,
+    *,
+    speech_offset: int = 0,
+    speech_threshold: float = 0.014,
+    duck_gain: float = 0.14,
+    rest_gain: float = 0.36,
+    block_samples: int = AUDIO_SAMPLE_RATE // 20,  # 50 ms
+    lookahead_blocks: int = 3,  # 150 ms
+    hold_blocks: int = 7,  # 350 ms
+) -> list[float]:
+    """Build a smooth per-block ducking envelope (no abrupt pumping) triggered by speech activity."""
+    num_blocks = max(1, (total_len + block_samples - 1) // block_samples)
+    if not speech_samples:
+        return [rest_gain] * num_blocks
+
+    active = [False] * num_blocks
+    n_speech = len(speech_samples)
+    for b in range(num_blocks):
+        s0 = b * block_samples - speech_offset
+        s1 = min(n_speech, s0 + block_samples)
+        if s1 > 0 and s0 < n_speech:
+            start_j = max(0, s0)
+            peak = 0.0
+            for j in range(start_j, s1, 8):
+                v = abs(speech_samples[j])
+                if v > peak:
+                    peak = v
+            if peak > speech_threshold:
+                active[b] = True
+
+    # Expand speech regions slightly ahead (lookahead) and after (hold) so words stay crystal clear
+    expanded = list(active)
+    for b in range(num_blocks):
+        if active[b]:
+            lo = max(0, b - lookahead_blocks)
+            hi = min(num_blocks, b + hold_blocks + 1)
+            for k in range(lo, hi):
+                expanded[k] = True
+
+    # Smooth exponential attack (fast ~250ms) and release (musical ~600ms)
+    gains = [rest_gain] * num_blocks
+    cur = duck_gain if expanded[0] else rest_gain
+    for b in range(num_blocks):
+        target = duck_gain if expanded[b] else rest_gain
+        if target < cur:
+            cur = cur + (target - cur) * 0.42
+        else:
+            cur = cur + (target - cur) * 0.16
+        gains[b] = cur
+    return gains
+
+
+def _soft_limit(sample: float) -> float:
+    """Transparent soft-knee peak limiter (linear up to 0.88, smoothly saturating toward 0.98)."""
+    a = abs(sample)
+    if a <= 0.88:
+        return sample
+    excess = (a - 0.88) / 0.10
+    limited = 0.88 + 0.10 * math.tanh(excess)
+    return limited if sample >= 0.0 else -limited
+
+
+def _encode_mono_float_to_wav_bytes(samples: list[float], sample_rate: int = AUDIO_SAMPLE_RATE) -> bytes:
+    """Encode a 48 kHz mono float timeline into standard 16-bit PCM WAV bytes for NLE stem export."""
+    pcm = array.array("h", (int(max(-0.98, min(0.98, _soft_limit(s))) * 32767) for s in samples))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm.tobytes())
+    return buf.getvalue()
+
+
+def _overlap_append_bus(timeline: list[float], incoming: list[float], overlap: int) -> None:
+    """Append `incoming` samples onto `timeline` with a linear overlap-add crossfade."""
+    if overlap > 0 and timeline and incoming:
+        ov = min(overlap, len(timeline), len(incoming))
+        base = len(timeline) - ov
+        for k in range(ov):
+            alpha = (k + 1) / float(ov + 1)
+            timeline[base + k] = timeline[base + k] * (1.0 - alpha) + incoming[k] * alpha
+        timeline.extend(incoming[ov:])
+    else:
+        timeline.extend(incoming)
+
+
+def _apply_music_outro_fade(bus3: list[float], fade_sec: float = 1.2) -> None:
+    """Apply a smooth musical fade-out at the end of Bus 3 so the film resolves gracefully."""
+    if not bus3 or len(bus3) < int(2.5 * AUDIO_SAMPLE_RATE):
+        return
+    fade_samples = min(int(fade_sec * AUDIO_SAMPLE_RATE), len(bus3) // 3)
+    if fade_samples <= 0:
+        return
+    start = len(bus3) - fade_samples
+    for i in range(fade_samples):
+        t = 1.0 - (i / float(fade_samples))
+        bus3[start + i] *= t * t  # smooth cosine-like quadratic tail
+
+
+def _mix_scene_three_buses(
+    sc: dict[str, Any],
+    *,
+    clip_sample_count: int,
+    ambient: list[float],
+    tts: list[float],
+    tts_offset: int,
+    has_native_omni_narration: bool,
+    has_native_char_dialogue: bool,
+    film_score_samples: list[float],
+    scene_cue_samples: list[float],
+    timeline_sample_cursor: int,
+    ambient_duck_db: float,
+    music_gain_db: float,
+    music_duck_db: float,
+) -> tuple[list[float], list[float], list[float], str, str]:
+    """Mix one scene into 3 aligned buses: Bus 1 (Dialogue/Foley), Bus 2 (Narrator TTS), Bus 3 (Lyria Music)."""
+    eff_mode = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
+    video_trim_db = float(sc.get("video_audio_gain_db") or 0.0)
+    video_trim_gain = 10.0 ** (video_trim_db / 20.0)
+    ambient_duck_gain = 10.0 ** (ambient_duck_db / 20.0)
+
+    # Resolve Bus 3 source for this scene
+    req_music_source = str(sc.get("music_source") or "film_score").strip().lower()
+    active_music_source = "none"
+    raw_music: list[float] = []
+
+    if eff_mode != "ambient_only" and req_music_source != "none":
+        if req_music_source == "scene_cue" and scene_cue_samples:
+            offset_sec = sc.get("music_offset_sec")
+            start_idx = int(max(0.0, float(offset_sec)) * AUDIO_SAMPLE_RATE) if offset_sec is not None else 0
+            raw_music = _slice_looped_music(scene_cue_samples, start_idx, clip_sample_count)
+            # Gentle 0.35s fade-in / fade-out edges on standalone scene cues
+            edge = min(int(0.35 * AUDIO_SAMPLE_RATE), clip_sample_count // 4)
+            for k in range(edge):
+                a = k / float(max(1, edge))
+                raw_music[k] *= a
+                raw_music[clip_sample_count - 1 - k] *= a
+            active_music_source = "scene_cue"
+        elif film_score_samples:
+            offset_sec = sc.get("music_offset_sec")
+            start_idx = (
+                int(max(0.0, float(offset_sec)) * AUDIO_SAMPLE_RATE)
+                if offset_sec is not None
+                else timeline_sample_cursor
+            )
+            raw_music = _slice_looped_music(film_score_samples, start_idx, clip_sample_count)
+            active_music_source = "film_score"
+
+    # --- Bus 1 (Video Dialogue & Foley) + Bus 2 (Narrator TTS) ---
+    block_len = AUDIO_SAMPLE_RATE // 20  # 50 ms
+    bus1 = [0.0] * clip_sample_count
+    bus2 = [0.0] * clip_sample_count
+
+    use_tts = bool(tts) and eff_mode == "narration" and not has_native_omni_narration
+    if use_tts:
+        rest_amb = 1.0 if has_native_char_dialogue else max(ambient_duck_gain, 0.72)
+        b1_gains = _compute_smooth_speech_duck_gains(
+            tts,
+            clip_sample_count,
+            speech_offset=tts_offset,
+            speech_threshold=0.012,
+            duck_gain=ambient_duck_gain,
+            rest_gain=rest_amb,
+            block_samples=block_len,
+            lookahead_blocks=2,
+            hold_blocks=4,
+        )
+        n_b1_blocks = len(b1_gains)
+        n_amb = len(ambient)
+        n_tts = len(tts)
+        for i in range(clip_sample_count):
+            b_idx = i // block_len
+            if b_idx >= n_b1_blocks - 1:
+                g = b1_gains[-1]
+            else:
+                frac = (i - b_idx * block_len) / float(block_len)
+                g = b1_gains[b_idx] * (1.0 - frac) + b1_gains[b_idx + 1] * frac
+            bus1[i] = (ambient[i] * g * video_trim_gain) if i < n_amb else 0.0
+            t_i = i - tts_offset
+            bus2[i] = tts[t_i] if 0 <= t_i < n_tts else 0.0
+    else:
+        # In Music + Action mode with active Lyria music, gently tuck raw video foley (-5 dB) under foreground score
+        foley_balance = (10.0 ** (-5.0 / 20.0)) if (eff_mode == "music_action" and raw_music) else 1.0
+        eff_b1_gain = video_trim_gain * foley_balance
+        n_amb = len(ambient)
+        for i in range(min(clip_sample_count, n_amb)):
+            bus1[i] = ambient[i] * eff_b1_gain
+
+    # --- Bus 3 (Lyria Music Score / Cue) with Musical Speech-Gated Ducking ---
+    bus3 = [0.0] * clip_sample_count
+    if raw_music:
+        scene_music_trim_db = float(sc.get("music_gain_db") or 0.0)
+        base_music_gain = 10.0 ** ((music_gain_db + scene_music_trim_db) / 20.0)
+        duck_ratio = 10.0 ** (music_duck_db / 20.0)
+        bed_ratio = max(duck_ratio, 10.0 ** (-9.0 / 20.0))
+
+        if eff_mode == "music_action":
+            # Music + Action: full foreground musical swell!
+            for i in range(clip_sample_count):
+                bus3[i] = raw_music[i] * base_music_gain
+        elif eff_mode == "narration" and (use_tts or has_native_omni_narration):
+            speech_src = tts if use_tts else ambient
+            speech_off = tts_offset if use_tts else 0
+            thresh = 0.012 if use_tts else 0.022
+            m_gains = _compute_smooth_speech_duck_gains(
+                speech_src,
+                clip_sample_count,
+                speech_offset=speech_off,
+                speech_threshold=thresh,
+                duck_gain=duck_ratio,
+                rest_gain=bed_ratio,
+                block_samples=block_len,
+            )
+            n_m_blocks = len(m_gains)
+            for i in range(clip_sample_count):
+                b_idx = i // block_len
+                if b_idx >= n_m_blocks - 1:
+                    g = m_gains[-1]
+                else:
+                    frac = (i - b_idx * block_len) / float(block_len)
+                    g = m_gains[b_idx] * (1.0 - frac) + m_gains[b_idx + 1] * frac
+                bus3[i] = raw_music[i] * g * base_music_gain
+        elif eff_mode == "dialogue" and ambient:
+            m_gains = _compute_smooth_speech_duck_gains(
+                ambient,
+                clip_sample_count,
+                speech_offset=0,
+                speech_threshold=0.022,
+                duck_gain=duck_ratio,
+                rest_gain=bed_ratio,
+                block_samples=block_len,
+            )
+            n_m_blocks = len(m_gains)
+            for i in range(clip_sample_count):
+                b_idx = i // block_len
+                if b_idx >= n_m_blocks - 1:
+                    g = m_gains[-1]
+                else:
+                    frac = (i - b_idx * block_len) / float(block_len)
+                    g = m_gains[b_idx] * (1.0 - frac) + m_gains[b_idx + 1] * frac
+                bus3[i] = raw_music[i] * g * base_music_gain
+        else:
+            fallback_gain = bed_ratio * base_music_gain
+            for i in range(clip_sample_count):
+                bus3[i] = raw_music[i] * fallback_gain
+
+    return bus1, bus2, bus3, eff_mode, active_music_source
 
 
 def _write_audio_samples_to_stream(
@@ -362,14 +674,59 @@ def _decode_clip_frames(mp4_path: Path, out_w: int, out_h: int, target_count: in
     return resampled
 
 
+def _load_project_film_score_samples(project: dict[str, Any], storage: Any) -> list[float]:
+    """Load the Step 2 continuous Lyria Film Score track as 48 kHz mono float samples if enabled."""
+    style_cfg = project.get("style_config") if isinstance(project.get("style_config"), dict) else {}
+    music_cfg = style_cfg.get("music") if isinstance(style_cfg.get("music"), dict) else {}
+    if not music_cfg.get("enabled", True):
+        return []
+    media_id = music_cfg.get("media_id")
+    if not media_id:
+        return []
+    m_row = db.get_media_file(str(media_id))
+    if not m_row or not storage.exists(m_row["stored_filename"]):
+        return []
+    with storage.local_copy(m_row["stored_filename"]) as m_path:
+        return _read_audio_file_mono_float(m_path, AUDIO_SAMPLE_RATE)
+
+
+def _load_scene_cue_samples(sc: dict[str, Any], storage: Any) -> list[float]:
+    """Load a scene's custom Lyria/uploaded music cue if present."""
+    media_id = sc.get("music_media_id")
+    if not media_id:
+        return []
+    m_row = db.get_media_file(str(media_id))
+    if not m_row or not storage.exists(m_row["stored_filename"]):
+        return []
+    with storage.local_copy(m_row["stored_filename"]) as m_path:
+        return _read_audio_file_mono_float(m_path, AUDIO_SAMPLE_RATE)
+
+
+def _sum_three_buses_master(
+    bus1: list[float],
+    bus2: list[float],
+    bus3: list[float],
+) -> list[float]:
+    """Combine Bus 1 (Dialogue/Foley), Bus 2 (Narrator), and Bus 3 (Lyria Music) through a transparent soft limiter."""
+    n = max(len(bus1), len(bus2), len(bus3))
+    out = [0.0] * n
+    n1, n2, n3 = len(bus1), len(bus2), len(bus3)
+    for i in range(n):
+        s = (bus1[i] if i < n1 else 0.0) + (bus2[i] if i < n2 else 0.0) + (bus3[i] if i < n3 else 0.0)
+        out[i] = _soft_limit(s)
+    return out
+
+
 def assemble_project_film(
     project_id: str,
     *,
     ambient_duck_db: float = -14.0,
+    music_gain_db: float = 0.0,
+    music_duck_db: float = -17.0,
     crossfade_sec: float = 0.25,
     include_subtitles: bool = True,
 ) -> dict[str, Any]:
-    """Concatenate rendered scene clips, mix locked TTS narration over ducked ambient audio, and export MP4 + SRT."""
+    """Concatenate rendered scene clips, run the 3-bus audio mixer (Dialogue/Foley + Narrator + Lyria Music), and export MP4 + SRT."""
     project = db.get_project(project_id)
     if not project:
         raise ValueError("Project not found.")
@@ -397,14 +754,17 @@ def assemble_project_film(
     except Exception:
         pass
 
-    duck_gain = 10.0 ** (ambient_duck_db / 20.0)
     xfade_frames = max(0, min(TARGET_FPS, int(round(crossfade_sec * TARGET_FPS))))
     xfade_samples = int(round((xfade_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
 
-    # Stream-encode video frames scene-by-scene into H.264 (keeping only <= xfade_frames overlap in RAM
-    # instead of holding thousands of decoded 720p RGB PIL images simultaneously!).
+    film_score_samples = _load_project_film_score_samples(project, storage)
+    has_any_music = False
+
+    # Stream-encode video frames scene-by-scene into H.264 while building aligned 3-bus timelines
     out_buf = io.BytesIO()
-    final_audio: list[float] = []
+    bus1_timeline: list[float] = []
+    bus2_timeline: list[float] = []
+    bus3_timeline: list[float] = []
     tail_frames: list[Image.Image] = []
     encoded_frame_count = 0
 
@@ -438,11 +798,6 @@ def assemble_project_film(
                     continue
                 ambient = _extract_mp4_audio_mono_float(v_path, AUDIO_SAMPLE_RATE)
 
-            # Hybrid Audio Architecture mix decision:
-            # - If this clip was rendered natively by Omni WITH an embedded off-screen narrator overlay ("native_omni" mode),
-            #   keep Omni's full-level native audio track without double-mixing external TTS over it.
-            # - Otherwise (default "separate_tts" Hybrid Split), mix the locked Gemini 3.8 TTS narrator track over dynamically
-            #   ducked Omni SFX/ambience — and NEVER hard-clip the narrator mid-word if TTS runs slightly past the clip!
             compiled_p = str(sc.get("compiled_prompt") or "")
             is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
             has_native_omni_narration = (
@@ -455,20 +810,19 @@ def assemble_project_film(
                 and bool(ambient)
                 and "Character voice references:" in compiled_p
             )
+            eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
 
             tts: list[float] = []
-            if not has_native_omni_narration and sc.get("tts_media_id"):
+            if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
                 t_media = db.get_media_file(sc["tts_media_id"])
                 if t_media and storage.exists(t_media["stored_filename"]):
                     with storage.local_copy(t_media["stored_filename"]) as t_path:
-                        tts = _read_wav_mono_float(t_path, AUDIO_SAMPLE_RATE)
+                        tts = _read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE)
 
-            # Slight 0.25s lead-in before narrator speaks for cinematic breathing room
             tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
             clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
 
-            # Zero mid-word truncation safety net: if an already-rendered clip is slightly shorter than TTS,
-            # hold the final breath frame cleanly (up to 4.5s) instead of chopping off the narrator mid-sentence.
+            # Zero mid-word truncation safety net for narrated scenes
             if tts:
                 needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
                 if needed_samples > clip_sample_count:
@@ -481,65 +835,46 @@ def assemble_project_film(
                         clip_frames.extend([clip_frames[-1]] * extra_frames)
                         clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
 
-            mixed: list[float] = [0.0] * clip_sample_count
-            if tts:
-                # Dynamic speech-gated ducking: duck Omni bed cleanly while narrator speaks, then smoothly return to full
-                # level during quiet visual beats or on-screen character dialogue (prevents muting character voices!).
-                chunk_len = AUDIO_SAMPLE_RATE // 20  # 50ms analysis blocks
-                num_blocks = max(1, (clip_sample_count + chunk_len - 1) // chunk_len)
-                block_gains = [1.0] * num_blocks
-                rest_gain = 1.0 if has_native_char_dialogue else max(duck_gain, 0.72)
-                for b in range(num_blocks):
-                    s0 = b * chunk_len
-                    t0 = s0 - tts_offset
-                    t1 = min(len(tts), t0 + chunk_len)
-                    if t1 > 0 and t0 < len(tts):
-                        start_t = max(0, t0)
-                        peak = 0.0
-                        for j in range(start_t, t1, 8):
-                            v = abs(tts[j])
-                            if v > peak:
-                                peak = v
-                        block_gains[b] = duck_gain if peak > 0.012 else rest_gain
-                    else:
-                        block_gains[b] = rest_gain
-                smoothed_gains = list(block_gains)
-                for b in range(num_blocks):
-                    lo = max(0, b - 1)
-                    hi = min(num_blocks, b + 2)
-                    smoothed_gains[b] = min(block_gains[lo:hi]) if block_gains[b] > duck_gain else block_gains[b]
-                for i in range(clip_sample_count):
-                    g = smoothed_gains[min(num_blocks - 1, i // chunk_len)]
-                    amb_s = ambient[i] * g if i < len(ambient) else 0.0
-                    t_i = i - tts_offset
-                    tts_s = tts[t_i] if 0 <= t_i < len(tts) else 0.0
-                    mixed[i] = max(-0.98, min(0.98, amb_s + tts_s))
-            else:
-                for i in range(clip_sample_count):
-                    amb_s = ambient[i] if i < len(ambient) else 0.0
-                    mixed[i] = max(-0.98, min(0.98, amb_s))
+            will_xfade = bool(tail_frames and xfade_frames > 0 and len(clip_frames) > xfade_frames)
+            planned_overlap = min(xfade_samples, len(bus1_timeline), clip_sample_count) if will_xfade else 0
+            timeline_cursor = max(0, len(bus3_timeline) - planned_overlap)
+
+            scene_cue_samples = _load_scene_cue_samples(sc, storage) if sc.get("music_source") == "scene_cue" else []
+            b1, b2, b3, _eff_mode, active_m_src = _mix_scene_three_buses(
+                sc,
+                clip_sample_count=clip_sample_count,
+                ambient=ambient,
+                tts=tts,
+                tts_offset=tts_offset,
+                has_native_omni_narration=has_native_omni_narration,
+                has_native_char_dialogue=has_native_char_dialogue,
+                film_score_samples=film_score_samples,
+                scene_cue_samples=scene_cue_samples,
+                timeline_sample_cursor=timeline_cursor,
+                ambient_duck_db=ambient_duck_db,
+                music_gain_db=music_gain_db,
+                music_duck_db=music_duck_db,
+            )
+            if active_m_src != "none":
+                has_any_music = True
 
             # Stream-encode video with smooth crossfade overlap using only tail_frames
-            if tail_frames and xfade_frames > 0 and len(clip_frames) > xfade_frames:
+            if will_xfade:
                 blend_len = min(len(tail_frames), xfade_frames)
                 for k in range(blend_len):
                     alpha = (k + 1) / float(blend_len + 1)
                     _encode_video_frame(Image.blend(tail_frames[k], clip_frames[k], alpha))
                 body_frames = clip_frames[blend_len:]
-                # Overlap-add audio crossfade
-                overlap = min(xfade_samples, len(final_audio), len(mixed))
-                for k in range(overlap):
-                    alpha = (k + 1) / float(overlap + 1)
-                    pos = len(final_audio) - overlap + k
-                    final_audio[pos] = max(
-                        -0.98, min(0.98, final_audio[pos] * (1.0 - alpha) + mixed[k] * alpha)
-                    )
-                final_audio.extend(mixed[overlap:])
+                _overlap_append_bus(bus1_timeline, b1, planned_overlap)
+                _overlap_append_bus(bus2_timeline, b2, planned_overlap)
+                _overlap_append_bus(bus3_timeline, b3, planned_overlap)
             else:
                 for tf in tail_frames:
                     _encode_video_frame(tf)
                 body_frames = clip_frames
-                final_audio.extend(mixed)
+                bus1_timeline.extend(b1)
+                bus2_timeline.extend(b2)
+                bus3_timeline.extend(b3)
 
             tail_frames = []
             if xfade_frames > 0 and s_idx < len(scenes) - 1 and len(body_frames) > xfade_frames:
@@ -549,7 +884,6 @@ def assemble_project_film(
             else:
                 for img in body_frames:
                     _encode_video_frame(img)
-            # Release decoded PIL frames immediately before loading the next scene
             clip_frames.clear()
             body_frames = []
 
@@ -563,6 +897,9 @@ def assemble_project_film(
         for pkt in vstream.encode(None):
             out.mux(pkt)
 
+        if has_any_music:
+            _apply_music_outro_fade(bus3_timeline, fade_sec=1.2)
+        final_audio = _sum_three_buses_master(bus1_timeline, bus2_timeline, bus3_timeline)
         _write_audio_samples_to_stream(out, astream, final_audio)
 
     mp4_bytes = out_buf.getvalue()
@@ -585,10 +922,160 @@ def assemble_project_film(
     )
 
     total_duration = round(encoded_frame_count / float(TARGET_FPS), 1)
+    music_note = " + Lyria 3-bus music mix" if has_any_music else ""
     return {
         "final_video_media_id": mp4_media["id"],
         "final_srt_media_id": srt_media_id,
         "scene_count": len(scenes),
         "total_duration_sec": total_duration,
-        "message": f"Assembled {len(scenes)}-scene film ({total_duration}s MP4 + SRT)",
+        "has_music_mix": has_any_music,
+        "message": f"Assembled {len(scenes)}-scene film ({total_duration}s MP4 + SRT{music_note})",
     }
+
+
+def build_project_audio_stems_zip_bytes(
+    project_id: str,
+    *,
+    ambient_duck_db: float = -14.0,
+    music_gain_db: float = 0.0,
+    music_duck_db: float = -17.0,
+    crossfade_sec: float = 0.25,
+) -> tuple[bytes, str]:
+    """Export time-aligned 48 kHz 16-bit WAV stems (Dialogue/Foley, Narrator, Lyria Music, Master Mix) as a ZIP for NLEs."""
+    project = db.get_project(project_id)
+    if not project:
+        raise ValueError("Project not found.")
+
+    scenes = [s for s in db.list_scenes(project_id) if s.get("video_media_id")]
+    if not scenes:
+        raise ValueError("Render at least one scene clip before exporting audio stems.")
+
+    storage = get_media_storage()
+    xfade_frames = max(0, min(TARGET_FPS, int(round(crossfade_sec * TARGET_FPS))))
+    xfade_samples = int(round((xfade_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+    film_score_samples = _load_project_film_score_samples(project, storage)
+
+    bus1_timeline: list[float] = []
+    bus2_timeline: list[float] = []
+    bus3_timeline: list[float] = []
+    manifest_lines: list[str] = [
+        f"StoryCraft Multi-Stem Audio Export — {project.get('title', 'Untitled Film')}",
+        f"Sample Rate: {AUDIO_SAMPLE_RATE} Hz, 16-bit PCM WAV (all stems start identically at 00:00:00.000)",
+        f"Mix Settings: ambient_duck_db={ambient_duck_db:+.1f} dB, music_gain_db={music_gain_db:+.1f} dB, "
+        f"music_duck_db={music_duck_db:+.1f} dB, crossfade={crossfade_sec:.2f}s",
+        "",
+        "Included Stems:",
+        "  - 01_dialogue_and_foley.wav : On-screen character dialogue & video SFX/foley (Bus 1)",
+        "  - 02_narrator_voiceover.wav : Locked studio narrator voiceover (Bus 2)",
+        "  - 03_music_score.wav        : Google Flow Lyria film score & scene cues with speech ducking (Bus 3)",
+        "  - 04_full_master_mix.wav    : Combined soft-limited master mix matching Final MP4",
+        "",
+        "Scene Timeline Breakdown:",
+    ]
+
+    has_any_music = False
+    prev_had_tail = False
+    for s_idx, sc in enumerate(scenes):
+        v_media = db.get_media_file(sc["video_media_id"])
+        if not v_media or not storage.exists(v_media["stored_filename"]):
+            continue
+        dur_sec = int(sc.get("duration_sec") or 8)
+        frame_count = max(TARGET_FPS, dur_sec * TARGET_FPS)
+        with storage.local_copy(v_media["stored_filename"]) as v_path:
+            ambient = _extract_mp4_audio_mono_float(v_path, AUDIO_SAMPLE_RATE)
+
+        compiled_p = str(sc.get("compiled_prompt") or "")
+        is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
+        has_native_omni_narration = (
+            not is_mock_clip
+            and bool(ambient)
+            and "Off-screen narrator voiceover overlay" in compiled_p
+        )
+        has_native_char_dialogue = (
+            not is_mock_clip
+            and bool(ambient)
+            and "Character voice references:" in compiled_p
+        )
+        eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
+
+        tts: list[float] = []
+        if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
+            t_media = db.get_media_file(sc["tts_media_id"])
+            if t_media and storage.exists(t_media["stored_filename"]):
+                with storage.local_copy(t_media["stored_filename"]) as t_path:
+                    tts = _read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE)
+
+        tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
+        clip_sample_count = int(round((frame_count / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+        if tts:
+            needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
+            if needed_samples > clip_sample_count:
+                max_pad_frames = int(4.5 * TARGET_FPS)
+                extra_frames = min(
+                    max_pad_frames,
+                    math.ceil(((needed_samples - clip_sample_count) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
+                )
+                if extra_frames > 0:
+                    frame_count += extra_frames
+                    clip_sample_count = int(round((frame_count / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+
+        will_xfade = bool(prev_had_tail and xfade_frames > 0 and frame_count > xfade_frames)
+        planned_overlap = min(xfade_samples, len(bus1_timeline), clip_sample_count) if will_xfade else 0
+        timeline_cursor = max(0, len(bus3_timeline) - planned_overlap)
+
+        scene_cue_samples = _load_scene_cue_samples(sc, storage) if sc.get("music_source") == "scene_cue" else []
+        b1, b2, b3, eff_mode, active_m_src = _mix_scene_three_buses(
+            sc,
+            clip_sample_count=clip_sample_count,
+            ambient=ambient,
+            tts=tts,
+            tts_offset=tts_offset,
+            has_native_omni_narration=has_native_omni_narration,
+            has_native_char_dialogue=has_native_char_dialogue,
+            film_score_samples=film_score_samples,
+            scene_cue_samples=scene_cue_samples,
+            timeline_sample_cursor=timeline_cursor,
+            ambient_duck_db=ambient_duck_db,
+            music_gain_db=music_gain_db,
+            music_duck_db=music_duck_db,
+        )
+        if active_m_src != "none":
+            has_any_music = True
+
+        start_s = timeline_cursor / float(AUDIO_SAMPLE_RATE)
+        end_s = (timeline_cursor + clip_sample_count) / float(AUDIO_SAMPLE_RATE)
+        manifest_lines.append(
+            f"  Scene {sc['scene_index']:02d} [{start_s:05.2f}s - {end_s:05.2f}s] "
+            f"mode={eff_mode:<12s} music={active_m_src:<10s} | {sc.get('title', '')}"
+        )
+
+        if will_xfade:
+            _overlap_append_bus(bus1_timeline, b1, planned_overlap)
+            _overlap_append_bus(bus2_timeline, b2, planned_overlap)
+            _overlap_append_bus(bus3_timeline, b3, planned_overlap)
+        else:
+            bus1_timeline.extend(b1)
+            bus2_timeline.extend(b2)
+            bus3_timeline.extend(b3)
+
+        body_frames_len = frame_count - (xfade_frames if will_xfade else 0)
+        prev_had_tail = bool(xfade_frames > 0 and s_idx < len(scenes) - 1 and body_frames_len > xfade_frames)
+
+    if not bus1_timeline:
+        raise ValueError("No audio timeline could be rendered from scene clips.")
+
+    if has_any_music:
+        _apply_music_outro_fade(bus3_timeline, fade_sec=1.2)
+    master_timeline = _sum_three_buses_master(bus1_timeline, bus2_timeline, bus3_timeline)
+
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("01_dialogue_and_foley.wav", _encode_mono_float_to_wav_bytes(bus1_timeline))
+        zf.writestr("02_narrator_voiceover.wav", _encode_mono_float_to_wav_bytes(bus2_timeline))
+        zf.writestr("03_music_score.wav", _encode_mono_float_to_wav_bytes(bus3_timeline))
+        zf.writestr("04_full_master_mix.wav", _encode_mono_float_to_wav_bytes(master_timeline))
+        zf.writestr("stems_readme.txt", "\n".join(manifest_lines) + "\n")
+
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(project.get("title") or "storycraft")).strip("_")[:48] or "storycraft"
+    filename = f"storycraft_stems_{slug}.zip"
+    return zip_buf.getvalue(), filename

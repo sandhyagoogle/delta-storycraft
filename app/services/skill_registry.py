@@ -129,6 +129,12 @@ CORE_SKILLS: dict[str, dict[str, str]] = {
         "stage": "Step 1, Step 3 & Step 4 — Automatic Replacement of Trademarked Characters with Original Designs",
         "source": "StoryCraft Production IP/RAI Failure Logs (Vertex AI IMAGE_PROHIBITED_CONTENT third-party content provider blocks)",
     },
+    "lyria-music-scoring": {
+        "file": "lyria-music-scoring.md",
+        "title": "Lyria Music Scoring & 3-Bus Multi-Track Pacing",
+        "stage": "Step 1, Step 2, Step 4 & Step 5 — Google Flow Lyria Music & Action/Dialogue Pacing",
+        "source": "StoryCraft 3-Bus Multi-Stem Audio Architecture + Google Flow Lyria 3 Standards",
+    },
 }
 
 PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
@@ -365,6 +371,7 @@ def get_planner_skill_digest(template_id: str) -> str:
         "voice-dialogue-and-narration",
         "rai-safe-prompt-craft",
         "trademark-original-adaptation",
+        "lyria-music-scoring",
     ]
     if template_id in {"anime_character_action"}:
         skill_ids.append("complex-motion-choreography")
@@ -460,6 +467,10 @@ def get_trademark_adaptation_skill_text() -> str:
     return get_core_skill_text("trademark-original-adaptation")
 
 
+def get_lyria_music_skill_text() -> str:
+    return get_core_skill_text("lyria-music-scoring")
+
+
 STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
     "visual": [
         "story-style-inspiration",
@@ -478,6 +489,11 @@ STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
         "narrator-voice-casting",
         "music-lipsync-timing",
     ],
+    "music": [
+        "lyria-music-scoring",
+        "music-lipsync-timing",
+        "story-style-inspiration",
+    ],
     "all": [
         "story-style-inspiration",
         "nano-banana-assets",
@@ -486,6 +502,7 @@ STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
         "causal-physics-world-lock",
         "narrator-voice-casting",
         "music-lipsync-timing",
+        "lyria-music-scoring",
         "rai-safe-prompt-craft",
     ],
 }

@@ -234,8 +234,19 @@ def infer_story_style_variation(
     feedback: str = "",
     different_angle: bool = False,
 ) -> dict[str, Any]:
-    """Produce initial or regenerated/steered Visual, Temporal, or Audio style prompts in mock mode."""
-    base = infer_story_style_suggestions(project)
+    """Produce initial or regenerated/steered Visual, Temporal, Audio, or Music style prompts in mock mode."""
+    base = dict(infer_story_style_suggestions(project))
+    if not base.get("music_score_prompt"):
+        base["music_score_prompt"] = (
+            f"Cinematic instrumental film score, 92 BPM, dynamic storytelling arc built around "
+            f"{base.get('audio_style') or 'warm chamber strings, soft piano motifs, and subtle percussion'}; "
+            "opens understated for dialogue, swells confidently during action beats, resolves gently."
+        )
+    if not base.get("music_rationale"):
+        base["music_rationale"] = (
+            "Designed as a continuous instrumental bed that ducks smoothly under speech and swells on visual action."
+        )
+
     clean_feedback = (feedback or "").strip()
     if not different_angle and not clean_feedback:
         return base
@@ -245,6 +256,7 @@ def infer_story_style_variation(
     cur_tmp = str((cfg.get("temporal") or {}).get("prompt") or "").strip().lower()
     cur_aud = str((cfg.get("audio") or {}).get("prompt") or "").strip().lower()
     cur_voice = str((cfg.get("audio") or {}).get("voice") or "").strip()
+    cur_music = str((cfg.get("music") or {}).get("prompt") or "").strip().lower()
 
     title = project.get("title") or "this story"
     out = dict(base)
@@ -380,6 +392,38 @@ def infer_story_style_variation(
             out["narrator_tone"] = v_tone
             out["audio_style"] = v_score
             out["audio_rationale"] = v_rat
+
+    music_alts = [
+        (
+            f"Sweeping orchestral chamber score for '{title}', 96 BPM, warm cello ostinato, solo felt piano melody, "
+            "lifted by airy legato strings and crisp brushed snare during motion beats; clear dynamic space for dialogue.",
+            "Fresh chamber-orchestral score balances intimate warmth under dialogue with uplifting motion swells.",
+        ),
+        (
+            f"Atmospheric analog synth & acoustic hybrid score for '{title}', 108 BPM, pulsing warm Juno arpeggio, "
+            "muted plucked guitar harmonics, soft sub-bass heartbeat, and clean rhythmic build for action sequences.",
+            "Modern analog-acoustic hybrid groove energizes visual action sequences while staying uncluttered under speech.",
+        ),
+        (
+            f"Intimate acoustic folk-cinema score for '{title}', 84 BPM, nylon-string fingerpicking, celesta shimmer, "
+            "warm upright bass, and swelling solo violin theme peaking on emotional reveals.",
+            "Delicate acoustic textures preserve crystal-clear vocal intelligibility while adding handcrafted emotional depth.",
+        ),
+    ]
+    if target in ("all", "music"):
+        picked_m_prompt, picked_m_rat = next(
+            ((p, r) for p, r in music_alts if p.lower() != cur_music),
+            music_alts[0],
+        )
+        if clean_feedback:
+            out["music_score_prompt"] = (
+                f"Cinematic Lyria film score for '{title}' guided by creator direction ({clean_feedback.rstrip('.')}): "
+                "clear instrumentation, balanced midrange headroom for speech, dynamic swell on action beats."
+            )
+            out["music_rationale"] = f"Refined Lyria music score prompt directly honoring your direction: \"{clean_feedback}\"."
+        else:
+            out["music_score_prompt"] = picked_m_prompt
+            out["music_rationale"] = picked_m_rat
 
     return out
 
@@ -687,6 +731,11 @@ def mock_blueprint(project: dict[str, Any], answers: dict[str, str]) -> dict[str
             "suggested_narrator_voice": story_styles["suggested_narrator_voice"],
             "narrator_tone": narrator_tone,
             "audio_style": story_styles["audio_style"],
+            "music_score_prompt": (
+                f"Cinematic instrumental film score for '{title}', 92 BPM, built around {story_styles['audio_style']}; "
+                "warm understated bed under dialogue and narrator beats, sweeping swell for visual action sequences."
+            ),
+            "music_rationale": "Continuous instrumental Lyria film score that ducks under speech and swells on visual action scenes.",
             "style_key_prompt": style_key_prompt,
             "visual_rationale": story_styles["visual_rationale"],
             "temporal_rationale": story_styles["temporal_rationale"],
@@ -830,3 +879,44 @@ def render_mock_tts_wav(narration_text: str) -> tuple[bytes, float]:
             frames.extend(struct.pack("<h", int(max(-1.0, min(1.0, sample)) * 32767)))
         wf.writeframes(bytes(frames))
     return buf.getvalue(), duration_sec
+
+
+def render_mock_music_wav(music_prompt: str = "", duration_sec: float = 20.0) -> tuple[bytes, float, str]:
+    """Synthesize a pleasant playable stereo-compatible WAV instrumental loop for mock/offline testing."""
+    dur = max(6.0, min(90.0, float(duration_sec or 20.0)))
+    sample_rate = 24000
+    n_frames = int(sample_rate * dur)
+    low = (music_prompt or "").lower()
+    # Pick musical progression matching mood keywords
+    if any(k in low for k in ("action", "chase", "energetic", "synth", "upbeat", "drum", "drop")):
+        chords = [(146.83, 220.0, 293.66), (164.81, 246.94, 329.63), (174.61, 261.63, 349.23), (196.0, 293.66, 392.0)]
+        pulse_hz = 2.0
+    elif any(k in low for k in ("noir", "tense", "suspense", "dark", "mystery", "thriller")):
+        chords = [(110.0, 164.81, 220.0), (103.83, 155.56, 207.65), (98.0, 146.83, 196.0), (110.0, 164.81, 220.0)]
+        pulse_hz = 1.0
+    else:
+        chords = [(130.81, 196.0, 261.63), (146.83, 220.0, 293.66), (164.81, 246.94, 329.63), (196.0, 246.94, 293.66)]
+        pulse_hz = 1.35
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        frames = bytearray()
+        chord_len = max(1.5, dur / float(len(chords)))
+        for i in range(n_frames):
+            t = i / sample_rate
+            c_idx = min(len(chords) - 1, int(t / chord_len) % len(chords))
+            f1, f2, f3 = chords[c_idx]
+            env = min(1.0, t / 0.4) * min(1.0, (dur - t) / 0.8)
+            rhythm = 0.65 + 0.35 * math.sin(2.0 * math.pi * pulse_hz * t)
+            sample = 0.16 * env * rhythm * (
+                0.45 * math.sin(2.0 * math.pi * f1 * t)
+                + 0.35 * math.sin(2.0 * math.pi * f2 * t)
+                + 0.20 * math.sin(2.0 * math.pi * f3 * t)
+            )
+            frames.extend(struct.pack("<h", int(max(-0.95, min(0.95, sample)) * 32767)))
+        wf.writeframes(bytes(frames))
+    structure = f"Mock instrumental score ({dur:.0f}s) tailored to: {(music_prompt or 'cinematic film score')[:140]}"
+    return buf.getvalue(), round(dur, 2), structure

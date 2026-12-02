@@ -29,7 +29,7 @@ from app.services.storage import get_media_storage, validate_backup_id
 logger = logging.getLogger("storycraft.backup")
 
 BACKUP_SCHEMA_VERSION = 1
-_MEDIA_ENTRY_RE = re.compile(r"^media/([a-f0-9]{32}\.(?:png|jpg|webp|wav|mp4|srt))$")
+_MEDIA_ENTRY_RE = re.compile(r"^media/([a-f0-9]{32}\.(?:png|jpg|webp|wav|mp3|mp4|srt))$")
 _SLUG_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 
 
@@ -110,7 +110,7 @@ def _collect_project_media_ids(
         if project.get(k):
             mids.add(str(project[k]))
     style_cfg = project.get("style_config") if isinstance(project.get("style_config"), dict) else {}
-    for pillar in ("visual", "temporal", "audio"):
+    for pillar in ("visual", "temporal", "audio", "music"):
         p_cfg = style_cfg.get(pillar) if isinstance(style_cfg.get(pillar), dict) else {}
         for k in ("media_id", "keyframe_media_id"):
             if p_cfg.get(k):
@@ -123,7 +123,7 @@ def _collect_project_media_ids(
             if cprof.get(k):
                 mids.add(str(cprof[k]))
     for s in scenes:
-        for k in ("tts_media_id", "video_media_id", "continuity_frame_media_id"):
+        for k in ("tts_media_id", "video_media_id", "continuity_frame_media_id", "music_media_id"):
             if s.get(k):
                 mids.add(str(s[k]))
     return mids
@@ -393,6 +393,8 @@ def _validate_restored_media_magic(raw: bytes, ext: str) -> bool:
         return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
     if ext == ".wav":
         return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
+    if ext == ".mp3":
+        return raw.startswith(b"ID3") or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0)
     if ext == ".mp4":
         return len(raw) >= 12 and (b"ftyp" in raw[:32] or b"moov" in raw[:64])
     if ext == ".srt":
@@ -540,7 +542,7 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
 
         # 3. Restore style_config with remapped media IDs
         style_cfg = json.loads(json.dumps(proj.get("style_config") or {}))
-        for pillar in ("visual", "temporal", "audio"):
+        for pillar in ("visual", "temporal", "audio", "music"):
             p_cfg = style_cfg.get(pillar)
             if isinstance(p_cfg, dict):
                 if "media_id" in p_cfg:
@@ -570,6 +572,12 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
             )
             if sc.get("id"):
                 scene_id_map[str(sc["id"])] = created_sc["id"]
+            audio_mode_val = str(sc.get("audio_mode") or "auto")
+            if audio_mode_val not in ("auto", "dialogue", "narration", "music_action", "ambient_only"):
+                audio_mode_val = "auto"
+            music_src_val = str(sc.get("music_source") or "film_score")
+            if music_src_val not in ("film_score", "scene_cue", "none"):
+                music_src_val = "film_score"
             db.update_scene(
                 created_sc["id"],
                 narration_delivery=str(sc.get("narration_delivery") or "")[:280],
@@ -582,6 +590,14 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
                 qa_notes=str(sc.get("qa_notes") or "")[:1000],
                 qa_report_json=json.dumps(sc.get("qa_report") or {}),
                 continuity_frame_media_id=_remap_mid(sc.get("continuity_frame_media_id")),
+                audio_mode=audio_mode_val,
+                music_source=music_src_val,
+                music_prompt=str(sc.get("music_prompt") or "")[:1200],
+                music_media_id=_remap_mid(sc.get("music_media_id")),
+                music_duration_sec=sc.get("music_duration_sec"),
+                music_offset_sec=float(sc.get("music_offset_sec") if sc.get("music_offset_sec") is not None else -1.0),
+                music_gain_db=float(sc.get("music_gain_db") or 0.0),
+                video_audio_gain_db=float(sc.get("video_audio_gain_db") or 0.0),
             )
 
         # 5. Restore project-scoped failure rules

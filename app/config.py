@@ -23,16 +23,21 @@ MODEL_IMAGE_FAST = "gemini-2.5-flash-image"  # Fast Flow-speed image engine (ver
 MODEL_IMAGE_FALLBACK = "gemini-nano-banana-2.1"
 MODEL_VIDEO = "gemini-omni-1.2-flash"
 MODEL_TTS = "gemini-3.8-flash-tts"
+MODEL_MUSIC = "lyria-3-pro-preview"  # Google Flow / DeepMind full-length Lyria 3 Pro (verified live on Vertex AI, up to ~3 min)
+MODEL_MUSIC_CLIP = "lyria-3-clip-preview"  # Fast 30s music cue model for quick auditions & per-scene overlays
+MODEL_MUSIC_FALLBACK = "lyria-002"  # Vertex AI us-central1 30s 48kHz instrumental fallback
 
 # Strict upload & media limits
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB for images
 MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB for reference videos
 MAX_AUDIO_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB for audio style references
+MAX_MUSIC_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB for film music score / scene cue uploads
 MAX_BACKUP_UPLOAD_BYTES = 600 * 1024 * 1024  # 600 MB for full multi-scene HD film .zip backups
 MAX_BACKUP_UNCOMPRESSED_BYTES = 800 * 1024 * 1024  # Zip-bomb guard
 MAX_BACKUP_ENTRIES = 500  # Max archive entries allowed in a film backup
 MAX_REFERENCE_VIDEO_SEC = 8  # Normalize uploaded reference clips to <= 8s for fast Omni R2V
 MAX_REFERENCE_AUDIO_SEC = 15  # Normalize uploaded audio style clips to <= 15s WAV
+MAX_MUSIC_TRACK_SEC = 240  # Cap uploaded music scores at 4 minutes
 ALLOWED_IMAGE_MIME_EXT = {
     "image/png": ".png",
     "image/jpeg": ".jpg",

@@ -24,6 +24,8 @@ from PIL import Image, UnidentifiedImageError
 from app.config import (
     ALLOWED_IMAGE_MIME_EXT,
     MAX_AUDIO_UPLOAD_BYTES,
+    MAX_MUSIC_TRACK_SEC,
+    MAX_MUSIC_UPLOAD_BYTES,
     MAX_REFERENCE_AUDIO_SEC,
     MAX_REFERENCE_VIDEO_SEC,
     MAX_UPLOAD_BYTES,
@@ -35,7 +37,7 @@ from app.config import (
 logger = logging.getLogger("storycraft.security")
 
 # Strict allow-list for server-generated media filenames stored in MEDIA_DIR
-SAFE_MEDIA_FILENAME_RE = re.compile(r"^[a-f0-9]{32}\.(png|jpg|webp|wav|mp4|srt)$")
+SAFE_MEDIA_FILENAME_RE = re.compile(r"^[a-f0-9]{32}\.(png|jpg|webp|wav|mp3|mp4|srt)$")
 UUID_RE = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
 
 SESSION_TTL_SEC = 8 * 3600
@@ -371,7 +373,7 @@ def resolve_safe_media_path(stored_filename: str, media_root: Optional[Path] = N
 def write_private_media_bytes(raw_bytes: bytes, ext: str, media_root: Optional[Path] = None) -> tuple[str, Path]:
     """Write media bytes to MEDIA_DIR under a fresh unpredictable UUID filename (non-executable)."""
     clean_ext = ext.lower()
-    if clean_ext not in (".png", ".jpg", ".webp", ".wav", ".mp4", ".srt"):
+    if clean_ext not in (".png", ".jpg", ".webp", ".wav", ".mp3", ".mp4", ".srt"):
         raise ValueError(f"Unsupported media extension: {ext}")
     root = (media_root or MEDIA_DIR).resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -661,6 +663,97 @@ def validate_and_store_audio_upload(
     storage = get_media_storage()
     stored_name = storage.put_bytes(clean_wav, ".wav", mime_type="audio/wav")
     return stored_name, "audio/wav", len(clean_wav), duration_sec
+
+
+def validate_and_store_music_upload(
+    raw_bytes: bytes,
+    claimed_filename: str,
+    media_root: Optional[Path] = None,
+) -> tuple[str, str, int, float]:
+    """Validate uploaded music track via size cap, extension allow-list, magic bytes, and PyAV clean MP3 re-encode.
+
+    Re-encoding to 44.1kHz stereo MP3 strips container metadata/polyglots while supporting up to 4-minute scores.
+    TODO(security): In multi-user cloud environments, integrate malware/AV scanning before persistent storage.
+    """
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded music file is empty.")
+    if len(raw_bytes) > MAX_MUSIC_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded music track exceeds 25 MB size limit.")
+
+    safe_name = os.path.basename(claimed_filename or "")
+    _, ext = os.path.splitext(safe_name.lower())
+    if ext not in (".wav", ".mp3", ".m4a", ".ogg"):
+        raise HTTPException(status_code=400, detail="Only WAV, MP3, M4A, and OGG music files are permitted.")
+
+    is_wav = len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WAVE"
+    is_mp3 = raw_bytes.startswith(b"ID3") or (len(raw_bytes) >= 2 and raw_bytes[0] == 0xFF and (raw_bytes[1] & 0xE0) == 0xE0)
+    is_m4a = len(raw_bytes) >= 12 and raw_bytes[4:8] == b"ftyp"
+    is_ogg = raw_bytes.startswith(b"OggS")
+
+    if ext == ".wav" and not is_wav:
+        raise HTTPException(status_code=400, detail="File signature does not match a valid WAV audio file.")
+    if ext == ".mp3" and not is_mp3:
+        raise HTTPException(status_code=400, detail="File signature does not match a valid MP3 audio file.")
+    if ext == ".m4a" and not is_m4a:
+        raise HTTPException(status_code=400, detail="File signature does not match a valid M4A audio file.")
+    if ext == ".ogg" and not is_ogg:
+        raise HTTPException(status_code=400, detail="File signature does not match a valid OGG audio file.")
+
+    target_rate = 44100
+    max_samples = MAX_MUSIC_TRACK_SEC * target_rate
+    out_buf = io.BytesIO()
+    total_samples = 0
+
+    try:
+        with av.open(io.BytesIO(raw_bytes)) as src_container:
+            if not src_container.streams.audio:
+                raise HTTPException(status_code=400, detail="Uploaded file does not contain an audio stream.")
+            resampler = av.AudioResampler(format="fltp", layout="stereo", rate=target_rate)
+            with av.open(out_buf, mode="w", format="mp3") as dst_container:
+                out_stream = dst_container.add_stream("libmp3lame", rate=target_rate)
+                out_stream.layout = "stereo"
+                out_stream.bit_rate = 192000
+                pts = 0
+                for frame in src_container.decode(audio=0):
+                    for rframe in resampler.resample(frame):
+                        if total_samples >= max_samples:
+                            break
+                        rframe.pts = pts
+                        pts += rframe.samples
+                        total_samples += rframe.samples
+                        for pkt in out_stream.encode(rframe):
+                            dst_container.mux(pkt)
+                    if total_samples >= max_samples:
+                        break
+                if total_samples < max_samples:
+                    for rframe in resampler.resample(None):
+                        rframe.pts = pts
+                        pts += rframe.samples
+                        total_samples += rframe.samples
+                        for pkt in out_stream.encode(rframe):
+                            dst_container.mux(pkt)
+                for pkt in out_stream.encode(None):
+                    dst_container.mux(pkt)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="Uploaded music file could not be decoded as valid audio.")
+
+    if total_samples < int(0.3 * target_rate):
+        raise HTTPException(status_code=400, detail="Uploaded music track is too short or unreadable.")
+
+    clean_mp3 = out_buf.getvalue()
+    duration_sec = round(total_samples / float(target_rate), 2)
+
+    if media_root is not None:
+        stored_name, _ = write_private_media_bytes(clean_mp3, ".mp3", media_root=media_root)
+        return stored_name, "audio/mpeg", len(clean_mp3), duration_sec
+
+    from app.services.storage import get_media_storage
+
+    storage = get_media_storage()
+    stored_name = storage.put_bytes(clean_mp3, ".mp3", mime_type="audio/mpeg")
+    return stored_name, "audio/mpeg", len(clean_mp3), duration_sec
 
 
 def sanitize_error(err: object) -> str:

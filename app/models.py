@@ -102,22 +102,31 @@ class UpdateStylesRequest(BaseModel):
     narrator_voice: Optional[VoiceName] = None
     narration_mode: Optional[Literal["separate_tts", "native_omni"]] = None
     temporal_use_visual_video: Optional[bool] = None
+    music_enabled: Optional[bool] = None
+    music_prompt: Optional[str] = Field(default=None, max_length=1500)
+    music_instrumental: Optional[bool] = None
+    music_model_tier: Optional[Literal["pro", "clip"]] = None
+    music_use_style_key_ref: Optional[bool] = None
     clear_visual_media: bool = False
     clear_temporal_media: bool = False
     clear_audio_media: bool = False
+    clear_music_media: bool = False
     lock_styles: Optional[bool] = None
 
 
 class GenerateStyleRequest(BaseModel):
-    target: Literal["visual", "temporal", "audio"]
+    target: Literal["visual", "temporal", "audio", "music"]
     prompt: str = Field(..., min_length=3, max_length=2500)
-    duration_sec: int = Field(default=4, ge=3, le=6)
+    duration_sec: int = Field(default=4, ge=3, le=180)
     narrator_voice: Optional[VoiceName] = None
     image_quality: Literal["fast", "pro"] = "pro"
+    music_instrumental: bool = True
+    music_model_tier: Literal["pro", "clip"] = "pro"
+    music_use_style_key_ref: bool = True
 
 
 class SuggestStylesRequest(BaseModel):
-    target: Literal["all", "visual", "temporal", "audio"] = "all"
+    target: Literal["all", "visual", "temporal", "audio", "music"] = "all"
     feedback: str = Field(default="", max_length=600)
     different_angle: bool = False
 
@@ -185,9 +194,23 @@ class UpdateSceneRequest(BaseModel):
     on_screen_text: Optional[str] = Field(default=None, max_length=160)
     action_prompt: Optional[str] = Field(default=None, max_length=2500)
     audio_prompt: Optional[str] = Field(default=None, max_length=800)
+    audio_mode: Optional[Literal["auto", "dialogue", "narration", "music_action", "ambient_only"]] = None
+    music_source: Optional[Literal["film_score", "scene_cue", "none"]] = None
+    music_prompt: Optional[str] = Field(default=None, max_length=1200)
+    music_offset_sec: Optional[float] = Field(default=None, ge=-1.0, le=600.0)
+    music_gain_db: Optional[float] = Field(default=None, ge=-24.0, le=6.0)
+    video_audio_gain_db: Optional[float] = Field(default=None, ge=-60.0, le=6.0)
+    clear_music_media: bool = False
     asset_ids: Optional[list[str]] = Field(default=None, max_length=5)
     duration_sec: Optional[int] = Field(default=None, ge=MIN_CLIP_DURATION_SEC, le=MAX_CLIP_DURATION_SEC)
     status: Optional[Literal["draft", "generating", "review", "approved", "failed"]] = None
+
+
+class GenerateSceneMusicRequest(BaseModel):
+    prompt: Optional[str] = Field(default=None, max_length=1200)
+    instrumental: bool = True
+    model_tier: Literal["pro", "clip"] = "clip"
+    use_scene_visual_ref: bool = True
 
 
 class TightenNarrationRequest(BaseModel):
@@ -220,6 +243,8 @@ class ToggleRuleRequest(BaseModel):
 
 class AssembleFilmRequest(BaseModel):
     ambient_duck_db: float = Field(default=-14.0, ge=-30.0, le=0.0)
+    music_gain_db: float = Field(default=0.0, ge=-24.0, le=6.0)
+    music_duck_db: float = Field(default=-17.0, ge=-32.0, le=0.0)
     crossfade_sec: float = Field(default=0.25, ge=0.0, le=1.0)
     include_subtitles: bool = True
 
