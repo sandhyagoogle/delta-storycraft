@@ -111,6 +111,12 @@ CORE_SKILLS: dict[str, dict[str, str]] = {
         "stage": "Step 1, Step 3 & Step 4 — Character Acting, Physical Mannerisms & Movement Shaping",
         "source": "StoryCraft Director Craft — Flow-Style Character Acting & Physicality Direction",
     },
+    "voice-dialogue-and-narration": {
+        "file": "voice-dialogue-and-narration.md",
+        "title": "Character Dialogue Voice References & Off-Screen Narration",
+        "stage": "Step 1, Step 3 & Step 4 — Character @Voice Dialogue & Off-Screen Narrator Overlay",
+        "source": "StoryCraft Director Craft — Flow-Style @Voice Dialogue & Off-Screen Narration Direction",
+    },
 }
 
 PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
@@ -294,6 +300,7 @@ def get_planner_skill_context(template_id: str) -> str:
         get_core_skill_text("story-style-inspiration"),
         get_core_skill_text("narrator-voice-casting"),
         get_core_skill_text("character-acting-physicality"),
+        get_core_skill_text("voice-dialogue-and-narration"),
     ]
     # Attach specialized craft skills selectively by playbook to keep planner prompts focused and crisp
     if template_id in {"anime_character_action"}:
@@ -370,6 +377,10 @@ def get_causal_physics_skill_text() -> str:
 
 def get_character_acting_skill_text() -> str:
     return get_core_skill_text("character-acting-physicality")
+
+
+def get_voice_dialogue_skill_text() -> str:
+    return get_core_skill_text("voice-dialogue-and-narration")
 
 
 STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {

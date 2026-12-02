@@ -23,6 +23,7 @@ from app.services.skill_registry import (
     get_character_acting_skill_text,
     get_planner_skill_context,
     get_style_suggestion_skill_ids,
+    get_voice_dialogue_skill_text,
 )
 
 
@@ -407,7 +408,9 @@ Rules for Story-Matched Style & Narrator Voice Casting (apply `story-style-inspi
 
 Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE / EACH SHOT / SOUND):
 - STRICT ONE PERSPECTIVE PER ASSET (SPLIT MULTI-VIEW NEEDS): NEVER combine two perspectives into one asset (e.g., NO airplane exterior + cutaway cabin interior in the same asset, NO split-screen, NO picture-in-picture inset, NO 4-angle character turnaround sheet). Whenever scenes require two perspectives of the same subject (such as a vehicle's exterior AND its passenger cabin interior, or a building's facade AND an interior room), you MUST create TWO separate single-view assets (e.g., 'Commercial Jetliner (Exterior)' in `props` AND 'Commercial Jetliner (Cabin Interior)' in `locations`) and link each scene only to the specific perspective it shoots.
-- Characters MUST follow the Two-Image Flow Character Standard AND Physical Acting Profile (`character-acting-physicality`): write BOTH a dedicated `portrait_prompt` (tight head-and-shoulders close-up locking exact facial features, eyes, hair, age, and expression), a dedicated `full_body_prompt` (head-to-toe standing full-body view locking body proportions, posture, full outfit fabrics/colors, footwear, and exclusive visual marker — generated later using the Portrait as a facial identity reference), AND a concrete physical `acting_style` (posture, gait/tempo, signature hand/eye mannerisms, emotional reaction rhythm — observable physical verbs only). Actively weave each character's `acting_style` into how they move, glance, pause, and gesture inside every scene's `action_prompt`. Never use generic tropes like 'wise old king'.
+- Characters MUST follow the Two-Image Flow Character Standard AND Physical Acting Profile (`character-acting-physicality`): write BOTH a dedicated `portrait_prompt` (medium-close upper-chest portrait with generous headroom above hair/hat locking exact facial features, eyes, hair, age, and expression), a dedicated `full_body_prompt` (head-to-toe standing full-body view locking body proportions, posture, full outfit fabrics/colors, footwear, and exclusive visual marker — generated later using the Portrait as a facial identity reference), AND a concrete physical `acting_style` (posture, gait/tempo, signature hand/eye mannerisms, emotional reaction rhythm — observable physical verbs only). Actively weave each character's `acting_style` into how they move, glance, pause, and gesture inside every scene's `action_prompt`. Never use generic tropes like 'wise old king'.
+- NEVER INVENT A VISIBLE NARRATOR OR STORYTELLER HOST CHARACTER: Do NOT create a `"Narrator"` or `"Storyteller Host"` asset in `characters` unless the creator explicitly asks for an on-camera presenter. Narration (`narration_text`) is ALWAYS an off-screen voiceover overlay in the video prompt — the narrator never appears visually on screen.
+- CHARACTER DIALOGUE WITH VOICE REFERENCES (`voice-dialogue-and-narration`): Whenever on-screen characters speak in a scene, embed their spoken dialogue directly inside `action_prompt` (`EACH SHOT`) beside their physical action using their cast voice reference (`@<Character Name> <suggested_voice>`): e.g., `Juliet lifts the glowing cobalt phial steadily and speaks steadily using @Juliet Achernar: "Give it to me, Father. Fear shall not keep us apart." The monk nods solemnly and replies using @Friar Algenib: "My courier rides to Romeo at once."` Keep turn-taking clean (one speaker at a time, reactive silent listener) and reserve `narration_text` strictly for off-screen narrator voiceover overlay (leave `narration_text` empty if the scene is pure on-screen character dialogue).
 - Props (vehicles, balloons, thrones, artifacts) MUST depict ONE intact exterior perspective and specify 'completely empty / unoccupied, zero people, zero silhouettes' so ghost characters never bleed into scenes.
 - Locations MUST depict ONE unoccupied eye-level architectural set with consistent spatial sightlines when rooms/exteriors connect (never cutaways or dual exterior+interior composites).
 - Asset `visual_prompt` must describe ONLY the subject and clean isolated composition — NEVER bake in a rendering medium (like watercolor, ink sketch, blueprint sheet) or text-labeled 'turnaround sheet' wording, because the Step 2 Visual Style governs all rendering.
@@ -418,7 +421,7 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
      - `Start frame:` what is already in frame at the start, camera height/position, and what stays still.
      - `Action:` concrete step-by-step physical movement in chronological order (who moves, what hands/eyes/body do, cue -> reaction, emotional beats, camera tracking + explicit stopping cue).
      - `Ends on:` the exact visual cue or physical moment that ends the shot or triggers a cut.
-- Every scene `audio_prompt` MUST describe the chronological SOUND timeline in the exact order heard (ambient cues, ordered foley synced to actions, intentional silence/quiet moments for emotional beats, subtle music) — diegetic SFX and music only, zero spoken dialogue."""
+- Every scene `audio_prompt` MUST describe the chronological SOUND timeline in the exact order heard (ambient cues, ordered foley synced to actions, intentional silence/quiet moments for emotional beats, subtle music ducked cleanly beneath any spoken dialogue or off-screen narration)."""
 
         bp_model = gemini_service.generate_structured(prompt, StoryBlueprintResponse, model=MODEL_PLANNER)
         bp = bp_model.model_dump()
@@ -479,7 +482,7 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
                     "full_body_version": 0,
                     "full_body_qa_status": "pending",
                     "full_body_qa_report": {},
-                    "voice_name": f"{item['name']} ({base_v})",
+                    "voice_name": f"{item['name']} {base_v}",
                     "base_voice": base_v,
                     "performance_style": perf[:300],
                     "sample_dialogue": sample[:220],
@@ -673,18 +676,29 @@ def diagnose_and_patch_scene_failure(
 
     skills_context = get_planner_skill_context(project.get("pacing_template", ""))
     acting_skill = get_character_acting_skill_text()
+    voice_skill = get_voice_dialogue_skill_text()
     scene_asset_ids = set(scene.get("asset_ids") or [])
     char_acting_lines: list[str] = []
+    char_voice_lines: list[str] = []
     for a in db.list_assets(project["id"]):
         if a.get("kind") == "character" and (not scene_asset_ids or a["id"] in scene_asset_ids):
             cprof = a.get("character_profile") if isinstance(a.get("character_profile"), dict) else {}
             acting = str(cprof.get("acting_style") or "").strip()
             if acting:
                 char_acting_lines.append(f"- {a['name']}: {acting}")
+            vname = str(cprof.get("voice_name") or "").strip() or f"{a['name']} {cprof.get('base_voice') or 'Achird'}"
+            vperf = str(cprof.get("performance_style") or "").strip()
+            char_voice_lines.append(f"- {a['name']}: @{vname}" + (f" ({vperf})" if vperf else ""))
     char_acting_block = (
         "\nLinked character physical acting profiles (MUST shape each character's movements in the rewritten shots):\n"
         + "\n".join(char_acting_lines)
         if char_acting_lines
+        else ""
+    )
+    char_voice_block = (
+        "\nLinked character voice references (use `using @<Voice Name>: \"...\"` whenever a character speaks):\n"
+        + "\n".join(char_voice_lines)
+        if char_voice_lines
         else ""
     )
 
@@ -694,16 +708,19 @@ Reported failure: {issue_description}
 Scene title: {scene['title']}
 Scene duration: {scene['duration_sec']}s
 Current action prompt: {scene['action_prompt']}
-Style Guide: {json.dumps(project.get('style_guide') or {})}{char_acting_block}
+Off-screen narration overlay (VOICE ONLY — never render a narrator on screen): {scene.get('narration_text') or '(none)'}
+Style Guide: {json.dumps(project.get('style_guide') or {})}{char_acting_block}{char_voice_block}
 
-Apply these Gemini Omni direction, AI Actor, Character Acting & Physicality, and Camera Direction rules when diagnosing by block and fixing one clear variable:
+Apply these Gemini Omni direction, AI Actor, Character Acting & Physicality, Voice/Dialogue & Narration, and Camera Direction rules when diagnosing by block and fixing one clear variable:
 {skills_context[:2600]}
 
-{acting_skill[:1400]}
+{acting_skill[:1200]}
+
+{voice_skill[:1200]}
 
 1. Rewrite `patched_action_prompt` strictly following the SEQUENCE + EACH SHOT structure:
    - Start with `SEQUENCE:` (single continuous take vs. explicit setups/cuts in continuous real time, what moves vs. what stays still).
-   - Follow with `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` beats covering 0s to {scene['duration_sec']}s with step-by-step physical actions shaped by each linked character's acting style, camera stopping cues, and exact ending moments that directly eliminate this failure.
+   - Follow with `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` beats covering 0s to {scene['duration_sec']}s with step-by-step physical actions shaped by each linked character's acting style, preserving any character dialogue with `@<Voice Name>` references, keeping narration strictly off-screen (never putting a narrator visually in frame), camera stopping cues, and exact ending moments that directly eliminate this failure.
 2. Synthesize a generalized, concise Failure Rule (`rule_category`, `rule_symptom`, `rule_instruction`) that can be saved to the global Failure Rulebook to prevent this mistake in future films."""
 
     res = gemini_service.generate_structured(prompt, FailureDiagnosisResponse, model=MODEL_PLANNER)

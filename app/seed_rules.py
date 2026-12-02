@@ -194,10 +194,11 @@ DEFAULT_FAILURE_RULES = [
     },
     {
         "category": "audio",
-        "symptom": "In-video speech clashes with the locked studio narrator or shifts voice across clips",
+        "symptom": "Spoken dialogue swaps voices or a visible narrator appears unrequested in the video",
         "rule_instruction": (
-            "Keep video audio strictly to chronological diegetic sound design, ambience, and quiet pauses for emotional beats. "
-            "Explicitly append 'No spoken dialogue. No voiceover narration.' so locked Gemini TTS mixes cleanly."
+            "Lock every speaking character to their Step 3 @<Voice Name> reference with crisp turn-taking and lip-sync, "
+            "keep narration strictly as an off-screen voiceover overlay (never render a visible narrator/host on screen), "
+            "and keep speech-free visual beats strictly to chronological diegetic sound design."
         ),
     },
     {

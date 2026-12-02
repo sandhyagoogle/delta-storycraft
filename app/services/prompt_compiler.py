@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from app.config import (
+    GEMINI_TTS_VOICE_CATALOG,
     MAX_CLIP_DURATION_SEC,
     MAX_OMNI_REFERENCE_IMAGES,
     MAX_OMNI_REFERENCE_VIDEOS_LONG,
@@ -15,6 +16,39 @@ from app.config import (
     MIN_CLIP_DURATION_SEC,
 )
 from app.services.skill_registry import get_playbook_compiler_directive
+
+_VOICE_CATALOG_BY_NAME: dict[str, dict[str, str]] = {
+    v["name"]: v for v in GEMINI_TTS_VOICE_CATALOG
+}
+_CHAR_DIALOGUE_RE = re.compile(
+    r"(?:using\s+@\S+|"
+    r"\b(?:speaks?|says?|said|replies?|replied|whispers?|whispered|asks?|asked|murmurs?|murmured|"
+    r"shouts?|shouted|answers?|answered|exclaims?|exclaimed|calls?|called|tells?|told)\b[^.\n]{0,90}[\"“][^\"”]{2,}[\"”])",
+    re.IGNORECASE,
+)
+
+
+def _describe_voice_acoustics(base_voice: str, performance_style: str = "") -> str:
+    """Expand a Gemini 30-voice name + custom performance style into a concise acoustic lock for Omni."""
+    info = _VOICE_CATALOG_BY_NAME.get((base_voice or "").strip())
+    bits: list[str] = []
+    if info:
+        bits.append(f"{info['gender']}, {info['trait']}, {info['pitch']}")
+    perf = sanitize_prompt_text(performance_style or "").rstrip(".")
+    if perf:
+        bits.append(perf)
+    return "; ".join(bits) if bits else "clear natural studio voice"
+
+
+def _scene_has_character_dialogue(raw_action: str, voice_tags: list[str]) -> bool:
+    """Detect whether a scene's shot plan contains on-screen character dialogue or @Voice references."""
+    if not raw_action:
+        return False
+    low = raw_action.lower()
+    for tag in voice_tags:
+        if tag and f"@{tag.lower()}" in low:
+            return True
+    return bool(_CHAR_DIALOGUE_RE.search(raw_action))
 
 # Deprecated tags from older video models that must never reach Gemini Omni 1.2 Flash
 DEPRECATED_TAG_RE = re.compile(
@@ -627,6 +661,45 @@ def compile_scene_prompt(
     if video_binding_clauses:
         ref_section.append("- Video reference binding: Use " + "; ".join(video_binding_clauses) + ".")
 
+    # Voice reference locks for speaking characters (@<Voice Name>) & off-screen narrator voiceover overlay
+    raw_action = scene.get("action_prompt") or scene.get("beat_summary") or ""
+    narration_text = sanitize_prompt_text(scene.get("narration_text") or "")
+    audio_setup = style_setup.get("audio") if isinstance(style_setup.get("audio"), dict) else {}
+
+    char_voice_entries: list[tuple[str, str, str]] = []
+    for asset in unique_scene_assets:
+        if asset.get("kind") != "character":
+            continue
+        cprof = asset.get("character_profile") if isinstance(asset.get("character_profile"), dict) else {}
+        base_v = str(cprof.get("base_voice") or "").strip()
+        v_name = sanitize_prompt_text(cprof.get("voice_name") or "")
+        if not v_name and base_v:
+            v_name = f"{sanitize_prompt_text(asset.get('name') or 'Character')} {base_v}"
+        if v_name:
+            v_desc = _describe_voice_acoustics(base_v, str(cprof.get("performance_style") or ""))
+            char_voice_entries.append((sanitize_prompt_text(asset.get("name") or "Character"), v_name, v_desc))
+
+    has_char_dialogue = _scene_has_character_dialogue(raw_action, [vn for _, vn, _ in char_voice_entries])
+    has_narration_overlay = bool(narration_text)
+
+    if has_char_dialogue and char_voice_entries:
+        v_clauses = [f"@{v_name} for {c_name} ({v_desc})" for c_name, v_name, v_desc in char_voice_entries]
+        ref_section.append("- Character voice references: Use " + "; ".join(v_clauses) + ".")
+
+    narrator_voice = (
+        str(audio_setup.get("voice") or project.get("narrator_voice") or style_guide.get("suggested_narrator_voice") or "Charon").strip()
+    )
+    narrator_delivery = sanitize_prompt_text(
+        str(audio_setup.get("prompt") or project.get("narrator_style") or style_guide.get("narrator_tone") or "")
+    ).rstrip(".")
+    narrator_acoustics = _describe_voice_acoustics(narrator_voice, narrator_delivery)
+    if has_narration_overlay:
+        ref_section.append(
+            f"- Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Use @Narrator {narrator_voice} "
+            f"({narrator_acoustics}) strictly as a disembodied voiceover overlay layered over the visuals; "
+            "NEVER depict a narrator, storyteller host, talking head, or extra figure in the video frame."
+        )
+
     vis_is_uploaded_media = vis_setup.get("source_type") in ("image", "video") and bool(vis_setup.get("media_id"))
     vis_analysis = vis_setup.get("analysis") if isinstance(vis_setup.get("analysis"), dict) else {}
     vis_dna = sanitize_prompt_text(vis_analysis.get("style_summary", "")).rstrip(".")
@@ -640,7 +713,6 @@ def compile_scene_prompt(
         ref_section.append("- Visual direction: " + ". ".join(guide_bits) + ".")
 
     # ==================== 2. SEQUENCE ====================
-    raw_action = scene.get("action_prompt") or scene.get("beat_summary") or ""
     seq_summary, shot_blocks = _extract_sequence_and_shots(raw_action, duration)
     raw_temporal_dir = tmp_setup.get("prompt", "") or style_guide.get("temporal_style", "")
     is_single_take = "no unintended cuts" in seq_summary.lower() or "single continuous" in seq_summary.lower()
@@ -703,6 +775,13 @@ def compile_scene_prompt(
     for blk in shot_blocks:
         shot_section.append(blk)
 
+    if has_narration_overlay:
+        shot_section.append(
+            "- Off-screen narrator voiceover overlay (VOICE ONLY — narrator NEVER appears on screen; keep on-screen "
+            f'characters\' mouths closed unless speaking their own explicit dialogue): Spoken over the visuals using '
+            f'@Narrator {narrator_voice} ({narrator_acoustics}): "{narration_text}"'
+        )
+
     on_screen = sanitize_prompt_text(scene.get("on_screen_text") or "")
     if on_screen:
         shot_section.append(
@@ -710,9 +789,7 @@ def compile_scene_prompt(
         )
 
     # ==================== 4. SOUND ====================
-    # Never inject narrator vocal-delivery prompts (e.g. "Warm, whimsical storyteller...") into Omni video SOUND blocks;
-    # keep Omni focused strictly on diegetic foley, ambience, and non-vocal musical mood.
-    audio_setup = style_setup.get("audio") if isinstance(style_setup.get("audio"), dict) else {}
+    # Keep non-vocal score/ambience separate from narrator vocal-delivery direction.
     global_audio_style = _extract_non_vocal_audio_style(
         audio_setup.get("prompt", ""),
         audio_setup.get("soundscape_hint", ""),
@@ -728,11 +805,37 @@ def compile_scene_prompt(
     ]
     if global_audio_style:
         sound_section.append(f"- Overall audio & music style: {global_audio_style}.")
-    sound_section.append(
-        "- Sound timing & clean voice bed: Place each foley or ambient cue next to the matching visual beat and leave quiet pauses where emotional reactions land. No spoken dialogue. No voiceover narration."
-    )
+
+    if has_char_dialogue or has_narration_overlay:
+        voice_mix_parts: list[str] = []
+        if has_char_dialogue:
+            voice_mix_parts.append(
+                "On-screen character dialogue uses each speaker's locked @<Voice Name> acoustic profile with crisp lip-sync, "
+                "clean turn-taking (brief pause between speakers, silent reactive listener), and zero voice swapping."
+            )
+        if has_narration_overlay:
+            voice_mix_parts.append(
+                f"Off-screen narration overlay speaks cleanly in @Narrator {narrator_voice} ({narrator_acoustics}) "
+                "strictly as disembodied voiceover (never showing a narrator visually)."
+            )
+        voice_mix_parts.append(
+            "Gently duck diegetic foley and non-vocal music beneath spoken lines; zero unintended background chatter or gibberish."
+        )
+        sound_section.append("- Voice & dialogue mix: " + " ".join(voice_mix_parts))
+    else:
+        sound_section.append(
+            "- Sound timing & clean voice bed: Place each foley or ambient cue next to the matching visual beat and leave quiet pauses where emotional reactions land. No spoken dialogue. No voiceover narration."
+        )
 
     enabled_rules = [r for r in active_rules if r.get("enabled", True)]
+    if has_char_dialogue or has_narration_overlay:
+        # Filter out legacy speech-prohibiting guardrails so they never contradict explicit character dialogue or narration overlays
+        enabled_rules = [
+            r
+            for r in enabled_rules
+            if "no spoken dialogue" not in str(r.get("rule_instruction") or "").lower()
+            and "no voiceover narration" not in str(r.get("rule_instruction") or "").lower()
+        ]
     if enabled_rules:
         guardrail_lines = [sanitize_prompt_text(r["rule_instruction"]) for r in enabled_rules[:14]]
         sound_section.append("- Production guardrails: " + " | ".join(guardrail_lines))

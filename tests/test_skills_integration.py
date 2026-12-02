@@ -1,4 +1,4 @@
-"""Tests for Gemini-adapted runtime skills (16 core + 10 playbooks), Step 2 Style Analyzer & Suggestions, Step 4 Clip QA, and Step 5 Continuity."""
+"""Tests for Gemini-adapted runtime skills (17 core + 10 playbooks), Step 2 Style Analyzer & Suggestions, Step 4 Clip QA, and Step 5 Continuity."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def _sample_png() -> bytes:
 
 def test_all_gemini_adapted_skills_and_playbooks_loaded():
     summary = list_active_skills()
-    assert len(summary["core"]) == len(CORE_SKILLS) == 16
+    assert len(summary["core"]) == len(CORE_SKILLS) == 17
     assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 10
     assert all(s["loaded"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
     assert all(p["loaded"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
@@ -114,6 +114,7 @@ def test_all_gemini_adapted_skills_and_playbooks_loaded():
     assert "Story-Matched Visual & Temporal Style" in planner_ctx
     assert "Story-Matched Narrator & Character Voice Casting" in planner_ctx
     assert "Character Acting & Physicality Direction" in planner_ctx
+    assert "Character Dialogue Voice References & Off-Screen Narration Overlay" in planner_ctx
 
     style_ctx = get_style_suggestion_skill_context("craft_storybook")
     assert "Story-Matched Visual & Temporal Style" in style_ctx
@@ -162,7 +163,7 @@ def test_asset_foundry_applies_nano_banana_location_and_prop_skill_directives():
 def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_skills_studio: Path):
     with TestClient(app) as client:
         health = client.get("/api/health").json()
-        assert len(health["skills"]["core"]) == 16
+        assert len(health["skills"]["core"]) == 17
         assert len(health["skills"]["playbooks"]) == 10
 
         sess = client.get("/api/auth/session").json()
@@ -434,8 +435,13 @@ def test_narrator_voice_style_excluded_from_omni_and_revoice_invalidates_stale_f
 
         ws = client.get(f"/api/projects/{pid}").json()
         s1 = ws["scenes"][0]
-        assert "fairytale storyteller" not in s1["compiled_prompt"].lower()
-        assert "rhythmic cadence" not in s1["compiled_prompt"].lower()
+        music_line = next(
+            (ln for ln in s1["compiled_prompt"].splitlines() if "Overall audio & music style:" in ln),
+            "",
+        ).lower()
+        assert "fairytale storyteller" not in music_line
+        assert "rhythmic cadence" not in music_line
+        assert "off-screen narrator voiceover overlay (voice only" in s1["compiled_prompt"].lower()
         assert "rigidly anchored in world space" in s1["compiled_prompt"].lower()
         assert "visible physical cause" in s1["compiled_prompt"].lower()
 
@@ -490,10 +496,16 @@ def test_story_inspired_visual_temporal_and_narrator_voice_casting(isolated_skil
         assert hp_cfg["visual"]["suggestion_note"]
         assert hp_cfg["temporal"]["suggestion_note"]
         assert hp_cfg["audio"]["suggestion_note"]
-        # Non-vocal soundscape reaches Omni SOUND, while narrator delivery stays out
+        # Non-vocal soundscape reaches Overall audio & music style, while narrator delivery stays strictly in off-screen overlay
         s1_prompt = hp_ws["scenes"][0]["compiled_prompt"].lower()
-        assert "celesta" in s1_prompt or "legato strings" in s1_prompt
-        assert "conspiratorial" not in s1_prompt
+        hp_music_line = next(
+            (ln for ln in hp_ws["scenes"][0]["compiled_prompt"].splitlines() if "Overall audio & music style:" in ln),
+            "",
+        ).lower()
+        assert "celesta" in hp_music_line or "legato strings" in hp_music_line
+        assert "conspiratorial" not in hp_music_line
+        assert "@narrator orus" in s1_prompt
+        assert "never depict a narrator, storyteller host" in s1_prompt
 
         # 2. Tech explainer script: Google Cloud Workflows -> 2D motion graphics, 2s snap-in temporal, Leda narrator
         gcp_proj = client.post(
@@ -639,7 +651,16 @@ def test_per_card_style_prompt_regeneration_and_steering(isolated_skills_studio:
         assert cfg4["visual"]["prompt"] == steered_vis
         assert cfg4["temporal"]["prompt"] == steered_tmp
         ws_after_aud = client.get(f"/api/projects/{pid}").json()
-        assert "bedtime" not in ws_after_aud["scenes"][0]["compiled_prompt"].lower()
+        aud_music_line = next(
+            (
+                ln
+                for ln in ws_after_aud["scenes"][0]["compiled_prompt"].splitlines()
+                if "Overall audio & music style:" in ln
+            ),
+            "",
+        ).lower()
+        assert "bedtime" not in aud_music_line
+        assert "@narrator aoede" in ws_after_aud["scenes"][0]["compiled_prompt"].lower()
 
         # 5. Invalid target rejected cleanly (422)
         r_bad = client.post(
@@ -1245,6 +1266,112 @@ def test_nano_banana_pro_anti_scene_bleed_portrait_lock_and_auto_heal(
         assert r_keep.status_code == 200
         assert r_keep.json()["asset"]["approved"] == 1
         assert r_keep.json()["asset"]["qa_status"] == "pass"
+
+
+def test_character_voice_dialogue_and_offscreen_narration_overlay():
+    """Verify @Voice character dialogue binding + off-screen narrator overlay (never on screen) + speech-free fallback."""
+    from app.services.skill_registry import get_voice_dialogue_skill_text
+
+    skill_txt = get_voice_dialogue_skill_text()
+    assert "@Juliet Achernar Custom" in skill_txt
+    assert "Off-Screen Narrator Voiceover Overlay" in skill_txt
+
+    project = {
+        "narrator_voice": "Orus",
+        "narrator_style": "Warm, resonant British classic storyteller",
+        "style_guide": {"visual_style": "Candlelit Renaissance 35mm cinema"},
+        "style_config": {
+            "visual": {"source_type": "prompt", "prompt": "Candlelit Renaissance 35mm cinema", "media_id": "m-sk"},
+            "temporal": {"source_type": "prompt", "prompt": "Slow steady candlelit push-in"},
+            "audio": {
+                "source_type": "prompt",
+                "voice": "Orus",
+                "prompt": "Warm, resonant British classic storyteller",
+                "soundscape_hint": "Subtle solo cello and distant courtyard wind",
+            },
+        },
+    }
+    style_key = {"id": "sk-1", "kind": "style_key", "name": "Master Style Key", "description": "Look", "media_id": "m-sk"}
+    juliet = {
+        "id": "c-juliet",
+        "kind": "character",
+        "name": "Juliet",
+        "description": "Young noblewoman in crimson velvet gown",
+        "media_id": "m-j",
+        "character_profile": {
+            "voice_name": "Juliet Achernar Custom",
+            "base_voice": "Achernar",
+            "performance_style": "Poised young noblewoman; earnest, clear, courageous resolve",
+            "acting_style": "Holds upright poised posture, steadies hands on the phial before lifting her gaze.",
+        },
+    }
+    friar = {
+        "id": "c-friar",
+        "kind": "character",
+        "name": "Friar",
+        "description": "Elderly monk in coarse brown habit",
+        "media_id": "m-f",
+        "character_profile": {
+            "voice_name": "Friar Algenib Custom",
+            "base_voice": "Algenib",
+            "performance_style": "Weathered solemn mentor; low gravelly measured cadence",
+            "acting_style": "Presses palm firmly onto parchment, nods once slowly before answering.",
+        },
+    }
+    legacy_silent_rule = {
+        "enabled": True,
+        "rule_instruction": "Explicitly append 'No spoken dialogue. No voiceover narration.' so locked Gemini TTS mixes cleanly.",
+    }
+    normal_rule = {
+        "enabled": True,
+        "rule_instruction": "Keep resting table props rigidly world-locked.",
+    }
+
+    # 1. Two-speaker @Voice character dialogue + off-screen narrator overlay
+    scene_spoken = {
+        "duration_sec": 10,
+        "narration_text": "Behind locked chapel doors, the secret bargain was sealed at midnight.",
+        "action_prompt": (
+            'Warm candlelit medium two-shot across the oak table. Juliet lifts the glowing cobalt phial steadily '
+            'while the elderly monk presses his hand firmly over the wax-sealed parchment scroll beside them; '
+            'subtle candle flicker and parchment rustle. Juliet speaks steadily using @Juliet Achernar Custom: '
+            '"Give it to me, Father. Fear shall not keep us apart." The monk nods solemnly and replies using '
+            '@Friar Algenib Custom: "My courier rides to Romeo at once with every word of this plan."'
+        ),
+        "audio_prompt": "Soft candle crackle and parchment rustle beneath the dialogue",
+    }
+    compiled = compile_scene_prompt(project, scene_spoken, style_key, [juliet, friar], [legacy_silent_rule, normal_rule])
+    p = compiled.compiled_prompt
+
+    # Character voice references & acoustic profiles bound in REFERENCES
+    assert "Character voice references:" in p
+    assert "@Juliet Achernar Custom for Juliet (Female, soft, high pitch;" in p
+    assert "@Friar Algenib Custom for Friar (Male, gravelly, low pitch;" in p
+    # Exact quoted dialogue preserved in EACH SHOT
+    assert 'Juliet speaks steadily using @Juliet Achernar Custom: "Give it to me, Father. Fear shall not keep us apart."' in p
+    assert '@Friar Algenib Custom: "My courier rides to Romeo at once with every word of this plan."' in p
+    # Off-screen narrator overlay strictly VOICE ONLY — NEVER ON SCREEN
+    assert "Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Use @Narrator Orus" in p
+    assert "NEVER depict a narrator, storyteller host" in p
+    assert 'Off-screen narrator voiceover overlay (VOICE ONLY — narrator NEVER appears on screen' in p
+    assert '"Behind locked chapel doors, the secret bargain was sealed at midnight."' in p
+    # Contradictory legacy "No spoken dialogue" rule filtered out while normal rule kept!
+    assert "No spoken dialogue. No voiceover narration." not in p
+    assert "Keep resting table props rigidly world-locked." in p
+    assert "crisp lip-sync, clean turn-taking" in p
+
+    # 2. Pure speech-free scene still preserves "No spoken dialogue. No voiceover narration."
+    scene_silent = {
+        "duration_sec": 6,
+        "narration_text": "",
+        "action_prompt": "Slow dolly across the empty candlelit oak table as wax drips down the candlestick.",
+        "audio_prompt": "Quiet room tone and soft candle crackle",
+    }
+    compiled_silent = compile_scene_prompt(project, scene_silent, style_key, [juliet], [normal_rule])
+    assert "No spoken dialogue. No voiceover narration." in compiled_silent.compiled_prompt
+    assert "Character voice references:" not in compiled_silent.compiled_prompt
+    assert "Off-screen narrator voiceover overlay" not in compiled_silent.compiled_prompt
+
 
 
 

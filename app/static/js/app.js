@@ -871,6 +871,7 @@ function buildStage1StoryView() {
                   "story-style-inspiration",
                   "narrator-voice-casting",
                   "character-acting-physicality",
+                  "voice-dialogue-and-narration",
                   "omni-cinematic-direction",
                   "causal-physics-world-lock",
                   "ai-actor-performance",
@@ -935,7 +936,7 @@ function buildStage1StoryView() {
                 { role: "Beat & Shot Plan Writer", model: m.planner, detail: "Drafted narration, SEQUENCE/EACH SHOT choreography, and ordered SOUND timeline." },
                 { role: "Prompt Compiler", model: "StoryCraft Compiler", detail: "Estimates audio-first duration and validates the ≤5 scene asset budget." },
               ],
-              skillIds: ["omni-cinematic-direction", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance"],
+              skillIds: ["omni-cinematic-direction", "character-acting-physicality", "voice-dialogue-and-narration", "causal-physics-world-lock", "ai-actor-performance"],
               playbookId: project.pacing_template,
               steps: [
                 project.source_script
@@ -1043,6 +1044,7 @@ function buildStage1StoryView() {
                 "story-style-inspiration",
                 "narrator-voice-casting",
                 "character-acting-physicality",
+                "voice-dialogue-and-narration",
                 "omni-cinematic-direction",
                 "causal-physics-world-lock",
                 "ai-actor-performance",
@@ -3481,7 +3483,7 @@ function buildStage4ScenesDirectorView() {
           { role: "4-Part Prompt Compiler", model: "StoryCraft Compiler", detail: "Compiles REFERENCES, SEQUENCE, EACH SHOT (with Character Acting & Physicality), SOUND + Rigid World-Lock + active Failure Rulebook." },
           { role: "End-Frame Extraction & QA", model: m.vision_qa, detail: "Captures final frame for continuity handoff to the next scene and runs 4-axis Clip QA." },
         ],
-        skillIds: ["omni-cinematic-direction", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance", "two-character-blocking", "video-qa-continuity"],
+        skillIds: ["omni-cinematic-direction", "character-acting-physicality", "voice-dialogue-and-narration", "causal-physics-world-lock", "ai-actor-performance", "two-character-blocking", "video-qa-continuity"],
         playbookId: project.pacing_template,
         steps: [
           "Audio-First Sizing: generates/measures this scene's TTS narration WAV first and sets clip duration cleanly to 3–15s.",
@@ -3708,6 +3710,33 @@ function buildStage4ScenesDirectorView() {
   });
   const textInp = el("input", { type: "text", value: scene.on_screen_text || "" });
 
+  const selectedIds = new Set(scene.asset_ids || []);
+  const linkedCharsForVoice = castAssets.filter(
+    (a) => a.kind === "character" && selectedIds.has(a.id)
+  );
+  const voiceInsertRow = linkedCharsForVoice.length
+    ? el(
+        "div",
+        { className: "chip-list" },
+        ...linkedCharsForVoice.map((c) => {
+          const cp = (c.character_profile && typeof c.character_profile === "object") ? c.character_profile : {};
+          const vName = cp.voice_name || `${c.name} ${cp.base_voice || "Achird"}`;
+          return el("button", {
+            type: "button",
+            className: "chip",
+            title: `Insert spoken line using @${vName} into this shot`,
+            text: `+ @${vName} speaks`,
+            onClick: () => {
+              const snippet = `${c.name} speaks steadily using @${vName}: "..."`;
+              const cur = actionInp.value.trimEnd();
+              actionInp.value = cur ? `${cur}\n${snippet}` : snippet;
+              actionInp.focus();
+            },
+          });
+        })
+      )
+    : null;
+
   const editDrawer = el(
     "details",
     { className: "disclosure" },
@@ -3727,23 +3756,24 @@ function buildStage4ScenesDirectorView() {
         el(
           "label",
           { className: "title-with-info" },
-          el("span", { text: "Narrator Script" }),
+          el("span", { text: "Off-Screen Narrator Overlay (voice only — never shown in video)" }),
           infoIcon(() => {
             const m = activeModels();
             return {
-              title: "Generated Narrator Script • Models & Skills",
-              stageLabel: "Step 4 of 5 • Spoken Voiceover Prompt",
+              title: "Off-Screen Narrator Overlay • Models & Skills",
+              stageLabel: "Step 4 of 5 • Disembodied Narrator Voiceover",
               summary:
-                "Written by the Blueprint Planner sized for Gemini Omni's 3–15s clip window (or preserved faithfully from your uploaded script) and synthesized by Gemini 3.8 Flash TTS.",
+                "Compiled directly into the video prompt as an off-screen narrator voiceover overlay referencing @Narrator <Voice> (never showing a narrator visually on screen), while also supporting Audio-First TTS duration sizing.",
               models: [
                 { role: "Script Writer", model: m.planner, detail: "Drafted or adapted spoken narration sized to the playbook's words-per-10s cadence." },
-                { role: "Voice Synthesizer", model: m.tts, detail: "Reads this exact text verbatim using locked voice + SpeechMetadata tone." },
+                { role: "Video Voiceover & TTS Sizer", model: m.video, detail: "Layers off-screen narration over visuals without putting a narrator in frame; TTS measures clip timing." },
               ],
-              skillIds: ["narrator-voice-casting"],
+              skillIds: ["voice-dialogue-and-narration", "narrator-voice-casting"],
               playbookId: project.pacing_template,
               steps: [
-                "Targets concise, clear spoken beats matching your Story Playbook's pacing.",
-                "Audio-First duration sizing measures the generated WAV to set this scene's video duration automatically.",
+                "Compiles into REFERENCES + EACH SHOT + SOUND as an explicit off-screen narrator voiceover overlay.",
+                "Explicitly instructs Gemini Omni NEVER to depict a narrator, host, or extra person in frame (keeping character mouths closed unless speaking their own dialogue).",
+                "Leave blank on scenes that are pure on-screen character dialogue.",
               ],
             };
           })
@@ -3756,20 +3786,21 @@ function buildStage4ScenesDirectorView() {
         el(
           "label",
           { className: "title-with-info" },
-          el("span", { text: "Sequence & Each Shot (Start frame • Action • Ends on)" }),
+          el("span", { text: "Sequence & Each Shot (Start frame • Action • @Voice Dialogue • Ends on)" }),
           infoIcon(() => {
             const m = activeModels();
             return {
-              title: "Generated Shot Plan Prompt • Models & Skills",
-              stageLabel: "Step 4 of 5 • Sequence & Each Shot Blueprint",
+              title: "Generated Shot Plan & Character Dialogue • Models & Skills",
+              stageLabel: "Step 4 of 5 • Sequence, Acting & @Voice Dialogue",
               summary:
-                "Authored using StoryCraft's filmmaking craft skills—enforcing physical verbs, rigid world-lock for stationary props, Cause → Contact → Effect motion, camera safety, and explicit stopping cues.",
+                "Authored using StoryCraft's filmmaking craft skills—enforcing physical verbs, Character Acting, rigid world-lock, Cause → Contact → Effect motion, and inline character dialogue using Step 3 @<Voice Name> references.",
               models: [
-                { role: "Shot Plan Director", model: m.planner, detail: "Drafts SEQUENCE + numbered Start frame / Action / Ends on beats." },
-                { role: "Prompt Compiler & Video Model", model: m.video, detail: "Compiles with Step 2 Styles, references, and Failure Rulebook before rendering." },
+                { role: "Shot Plan Director", model: m.planner, detail: "Drafts SEQUENCE + numbered Start frame / Action / @Voice Dialogue / Ends on beats." },
+                { role: "Prompt Compiler & Video Model", model: m.video, detail: "Expands @<Voice Name> tags with acoustic profiles and renders lip-synced multi-speaker shots." },
               ],
               skillIds: [
                 "omni-cinematic-direction",
+                "voice-dialogue-and-narration",
                 "character-acting-physicality",
                 "camera-direction",
                 "causal-physics-world-lock",
@@ -3778,13 +3809,14 @@ function buildStage4ScenesDirectorView() {
               ],
               playbookId: project.pacing_template,
               steps: [
-                "Specifies whether the clip is a single continuous take or explicit cut-triggered setups.",
-                "Keeps all untouched resting props rigidly world-locked during camera moves and requires visible physical cause for every object movement.",
-                "Compiles deterministically with your Step 2 Temporal Style and active Failure Rulebook.",
+                "Use the + @Voice chips below to direct characters speaking in their cast voice: `<Name> speaks steadily using @<Voice Name>: \"...\"`.",
+                "Automatically binds each speaking character's @<Voice Name> acoustic profile into REFERENCES and enforces clean multi-speaker turn-taking & lip-sync.",
+                "Keeps all untouched resting props rigidly world-locked during camera moves and obeys every camera stopping cue.",
               ],
             };
           })
         ),
+        voiceInsertRow,
         actionInp
       ),
       el(
@@ -3798,18 +3830,18 @@ function buildStage4ScenesDirectorView() {
             const m = activeModels();
             return {
               title: "Generated Sound Timeline Prompt • Models & Skills",
-              stageLabel: "Step 4 of 5 • Diegetic SFX & Ambience",
+              stageLabel: "Step 4 of 5 • Diegetic SFX, Music & Voice Mix",
               summary:
-                "Describes chronological diegetic foley, ambience, intentional silence pauses, and subtle score for Gemini Omni—strictly speech-free so your locked TTS narrator mixes cleanly.",
+                "Describes chronological diegetic foley, ambience, intentional silence pauses, and subtle score for Gemini Omni—gently ducked beneath character @Voice dialogue and off-screen narration overlays.",
               models: [
                 { role: "Soundscape Writer", model: m.planner, detail: "Aligns ordered foley & ambient cues to visual beats." },
-                { role: "Video Audio Generator", model: m.video, detail: "Synthesizes synced ambient SFX/music bed alongside the video." },
+                { role: "Video Audio Generator", model: m.video, detail: "Synthesizes synced ambient SFX/music bed alongside spoken character voices and off-screen narration." },
               ],
-              skillIds: ["omni-cinematic-direction", "music-lipsync-timing"],
+              skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "music-lipsync-timing"],
               playbookId: project.pacing_template,
               steps: [
-                "Orders sound cues in exact chronological sequence matching each visual beat.",
-                "Appends 'No spoken dialogue. No voiceover narration.' and strips narrator vocal-delivery phrases automatically.",
+                "Orders diegetic foley and ambient cues chronologically beside each visual beat.",
+                "When character dialogue or off-screen narration is present, locks voice acoustics & ducks ambient SFX beneath speech; on speech-free scenes, appends 'No spoken dialogue. No voiceover narration.' automatically.",
               ],
             };
           })
@@ -3834,8 +3866,6 @@ function buildStage4ScenesDirectorView() {
       })
     )
   );
-
-  const selectedIds = new Set(scene.asset_ids || []);
   const styleCfg = state.workspace.style_config || project.style_config || {};
   const visCfg = styleCfg.visual || {};
   const tmpCfg = styleCfg.temporal || {};
@@ -3979,13 +4009,13 @@ function buildStage4ScenesDirectorView() {
               { role: "Prompt Compilation", model: "StoryCraft Compiler", detail: "Assembles REFERENCES, SEQUENCE, EACH SHOT, and SOUND with zero deprecated tags." },
               { role: "Target Video Model", model: m.video, detail: "Consumes the compiled prompt alongside ordered reference media." },
             ],
-            skillIds: ["omni-cinematic-direction", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance"],
+            skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance"],
             playbookId: project.pacing_template,
             steps: [
-              "REFERENCES: Binds Slot 1 to Master Style Key and Slots 2–6 to linked locations, characters (Portrait + Full Body), and hero props.",
+              "REFERENCES: Binds Slot 1 to Master Style Key, Slots 2–6 to locations/characters (Portrait + Full Body)/props, plus @<Voice Name> character voice locks and @Narrator off-screen voiceover lock.",
               "SEQUENCE: Injects Temporal Style, Story Playbook motion cadence, previous-scene continuity handoff, and Rigid World-Lock physics.",
-              "EACH SHOT: Injects each linked character's Step 3 Acting Style (posture, gait, mannerisms, multi-character contrast) plus timestamped Start frame → Action → Ends on beats and verbatim on-screen text.",
-              "SOUND: Strips narrator vocal cues, keeps only diegetic foley & non-vocal musical mood, appends 'No spoken dialogue. No voiceover narration.', and includes active Failure Rulebook guardrails.",
+              "EACH SHOT: Injects each linked character's Step 3 Acting Style, preserves inline `@<Voice Name>` character dialogue lines, and appends off-screen narrator voiceover overlay (never shown visually in frame).",
+              "SOUND: Directs lip-synced turn-taking & off-screen narration overlay cleanly over ducked diegetic SFX/music (or appends 'No spoken dialogue. No voiceover narration.' on speech-free scenes) plus active Failure Rulebook guardrails.",
             ],
           };
         })
@@ -4075,7 +4105,7 @@ function buildStage4ScenesDirectorView() {
                 { role: "Scene Video Render", model: m.video, detail: "Generates 3–15s multi-reference video clips (single or 'Render All Scenes')." },
                 { role: "Clip Vision QA & Self-Healing", model: m.vision_qa, detail: "Audits clips on 4 axes and rewrites prompts/rules via 'Something Looks Wrong?'." },
               ],
-              skillIds: ["omni-cinematic-direction", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance", "two-character-blocking", "video-qa-continuity", "narrator-voice-casting"],
+              skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance", "two-character-blocking", "video-qa-continuity", "narrator-voice-casting"],
               playbookId: project.pacing_template,
               steps: [
                 "Generate voiceover first (or 'Voice All') so each scene's duration matches its exact spoken cadence.",

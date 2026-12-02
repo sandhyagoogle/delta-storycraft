@@ -2,7 +2,7 @@
 
 All active StoryCraft skills live in a single uniform Markdown format with YAML frontmatter (`name`, `kind`, `stage`, `models`, `description`, `source`) tailored strictly to StoryCraft's Google Gemini stack (`gemini-4-hydrogen`, `gemini-3-pro-image`, `gemini-omni-1.2-flash`, `gemini-3.8-flash-tts`).
 
-## Core Craft Skills (`skills/core/` — 16 Active)
+## Core Craft Skills (`skills/core/` — 17 Active)
 Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py):
 1. `core/omni-cinematic-direction.md` — Scene planning & 4-part (`REFERENCES / SEQUENCE / EACH SHOT / SOUND`) Gemini Omni video compilation.
 2. `core/ai-actor-performance.md` — Physical micro-expression acting (*Suppression → Crack → Recovery*, unique proper names, single-area facial shifts).
@@ -20,6 +20,7 @@ Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py):
 14. `core/story-style-inspiration.md` — Story-matched Visual & Temporal style direction honoring iconic literary/cinematic worlds (e.g., wizarding fantasy, Ghibli, noir, cloud architecture explainers).
 15. `core/narrator-voice-casting.md` — Story-matched Gemini 3.8 Flash TTS voice casting across all 30 official studio voices plus story-specific Step 2 audio & Step 3 character voice direction.
 16. `core/character-acting-physicality.md` — Per-character physical acting profiles (posture, gait, signature hand/eye mannerisms, emotional reaction tempo) that shape character movement in every Step 4 video prompt.
+17. `core/voice-dialogue-and-narration.md` — On-screen character dialogue voice references (`using @<Voice Name>: "..."`) with lip-sync & turn-taking, plus off-screen narrator voiceover overlay rules (never showing the narrator visually on screen).
 
 ## Film Playbooks (`skills/playbooks/` — 10 Selectable)
 Selectable in Step 1 (`Create Project` → Playbook selector) via [seed_rules.py](../app/seed_rules.py):

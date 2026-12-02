@@ -56,7 +56,8 @@ Use this skill automatically during Step 1 Blueprint planning, Step 2 `Suggest f
   - Always pass delivery direction strictly via `SpeechMetadata(style=...)` — NEVER prepend it to spoken dialogue text so it is never read aloud.
 - **Character Persona Voice Casting (Step 3)**:
   - For every named character in a blueprint, cast a distinct `suggested_voice` from the 30-voice roster matching their age, gender, and personality, plus a concise `voice_performance` and a short `sample_dialogue` audition line (`<= 120` chars).
-- **Separate Non-Vocal Soundscape (`audio_style`)**:
-  - Write `audio_style` strictly as non-vocal musical instrumentation and environmental soundscape cues (zero narrator/voiceover words) so Gemini Omni `SOUND` blocks stay speech-free for clean voiceover mixing.
+- **Separate Non-Vocal Soundscape (`audio_style`) & Off-Screen Narrator Rule**:
+  - Write `audio_style` strictly as non-vocal musical instrumentation and environmental soundscape cues (zero narrator/voiceover words).
+  - The narrator is strictly an **off-screen voiceover overlay** referenced in Step 4 video prompts (`@Narrator <Voice>`) and NEVER appears visually as a character on screen (do not invent a `"Storyteller Host"` or `"Narrator"` character unless explicitly requested).
 - **Respect Explicit Overrides**:
   - Always suggest a tailored voice, while preserving any voice explicitly selected by the creator.

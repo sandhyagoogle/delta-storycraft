@@ -411,20 +411,34 @@ def assemble_project_film(
                 continue
             ambient = _extract_mp4_audio_mono_float(v_path, AUDIO_SAMPLE_RATE)
 
-        # Mix ducked ambient audio from clip + full-level locked TTS narrator track
+        # If this clip was rendered natively by Omni with embedded off-screen narration / character dialogue,
+        # keep Omni's full-level native audio track cleanly without double-mixing external TTS over it!
+        compiled_p = str(sc.get("compiled_prompt") or "")
+        is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
+        has_native_omni_speech = (
+            not is_mock_clip
+            and bool(ambient)
+            and (
+                "Off-screen narrator voiceover overlay" in compiled_p
+                or "Character voice references:" in compiled_p
+            )
+        )
+
+        # Mix ducked ambient audio from clip + full-level locked TTS narrator track (unless Omni voiced it natively)
         clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
         tts: list[float] = []
-        if sc.get("tts_media_id"):
+        if not has_native_omni_speech and sc.get("tts_media_id"):
             t_media = db.get_media_file(sc["tts_media_id"])
             if t_media and storage.exists(t_media["stored_filename"]):
                 with storage.local_copy(t_media["stored_filename"]) as t_path:
                     tts = _read_wav_mono_float(t_path, AUDIO_SAMPLE_RATE)
 
+        effective_amb_gain = 1.0 if has_native_omni_speech else duck_gain
         mixed: list[float] = [0.0] * clip_sample_count
         # Slight 0.25s lead-in before narrator speaks for cinematic breathing room
         tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
         for i in range(clip_sample_count):
-            amb_s = ambient[i] * duck_gain if i < len(ambient) else 0.0
+            amb_s = ambient[i] * effective_amb_gain if i < len(ambient) else 0.0
             t_i = i - tts_offset
             tts_s = tts[t_i] if 0 <= t_i < len(tts) else 0.0
             mixed[i] = max(-0.98, min(0.98, amb_s + tts_s))
