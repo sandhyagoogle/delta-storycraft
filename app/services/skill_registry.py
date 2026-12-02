@@ -188,6 +188,11 @@ PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
         "title": "App, UI & Kinetic Promo Remix",
         "source": "katana-madame-ai-improved + madmae-starting-pack (Ads Studio)",
     },
+    "science_fiction": {
+        "file": "science-fiction.md",
+        "title": "Science Fiction",
+        "source": "StoryCraft Science Fiction Cinema Standards",
+    },
 }
 
 # Compact, high-signal compiler lines per playbook (keeps Omni prompts well under ~3,500 chars)
@@ -231,6 +236,11 @@ PLAYBOOK_COMPILER_DIRECTIVES: dict[str, str] = {
     "app_promo_remix": (
         "App & kinetic promo motion: sharp flat-screen UI legibility with clean state-to-state transitions, "
         "beat-synced zoom crops, locked hero product/brand colors, and bold 1-3 word typographic contrast."
+    ),
+    "science_fiction": (
+        "Science fiction cinema motion: tactile lived-in futuristic materials and motivated volumetric console/rim "
+        "lighting (never muddy plastic neon), deliberate scale-conveying camera moves, grounded physical weight, "
+        "and crisp diegetic sci-fi foley."
     ),
 }
 

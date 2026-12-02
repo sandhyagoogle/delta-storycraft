@@ -37,6 +37,7 @@ class CreateProjectRequest(BaseModel):
         "comic_panel_storyboard",
         "anime_character_action",
         "app_promo_remix",
+        "science_fiction",
     ] = "historical_mini_doc"
     narrator_voice: Optional[VoiceName] = None
     narrator_style: str = Field(

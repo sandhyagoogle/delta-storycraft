@@ -80,7 +80,7 @@ def _sample_png() -> bytes:
 def test_all_gemini_adapted_skills_and_playbooks_loaded():
     summary = list_active_skills()
     assert len(summary["core"]) == len(CORE_SKILLS) == 20
-    assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 10
+    assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 11
     assert all(s["loaded"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
     assert all(p["loaded"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
     assert all(s["file"].startswith("skills/core/") and s["file"].endswith(".md") for s in summary["core"])
@@ -132,6 +132,10 @@ def test_all_gemini_adapted_skills_and_playbooks_loaded():
     assert "Music" in promo_ctx
     assert "App, UI & Kinetic Promo Remix" in promo_ctx
 
+    scifi_ctx = get_planner_skill_context("science_fiction")
+    assert "Playbook: Science Fiction" in scifi_ctx
+    assert "Tactile Futuristic Materiality" in scifi_ctx
+
 
 def test_asset_foundry_applies_nano_banana_location_and_prop_skill_directives():
     project = {
@@ -167,7 +171,7 @@ def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_
     with TestClient(app) as client:
         health = client.get("/api/health").json()
         assert len(health["skills"]["core"]) == 20
-        assert len(health["skills"]["playbooks"]) == 10
+        assert len(health["skills"]["playbooks"]) == 11
         assert health["models"]["music"] == "lyria-3-pro-preview"
 
         sess = client.get("/api/auth/session").json()
@@ -184,7 +188,25 @@ def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_
             "comic_panel_storyboard",
             "anime_character_action",
             "app_promo_remix",
+            "science_fiction",
         }.issubset(tpl_ids)
+
+        # Verify Science Fiction playbook creates a sci-fi styled project & compiles its directive cleanly
+        r_scifi = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": "An orbital salvage engineer intercepts an ancient rhythmic beacon orbiting Europa.",
+                "pacing_template": "science_fiction",
+                "skip_intake_questions": True,
+            },
+        )
+        assert r_scifi.status_code == 200
+        scifi_pid = r_scifi.json()["project"]["id"]
+        assert client.post(f"/api/projects/{scifi_pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+        scifi_ws = client.get(f"/api/projects/{scifi_pid}").json()
+        assert "Science fiction cinema motion" in scifi_ws["scenes"][0]["compiled_prompt"]
+        assert scifi_ws["style_config"]["audio"]["voice"] == "Alnilam"
 
         # Verify creating a project with one of the newly converted playbooks succeeds cleanly
         r_new_pb = client.post(

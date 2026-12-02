@@ -22,7 +22,7 @@ Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py):
 16. `core/character-acting-physicality.md` — Per-character physical acting profiles (posture, gait, signature hand/eye mannerisms, emotional reaction tempo) that shape character movement in every Step 4 video prompt.
 17. `core/voice-dialogue-and-narration.md` — On-screen character dialogue voice references (`using @<Voice Name>: "..."`) with lip-sync & turn-taking, plus off-screen narrator voiceover overlay rules (never showing the narrator visually on screen).
 
-## Film Playbooks (`skills/playbooks/` — 10 Selectable)
+## Film Playbooks (`skills/playbooks/` — 11 Selectable)
 Selectable in Step 1 (`Create Project` → Playbook selector) via [seed_rules.py](../app/seed_rules.py):
 1. `playbooks/craft-storybook.md` (`craft_storybook`) — Felt / paper-cutout / knit handmade storybooks.
 2. `playbooks/claymation-explainer.md` (`claymation_explainer`) — Misconception-first claymation & stop-motion explainers.
@@ -34,6 +34,7 @@ Selectable in Step 1 (`Create Project` → Playbook selector) via [seed_rules.py
 8. `playbooks/comic-panel-storyboard.md` (`comic_panel_storyboard`) — Ink-and-halftone graphic-novel motion sequences with rolling artist continuity.
 9. `playbooks/anime-character-action.md` (`anime_character_action`) — Cel-shaded anime action sagas with 5-trait character DNA, mid-action hooks, and bridge-frame chaining.
 10. `playbooks/app-promo-remix.md` (`app_promo_remix`) — Beat-synced app/UI showcases and multi-format kinetic product promos.
+11. `playbooks/science-fiction.md` (`science_fiction`) — Speculative science fiction cinema with tactile engineering, monumental scale reveals, grounded physics, and atmospheric synth-orchestral pacing.
 
 ## Source Provenance Map (`skills_original/` — All 39 Items Verified)
 Every filmmaking skill from `skills_original/` has been studied, de-duplicated, and converted to Gemini-native craft rules:

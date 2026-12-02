@@ -71,6 +71,54 @@ def infer_story_style_suggestions(project: dict[str, Any]) -> dict[str, Any]:
         ]
     ).lower()
 
+    if (
+        project.get("pacing_template") == "science_fiction"
+        or any(
+            k in text
+            for k in (
+                "sci-fi",
+                "science fiction",
+                "starship",
+                "spaceship",
+                "space station",
+                "orbital",
+                "exoplanet",
+                "astronaut",
+                "mars colony",
+                "android",
+                "cyberpunk",
+                "interstellar",
+                "galaxy",
+            )
+        )
+    ):
+        return {
+            "visual_style": "Tactile anamorphic science-fiction cinema on 65mm film with weathered titanium engineering, deep space contrast, and practical console glow.",
+            "color_palette": "Deep obsidian space black, brushed titanium slate, crisp ice-cyan telemetry, warm tungsten amber, and lunar dust silver",
+            "lighting": "Motivated volumetric viewport rim light and warm amber/cyan instrument console glow slicing through subtle cabin haze",
+            "camera_language": "Stately sweeping anamorphic scale reveals alternating with restrained steady push-ins onto faces and instrument displays",
+            "style_key_prompt": (
+                "Tactile anamorphic science-fiction cinema still on 65mm film: weathered brushed titanium bulkhead and panoramic "
+                "observation viewport overlooking a luminous planetary horizon, crisp ice-cyan telemetry reflections balanced "
+                "against warm tungsten amber console light, subtle volumetric haze, shallow cinematic depth of field, zero text."
+            ),
+            "temporal_style": (
+                "Stately, unhurried anamorphic dolly glides conveying monumental architectural scale, slow parallax drift "
+                "across foreground instrumentation, and steady locked-off holds on decisive human reactions in one continuous take."
+            ),
+            "suggested_narrator_voice": "Alnilam",
+            "narrator_tone": "Calm, commanding, grounded mission-log poise with measured gravity and quiet wonder at cosmic scale.",
+            "audio_style": "Deep analog synth sub-bass hum, warm soaring legato cello, crisp console switch clicks, and distant airlock hiss",
+            "music_score_prompt": (
+                "Atmospheric science-fiction film score, 86 BPM, deep warm analog synth pulse, soaring solo cello and airy "
+                "orchestral brass swells, subtle metallic crystalline arpeggios; restrained under dialogue and sweeping on orbital action reveals."
+            ),
+            "music_rationale": "Blends warm analog synths with orchestral strings so sci-fi dialogue stays razor-clear while action reveals feel monumental.",
+            "visual_rationale": "Tactile lived-in engineering and motivated volumetric console light give science fiction genuine cinematic weight.",
+            "temporal_rationale": "Unhurried scale-conveying camera glides make spacecraft, colonies, and planetary vistas feel awe-inspiring and real.",
+            "audio_rationale": "Cast Alnilam for calm, authoritative command presence suited to speculative sci-fi storytelling.",
+        }
+
     if any(k in text for k in ("harry potter", "hogwarts", "diagon alley", "wizard", "wizarding", "wand", "spellbook")):
         return {
             "visual_style": "Candlelit Gothic British wizarding cinema on warm 35mm anamorphic film with enchanted atmospheric depth.",

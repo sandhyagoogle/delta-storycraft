@@ -129,6 +129,15 @@ PACING_TEMPLATES = {
         "opening_style": "Rapid teaser cut snapping on the drop into a crystal-clear hero UI or product reveal.",
         "rhythm": "Teaser Intro -> Hero Drop -> Focused Feature Crops -> Calm Break -> Comeback -> Brand End Card",
     },
+    "science_fiction": {
+        "id": "science_fiction",
+        "name": "Science Fiction",
+        "description": "Cinematic speculative sci-fi with tactile futuristic engineering, orbital or planetary scale reveals, practical console lighting, and atmospheric synth-orchestral pacing.",
+        "scene_duration_target_sec": 10,
+        "words_per_10s": 19,
+        "opening_style": "Monumental wide scale reveal establishing the vessel, colony, or anomaly with motivated volumetric lighting.",
+        "rhythm": "Scale Reveal -> Signal / Anomaly -> Tense Crew Decision -> High-Stakes Action Beat -> Horizon Discovery",
+    },
 }
 
 DEFAULT_FAILURE_RULES = [
