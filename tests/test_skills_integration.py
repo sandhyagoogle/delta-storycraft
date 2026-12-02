@@ -2200,6 +2200,35 @@ def test_trademark_to_original_auto_adaptation_recovers_from_third_party_ip_bloc
     assert "Spider-Man" not in updated_scene["action_prompt"]
 
 
+def test_prop_dark_backdrop_skill_and_foundry_enforcement():
+    """Verify props enforce clean dark matte studio backdrops across skill, directive, compiler, and rulebook."""
+    from app.seed_rules import DEFAULT_FAILURE_RULES
+    from app.services.skill_registry import get_asset_kind_directive, get_core_skill_text
+
+    skill_txt = get_core_skill_text("nano-banana-assets")
+    assert "dark matte studio backdrop" in skill_txt.lower()
+
+    prop_dir = get_asset_kind_directive("prop")
+    assert "dark matte" in prop_dir.lower()
+    assert "background confusion" in prop_dir.lower()
+
+    proj = {"style_config": {"visual": {"source_type": "prompt", "prompt": "Noir graphic novel ink style."}}}
+    prop_asset = {"kind": "prop", "name": "Warm Pizza Box", "description": "Steaming cardboard pizza box"}
+    compiled = build_style_conditioned_asset_prompt(
+        proj,
+        prop_asset,
+        "Cardboard pizza box open slightly with one slice inside.",
+        has_style_reference_image=True,
+    )
+    assert "dark matte" in compiled.lower()
+    assert "step 4 video" in compiled.lower()
+
+    assert any(
+        r["category"] == "prop" and "dark matte" in r["rule_instruction"].lower()
+        for r in DEFAULT_FAILURE_RULES
+    )
+
+
 
 
 

@@ -450,10 +450,12 @@ def build_style_conditioned_asset_prompt(
     anti_bleed = ""
     if kind == "prop":
         anti_bleed = (
-            "ANTI-SCENE-BLEED (CRITICAL): IGNORE all rooms, stone arches, walls, candles, galleries, or landscapes "
-            "shown inside the Step 2 Style reference. Place this isolated prop ONLY on a clean, plain, softly shaded "
-            "neutral studio backdrop rendered in the exact same medium and tonal warmth — NEVER place the prop inside "
-            "a Gothic room, hallway, or wall bracket."
+            "ANTI-SCENE-BLEED & DARK STUDIO ISOLATION (CRITICAL): IGNORE all rooms, stone arches, walls, candles, "
+            "galleries, or landscapes shown inside the Step 2 Style reference. Place this isolated prop ONLY on a clean, "
+            "seamless dark matte charcoal/black studio backdrop (with subtle soft rim lighting if the prop itself is dark "
+            "so its silhouette stays crisp) rendered in the exact same art medium — NEVER use a bright white/cluttered "
+            "backdrop or place the prop inside a room, hallway, or wall bracket, so Step 4 video referencing isolates "
+            "only the prop without background confusion."
         )
     elif kind == "character":
         anti_bleed = (
@@ -611,10 +613,11 @@ def _inspect_asset_bytes_qa(
         )
     elif asset.get("kind") == "prop":
         view_guidance = (
-            "VIEW CONTEXT — ISOLATED HERO PROP: Must be ONE intact exterior view resting on a clean, plain, softly "
-            "shaded neutral studio backdrop matching Image 1's medium (FAIL or WARN if placed inside a detailed Gothic "
-            "room/hallway or mounted on a wall bracket unless inherent to the prop). Must be 100% empty/unoccupied "
-            "(zero hands, people, passengers, or silhouettes).\n"
+            "VIEW CONTEXT — ISOLATED HERO PROP ON DARK BACKDROP: Must be ONE intact exterior view isolated on a clean, "
+            "seamless dark matte charcoal/black studio backdrop matching Image 1's rendering medium (FAIL or WARN if "
+            "placed inside a detailed room/hallway, on a bright white/cluttered background, or mounted on a wall bracket "
+            "unless inherent to the prop — dark matte backdrops prevent background bleed during Step 4 video referencing). "
+            "Must be 100% empty/unoccupied (zero hands, people, passengers, or silhouettes).\n"
         )
     elif asset.get("kind") == "location":
         view_guidance = (
@@ -646,7 +649,7 @@ Audit strictly across every axis (`identity_status`, `style_status`, `framing_st
 
 PRAGMATIC PRODUCTION STANDARD: Mark `status="pass"` whenever the image is genuinely production-ready as a Step 4 video reference (accurate subject identity, matched rendering medium, clean single perspective, zero stray people, and intact unclipped head/hat). Do NOT flag `warn` over tiny subjective brush variations, slight neutral-backdrop texture/lines, or minor non-critical nuances that will not hurt Step 4 video generation. Reserve `warn`/`fail` strictly for real visible defects.
 
-If status is warn or fail, write a clean SUBJECT-ONLY `suggested_prompt_patch` (narrative prose for ONE single coherent perspective, zero cutaway, clean neutral studio backdrop for props/characters, zero text labels, and ZERO hardcoded rendering-medium words like 'oil painting' or '35mm photo' so Step 2 Visual Style always governs the medium) that fixes every defect explicitly."""
+If status is warn or fail, write a clean SUBJECT-ONLY `suggested_prompt_patch` (narrative prose for ONE single coherent perspective, zero cutaway, clean dark matte studio backdrop for props and neutral studio backdrop for characters, zero text labels, and ZERO hardcoded rendering-medium words like 'oil painting' or '35mm photo' so Step 2 Visual Style always governs the medium) that fixes every defect explicitly."""
 
     qa_obj = gemini_service.inspect_asset_vision_qa(
         qa_prompt,

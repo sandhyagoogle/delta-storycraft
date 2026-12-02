@@ -166,6 +166,15 @@ DEFAULT_FAILURE_RULES = [
         ),
     },
     {
+        "category": "prop",
+        "symptom": "Prop reference background bleeds into or confuses Step 4 video scenes",
+        "rule_instruction": (
+            "Render every standalone Step 3 prop reference isolated on a clean, seamless dark matte charcoal/black "
+            "studio backdrop (with subtle soft rim light for dark objects and zero scenery, rooms, or bright white halos) "
+            "so video generation extracts only the prop cleanly without background confusion."
+        ),
+    },
+    {
         "category": "action",
         "symptom": "Resting props or set objects slide away on their own as a character approaches or the camera moves",
         "rule_instruction": (

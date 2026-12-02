@@ -392,11 +392,13 @@ def get_asset_kind_directive(kind: str) -> str:
         )
     if kind == "prop":
         return (
-            "Render ONE single coherent intact exterior perspective of the isolated hero prop centered on a clean, plain, "
-            "softly shaded neutral studio backdrop matching the Style Key medium — NEVER place the prop inside a full "
-            "room/hallway/archway or draw an exterior+interior cutaway, cross-section slice, split-screen, dual floating "
-            "views, or inset panel. Keep it completely empty and unoccupied — zero people, zero passengers, zero stray "
-            "hands or invisible wearers; objects rest naturally with gravity."
+            "Render ONE single coherent intact exterior perspective of the isolated hero prop centered on a clean, "
+            "seamless dark matte charcoal/black studio backdrop matching the Style Key medium (add subtle soft rim "
+            "lighting if the prop itself is dark so silhouette edges stay crisp) — NEVER use a bright white backdrop "
+            "or place the prop inside a full room/hallway/archway or draw an exterior+interior cutaway, cross-section "
+            "slice, split-screen, dual floating views, or inset panel. Dark backdrops reduce background confusion when "
+            "the prop is referenced in Step 4 video generation. Keep it completely empty and unoccupied — zero people, "
+            "zero passengers, zero stray hands or invisible wearers; objects rest naturally with gravity."
         )
     if kind == "character":
         return (
