@@ -20,10 +20,19 @@ from app.services.skill_registry import get_playbook_compiler_directive
 _VOICE_CATALOG_BY_NAME: dict[str, dict[str, str]] = {
     v["name"]: v for v in GEMINI_TTS_VOICE_CATALOG
 }
+_SPEECH_VERB_PATTERN = (
+    r"\b(?:speaks?|speaking|says?|saying|said|replies?|replying|replied|whispers?|whispering|whispered|"
+    r"asks?|asking|asked|murmurs?|murmuring|murmured|shouts?|shouting|shouted|answers?|answering|answered|"
+    r"exclaims?|exclaiming|exclaimed|calls?|calling|called|tells?|telling|told|adds?|adding|added|"
+    r"explains?|explaining|explained|announces?|announcing|announced|declares?|declaring|declared|"
+    r"continues?|continuing|continued|greets?|greeting|greeted|warns?|warning|warned|remarks?|remarked)\b"
+)
 _CHAR_DIALOGUE_RE = re.compile(
-    r"(?:using\s+@\S+|"
-    r"\b(?:speaks?|says?|said|replies?|replied|whispers?|whispered|asks?|asked|murmurs?|murmured|"
-    r"shouts?|shouted|answers?|answered|exclaims?|exclaimed|calls?|called|tells?|told)\b[^.\n]{0,90}[\"“][^\"”]{2,}[\"”])",
+    rf"(?:using\s+@\S+|{_SPEECH_VERB_PATTERN}[^.\n]{{0,110}}[\"“][^\"”]{{2,}}[\"”])",
+    re.IGNORECASE,
+)
+_DIALOGUE_QUOTE_RE = re.compile(
+    rf"(?:using\s+@[^:\n\"“]{{1,60}}:\s*|{_SPEECH_VERB_PATTERN}[^.\n\"“]{{0,110}})[\"“]([^\"”]{{2,}})[\"”]",
     re.IGNORECASE,
 )
 
@@ -40,21 +49,147 @@ def _describe_voice_acoustics(base_voice: str, performance_style: str = "") -> s
     return "; ".join(bits) if bits else "clear natural studio voice"
 
 
-def _scene_has_character_dialogue(raw_action: str, voice_tags: list[str]) -> bool:
+def extract_character_dialogue_lines(raw_action: str) -> list[str]:
+    """Extract exact quoted on-screen character dialogue lines from a scene's action_prompt."""
+    if not raw_action:
+        return []
+    lines: list[str] = []
+    for match in _DIALOGUE_QUOTE_RE.finditer(raw_action):
+        line = re.sub(r"\s+", " ", (match.group(1) or "")).strip()
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _scene_has_character_dialogue(raw_action: str, voice_tags: Optional[list[str]] = None) -> bool:
     """Detect whether a scene's shot plan contains on-screen character dialogue or @Voice references."""
     if not raw_action:
         return False
     low = raw_action.lower()
-    for tag in voice_tags:
+    for tag in voice_tags or ():
         if tag and f"@{tag.lower()}" in low:
             return True
     return bool(_CHAR_DIALOGUE_RE.search(raw_action))
+
+
+def evaluate_scene_dialogue(
+    action_prompt: str,
+    narration_text: str = "",
+    *,
+    voice_tags: Optional[list[str]] = None,
+) -> dict[str, Any]:
+    """Summarize on-screen character dialogue in a scene and flag narrator overlap."""
+    has_dialogue = _scene_has_character_dialogue(action_prompt or "", voice_tags=voice_tags)
+    dialogue_lines = extract_character_dialogue_lines(action_prompt or "")
+    words = sum(len(re.findall(r"\S+", ln)) for ln in dialogue_lines)
+    est_sec = round(words / NARRATION_EST_WPS + (0.4 * max(0, len(dialogue_lines) - 1)), 1) if words > 0 else 0.0
+    has_narration = bool((narration_text or "").strip())
+    return {
+        "has_dialogue": has_dialogue,
+        "dialogue_lines": dialogue_lines,
+        "dialogue_word_count": words,
+        "estimated_dialogue_sec": est_sec,
+        "overlap_warning": bool(has_dialogue and has_narration),
+    }
 
 # Deprecated tags from older video models that must never reach Gemini Omni 1.2 Flash
 DEPRECATED_TAG_RE = re.compile(
     r"<\s*(?:FIRST_FRAME|LAST_FRAME|IMAGE_REF_\d+|VIDEO_REF_\d+)\s*>|\[#\s*Sources[^\]]*\]",
     re.IGNORECASE,
 )
+
+# Deterministic Responsible AI visual-hazard softeners (applied to visual descriptions, NEVER quoted dialogue)
+_RAI_VISUAL_SUBSTITUTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:thin\s+(?:vertical\s+)?)?(?:line|streak|trickle|smear)\s+of\s+(?:dried\s+)?blood\b", re.IGNORECASE), "smudge of dark soot"),
+    (re.compile(r"\bdried\s+blood\b", re.IGNORECASE), "dark soot smudge"),
+    (re.compile(r"\b(?:bloodied|bloody|blood[-\s]?stained|covered\s+in\s+blood)\b", re.IGNORECASE), "soot-smudged and rain-streaked"),
+    (re.compile(r"\bbleeding\b", re.IGNORECASE), "rain-streaked"),
+    (re.compile(r"\bopen\s+wounds?\b", re.IGNORECASE), "scuffed battle wear"),
+    (re.compile(r"\bfresh\s+bruise\b", re.IGNORECASE), "weary shadow"),
+    (re.compile(r"\bbruised\s+(left|right)?\s*cheekbone\b", re.IGNORECASE), r"soot-smudged \1 cheekbone"),
+    (re.compile(r"\bbruised\s+face\b", re.IGNORECASE), "weary rain-streaked face"),
+)
+
+_RAI_HARD_GORE_RE = re.compile(
+    r"\b(?:blood|bleeding|open\s+wound|gash|corpse|decapitat\w*|gun\s+pointed\s+at|knife\s+stab\w*|gore|torture)\b",
+    re.IGNORECASE,
+)
+_RAI_LIKENESS_RE = re.compile(
+    r"\b(?:looks?\s+like|resembling|likeness\s+of|starring|played\s+by|in\s+the\s+face\s+of)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b"
+)
+_RAI_PHOTOREAL_STYLE_RE = re.compile(
+    r"\b(?:35mm|live[-\s]?action|photorealistic|photo[-\s]?realistic|anamorphic\s+.*cinema|documentary\s+photograph|real[-\s]?world\s+camera)\b",
+    re.IGNORECASE,
+)
+_RAI_STYLIZED_STYLE_RE = re.compile(
+    r"\b(?:animated|animation|painterly|illustrated|illustration|storybook|watercolor|gouache|claymation|stop[-\s]?motion|felt|paper|collage|comic|graphic[-\s]?novel|anime|cel[-\s]?shaded|oil\s+painting|vector)\b",
+    re.IGNORECASE,
+)
+_RAI_MINOR_CHAR_RE = re.compile(
+    r"\b(?:toddler|infant|baby|schoolboy|schoolgirl|child|kid|"
+    r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|\d{1,2})[-\s]?year[-\s]?old|"
+    r"young\s+(?:boy|girl|child|kid)|little\s+(?:boy|girl))\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_rai_visual_hazards(text: str) -> str:
+    """Soften blood/wound visual descriptors into PG-13 cinematic equivalents while preserving quoted speech verbatim."""
+    if not text:
+        return ""
+    # Split around quoted strings so spoken character dialogue is never altered
+    segments = re.split(r'("[^"]*"|“[^”]*”)', text)
+    for idx in range(0, len(segments), 2):
+        seg = segments[idx]
+        if not seg:
+            continue
+        for pat, repl in _RAI_VISUAL_SUBSTITUTIONS:
+            seg = pat.sub(repl, seg)
+        seg = re.sub(r"\s{2,}", " ", seg)
+        segments[idx] = seg
+    return "".join(segments).strip()
+
+
+def lint_scene_rai_risks(
+    project: dict[str, Any],
+    scene: dict[str, Any],
+    scene_assets: list[dict[str, Any]],
+) -> list[str]:
+    """Return actionable pre-flight Responsible AI warnings before spending a Gemini Omni render call."""
+    rai_warnings: list[str] = []
+    style_guide = project.get("style_guide") or {}
+    style_cfg = project.get("style_config") if isinstance(project.get("style_config"), dict) else {}
+    vis_prompt = str((style_cfg.get("visual") or {}).get("prompt") or style_guide.get("visual_style") or "")
+    is_photoreal = bool(_RAI_PHOTOREAL_STYLE_RE.search(vis_prompt)) and not bool(_RAI_STYLIZED_STYLE_RE.search(vis_prompt))
+
+    raw_action = str(scene.get("action_prompt") or "")
+    # Strip quoted speech before scanning visual descriptions
+    visual_only_action = re.sub(r'("[^"]*"|“[^”]*”)', " ", raw_action)
+    char_assets = [a for a in scene_assets if a.get("kind") == "character"]
+    char_blob = " ".join(
+        f"{a.get('name', '')} {a.get('description', '')}" for a in char_assets
+    )
+
+    if _RAI_HARD_GORE_RE.search(visual_only_action) or _RAI_HARD_GORE_RE.search(char_blob):
+        rai_warnings.append(
+            "RAI pre-flight: Detected blood/injury/violence terms in visual descriptions — automatically softened to PG-13 soot/weather scuffs in the compiled prompt to reduce prohibited_content rejections."
+        )
+    if _RAI_LIKENESS_RE.search(visual_only_action) or _RAI_LIKENESS_RE.search(char_blob):
+        rai_warnings.append(
+            "RAI pre-flight: Celebrity or real-person likeness phrasing detected — describe original everyday facial traits instead so Vertex AI does not block the clip as 'prominent individuals'."
+        )
+    if is_photoreal and char_assets and _RAI_MINOR_CHAR_RE.search(char_blob):
+        rai_warnings.append(
+            "RAI pre-flight: Photorealistic style paired with child/minor character references often trips Vertex AI safety filters — switch Step 2 Visual Style to a stylized illustrated/animated medium."
+        )
+    elif is_photoreal and any(
+        (a.get("character_profile") or {}).get("portrait_media_id") or a.get("media_id")
+        for a in char_assets
+    ):
+        rai_warnings.append(
+            "RAI tip: Photorealistic human face references can occasionally trigger Vertex AI's 'prominent individuals' filter — if blocked, use 'Fix Prompt & Retry' or regenerate the portrait with ordinary non-celebrity / stylized craft."
+        )
+    return rai_warnings
 
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth")
 
@@ -69,19 +204,95 @@ class CompiledScenePrompt:
     ordered_video_media_ids: list[str] = field(default_factory=list)
 
 
+TTS_LEAD_IN_SEC = 0.25
+TTS_BREATH_TAIL_SEC = 0.55
+NARRATION_EST_WPS = 1.95
+MAX_SAFE_SPOKEN_SEC = round(MAX_CLIP_DURATION_SEC - TTS_LEAD_IN_SEC - 0.35, 1)  # 14.4s inside 15s max Omni clip
+
+
 def compute_recommended_duration(
     narration_text: str,
     tts_duration_sec: Optional[float] = None,
-    buffer_sec: float = 1.0,
+    buffer_sec: float = TTS_LEAD_IN_SEC + TTS_BREATH_TAIL_SEC,
+    action_prompt: str = "",
 ) -> int:
-    """Audio-first duration sizing: clamp measured TTS (or word-count estimate) to Gemini Omni's 3s-15s range."""
+    """Audio-first duration sizing: clamp measured TTS (or narration/dialogue word estimate) to Omni's 3s-15s range."""
     if tts_duration_sec is not None and tts_duration_sec > 0:
         raw = math.ceil(tts_duration_sec + buffer_sec)
     else:
-        words = len(re.findall(r"\S+", narration_text or ""))
-        est_audio = words / 2.2 if words > 0 else 6.0
-        raw = math.ceil(est_audio + buffer_sec)
+        narr_words = len(re.findall(r"\S+", narration_text or ""))
+        dialogue_lines = extract_character_dialogue_lines(action_prompt or "")
+        dial_words = sum(len(re.findall(r"\S+", ln)) for ln in dialogue_lines)
+        if narr_words > 0 or dial_words > 0:
+            est_narr = (narr_words / NARRATION_EST_WPS + buffer_sec) if narr_words > 0 else 0.0
+            turn_pause = 0.45 * max(0, len(dialogue_lines) - 1)
+            est_dial = (dial_words / NARRATION_EST_WPS + turn_pause + 1.4) if dial_words > 0 else 0.0
+            raw = math.ceil(max(est_narr, est_dial))
+        else:
+            raw = math.ceil(6.0 + buffer_sec)
     return max(MIN_CLIP_DURATION_SEC, min(MAX_CLIP_DURATION_SEC, int(raw)))
+
+
+def evaluate_narration_fit(
+    narration_text: str,
+    *,
+    duration_sec: int = 10,
+    tts_duration_sec: Optional[float] = None,
+    has_video: bool = False,
+) -> dict[str, Any]:
+    """Evaluate whether a scene's off-screen narration fits cleanly inside its video duration (and Omni's 15s ceiling)."""
+    clean = (narration_text or "").strip()
+    words = len(re.findall(r"\S+", clean))
+    clip_dur = max(MIN_CLIP_DURATION_SEC, min(MAX_CLIP_DURATION_SEC, int(duration_sec or 10)))
+    if not clean:
+        return {
+            "status": "empty",
+            "word_count": 0,
+            "measured_sec": None,
+            "estimated_sec": 0.0,
+            "effective_audio_sec": 0.0,
+            "clip_duration_sec": clip_dur,
+            "effective_limit_sec": clip_dur if has_video else MAX_CLIP_DURATION_SEC,
+            "max_spoken_sec": round(max(2.0, (clip_dur if has_video else MAX_CLIP_DURATION_SEC) - 0.6), 1),
+            "recommended_clip_sec": clip_dur,
+            "overflow_sec": 0.0,
+            "exceeds_max_clip": False,
+            "exceeds_rendered_clip": False,
+            "max_recommended_words": max(5, int((clip_dur - 0.8) * NARRATION_EST_WPS)),
+        }
+
+    estimated_sec = round(words / NARRATION_EST_WPS, 1)
+    measured_sec = round(float(tts_duration_sec), 2) if (tts_duration_sec is not None and float(tts_duration_sec) > 0) else None
+    effective_audio_sec = measured_sec if measured_sec is not None else estimated_sec
+    effective_limit_sec = clip_dur if has_video else MAX_CLIP_DURATION_SEC
+    max_spoken_sec = round(max(2.0, effective_limit_sec - 0.6), 1)
+    overflow_sec = round(max(0.0, effective_audio_sec - max_spoken_sec), 2)
+    exceeds_max_clip = bool(effective_audio_sec > MAX_SAFE_SPOKEN_SEC)
+    exceeds_rendered_clip = bool(has_video and effective_audio_sec > (clip_dur - 0.45))
+    recommended_clip_sec = compute_recommended_duration(clean, tts_duration_sec=measured_sec)
+
+    if exceeds_max_clip or exceeds_rendered_clip or overflow_sec > 0.0:
+        status = "overflow"
+    elif (max_spoken_sec - effective_audio_sec) <= 0.6:
+        status = "tight"
+    else:
+        status = "fits"
+
+    return {
+        "status": status,
+        "word_count": words,
+        "measured_sec": measured_sec,
+        "estimated_sec": estimated_sec,
+        "effective_audio_sec": round(effective_audio_sec, 2),
+        "clip_duration_sec": clip_dur,
+        "effective_limit_sec": effective_limit_sec,
+        "max_spoken_sec": max_spoken_sec,
+        "recommended_clip_sec": recommended_clip_sec,
+        "overflow_sec": overflow_sec,
+        "exceeds_max_clip": exceeds_max_clip,
+        "exceeds_rendered_clip": exceeds_rendered_clip,
+        "max_recommended_words": max(5, int((effective_limit_sec - 0.8) * NARRATION_EST_WPS)),
+    }
 
 
 def sanitize_prompt_text(text: str) -> str:
@@ -121,9 +332,18 @@ def _extract_sequence_and_shots(
             ],
         )
 
+    # Normalize single-line "SEQUENCE: ... Shot 1 [0-5s]: ... Shot 2 [5-10s]: ..." onto distinct lines
+    # so the SEQUENCE header never swallows inline Shot blocks!
+    normalized_multi = re.sub(
+        r"(?<!\n)\s+(?=(?:[-*]\s*)?Shot\s+\d+\b)",
+        "\n",
+        clean_multi,
+        flags=re.IGNORECASE,
+    )
+
     explicit_sequence = ""
     body_lines: list[str] = []
-    for ln in clean_multi.splitlines():
+    for ln in normalized_multi.splitlines():
         if re.match(r"^(?:SEQUENCE|SHOT PLAN)\s*:\s*", ln, re.IGNORECASE):
             val = re.sub(r"^(?:SEQUENCE|SHOT PLAN)\s*:\s*", "", ln, flags=re.IGNORECASE).strip()
             if val:
@@ -475,7 +695,7 @@ def compile_scene_prompt(
     for asset in ordered_assets:
         ordered_asset_ids.append(asset["id"])
         kind = asset.get("kind", "asset")
-        desc = sanitize_prompt_text(asset.get("description", ""))[:140]
+        desc = sanitize_rai_visual_hazards(sanitize_prompt_text(asset.get("description", "")))[:140]
 
         if kind == "character":
             cprof = asset.get("character_profile") if isinstance(asset.get("character_profile"), dict) else {}
@@ -661,10 +881,31 @@ def compile_scene_prompt(
     if video_binding_clauses:
         ref_section.append("- Video reference binding: Use " + "; ".join(video_binding_clauses) + ".")
 
-    # Voice reference locks for speaking characters (@<Voice Name>) & off-screen narrator voiceover overlay
-    raw_action = scene.get("action_prompt") or scene.get("beat_summary") or ""
+    # Hybrid Audio Architecture:
+    # - On-screen character dialogue (@<Voice Name>) ALWAYS lives inside Omni's video prompt for lip-sync & breath timing.
+    # - Off-screen narrator voiceover defaults to "separate_tts" (locked Gemini 3.8 Flash TTS with per-scene emotion control
+    #   mixed cleanly over ducked Omni SFX in Step 5), or optionally "native_omni" if the user toggles native Omni VO.
+    raw_action = sanitize_rai_visual_hazards(scene.get("action_prompt") or scene.get("beat_summary") or "")
+    warnings.extend(lint_scene_rai_risks(project, scene, unique_scene_assets))
     narration_text = sanitize_prompt_text(scene.get("narration_text") or "")
     audio_setup = style_setup.get("audio") if isinstance(style_setup.get("audio"), dict) else {}
+    narration_mode = str(audio_setup.get("narration_mode") or "separate_tts").strip()
+    if narration_mode not in ("separate_tts", "native_omni"):
+        narration_mode = "separate_tts"
+
+    narration_fit = evaluate_narration_fit(
+        narration_text,
+        duration_sec=duration,
+        tts_duration_sec=scene.get("tts_duration_sec"),
+        has_video=bool(scene.get("video_media_id")),
+    )
+    if narration_fit["status"] == "overflow":
+        warnings.append(
+            f"Narration audio ({narration_fit['effective_audio_sec']}s) exceeds "
+            f"{'rendered ' if narration_fit['exceeds_rendered_clip'] else 'max '}"
+            f"{narration_fit['effective_limit_sec']}s clip window by ~{narration_fit['overflow_sec']}s — "
+            f"tighten to ~{narration_fit['max_recommended_words']} words."
+        )
 
     char_voice_entries: list[tuple[str, str, str]] = []
     for asset in unique_scene_assets:
@@ -680,20 +921,34 @@ def compile_scene_prompt(
             char_voice_entries.append((sanitize_prompt_text(asset.get("name") or "Character"), v_name, v_desc))
 
     has_char_dialogue = _scene_has_character_dialogue(raw_action, [vn for _, vn, _ in char_voice_entries])
-    has_narration_overlay = bool(narration_text)
+    uses_at_voice_syntax = bool(
+        re.search(r"\busing\s+@\S+", raw_action, re.IGNORECASE)
+        or any(f"@{vn.lower()}" in raw_action.lower() for _, vn, _ in char_voice_entries)
+    )
+    embed_narration_in_omni = bool(narration_text) and narration_mode == "native_omni"
+
+    if has_char_dialogue and narration_text and narration_mode == "separate_tts":
+        warnings.append(
+            "This scene has both on-screen character dialogue and off-screen narration — clear off-screen narration so the narrator does not talk over the speaking character."
+        )
 
     if has_char_dialogue and char_voice_entries:
-        v_clauses = [f"@{v_name} for {c_name} ({v_desc})" for c_name, v_name, v_desc in char_voice_entries]
-        ref_section.append("- Character voice references: Use " + "; ".join(v_clauses) + ".")
+        if uses_at_voice_syntax:
+            v_clauses = [f"@{v_name} for {c_name} ({v_desc})" for c_name, v_name, v_desc in char_voice_entries]
+            ref_section.append("- Character voice references: Use " + "; ".join(v_clauses) + ".")
+        else:
+            v_clauses = [f"{c_name} speaks with a {v_desc} voice" for c_name, _v_name, v_desc in char_voice_entries]
+            ref_section.append("- Character voice references: " + "; ".join(v_clauses) + ".")
 
     narrator_voice = (
         str(audio_setup.get("voice") or project.get("narrator_voice") or style_guide.get("suggested_narrator_voice") or "Charon").strip()
     )
-    narrator_delivery = sanitize_prompt_text(
+    scene_delivery = sanitize_prompt_text(str(scene.get("narration_delivery") or "")).rstrip(".")
+    narrator_delivery = scene_delivery or sanitize_prompt_text(
         str(audio_setup.get("prompt") or project.get("narrator_style") or style_guide.get("narrator_tone") or "")
     ).rstrip(".")
     narrator_acoustics = _describe_voice_acoustics(narrator_voice, narrator_delivery)
-    if has_narration_overlay:
+    if embed_narration_in_omni:
         ref_section.append(
             f"- Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Use @Narrator {narrator_voice} "
             f"({narrator_acoustics}) strictly as a disembodied voiceover overlay layered over the visuals; "
@@ -775,7 +1030,7 @@ def compile_scene_prompt(
     for blk in shot_blocks:
         shot_section.append(blk)
 
-    if has_narration_overlay:
+    if embed_narration_in_omni:
         shot_section.append(
             "- Off-screen narrator voiceover overlay (VOICE ONLY — narrator NEVER appears on screen; keep on-screen "
             f'characters\' mouths closed unless speaking their own explicit dialogue): Spoken over the visuals using '
@@ -806,17 +1061,28 @@ def compile_scene_prompt(
     if global_audio_style:
         sound_section.append(f"- Overall audio & music style: {global_audio_style}.")
 
-    if has_char_dialogue or has_narration_overlay:
+    if has_char_dialogue or embed_narration_in_omni:
         voice_mix_parts: list[str] = []
         if has_char_dialogue:
-            voice_mix_parts.append(
-                "On-screen character dialogue uses each speaker's locked @<Voice Name> acoustic profile with crisp lip-sync, "
-                "clean turn-taking (brief pause between speakers, silent reactive listener), and zero voice swapping."
-            )
-        if has_narration_overlay:
+            if uses_at_voice_syntax:
+                voice_mix_parts.append(
+                    "On-screen character dialogue uses each speaker's locked @<Voice Name> acoustic profile with crisp lip-sync, "
+                    "clean turn-taking (brief pause between speakers, silent reactive listener), and zero voice swapping."
+                )
+            else:
+                voice_mix_parts.append(
+                    "Every speaking character delivers their quoted lines aloud on screen with crisp, natural lip-sync, "
+                    "matching jaw/breath articulation, distinct vocal timbre, clean turn-taking (brief pause between speakers, "
+                    "silent reactive listener), and natural room acoustics."
+                )
+        if embed_narration_in_omni:
             voice_mix_parts.append(
                 f"Off-screen narration overlay speaks cleanly in @Narrator {narrator_voice} ({narrator_acoustics}) "
                 "strictly as disembodied voiceover (never showing a narrator visually)."
+            )
+        elif narration_text:
+            voice_mix_parts.append(
+                "No off-screen narrator voiceover in the video track (the locked studio narrator voiceover is mixed separately in post-production)."
             )
         voice_mix_parts.append(
             "Gently duck diegetic foley and non-vocal music beneath spoken lines; zero unintended background chatter or gibberish."
@@ -828,8 +1094,8 @@ def compile_scene_prompt(
         )
 
     enabled_rules = [r for r in active_rules if r.get("enabled", True)]
-    if has_char_dialogue or has_narration_overlay:
-        # Filter out legacy speech-prohibiting guardrails so they never contradict explicit character dialogue or narration overlays
+    if has_char_dialogue or embed_narration_in_omni:
+        # Filter out legacy speech-prohibiting guardrails so they never contradict explicit character dialogue or native narration overlays
         enabled_rules = [
             r
             for r in enabled_rules

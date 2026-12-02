@@ -202,6 +202,16 @@ DEFAULT_FAILURE_RULES = [
         ),
     },
     {
+        "category": "character",
+        "symptom": "Vertex AI rejects a scene with 'prominent individuals' or 'prohibited_content' safety error",
+        "rule_instruction": (
+            "Design every character with ordinary, original, non-celebrity facial proportions (never resembling real "
+            "actors, politicians, or public figures); replace blood, bruises, or graphic wounds with PG-13 scuffs, "
+            "soot smudges, or rainwater; render children/minors and shadowy villains in clearly stylized illustration "
+            "or atmospheric silhouettes rather than photorealistic close-up faces."
+        ),
+    },
+    {
         "category": "text",
         "symptom": "On-screen labels drop words, misspell punctuation, or leak reference filenames",
         "rule_instruction": (

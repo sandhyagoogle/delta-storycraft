@@ -1,4 +1,4 @@
-"""Tests for Gemini-adapted runtime skills (17 core + 10 playbooks), Step 2 Style Analyzer & Suggestions, Step 4 Clip QA, and Step 5 Continuity."""
+"""Tests for Gemini-adapted runtime skills (18 core + 10 playbooks), Step 2 Style Analyzer & Suggestions, Step 4 Clip QA, and Step 5 Continuity."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def _sample_png() -> bytes:
 
 def test_all_gemini_adapted_skills_and_playbooks_loaded():
     summary = list_active_skills()
-    assert len(summary["core"]) == len(CORE_SKILLS) == 17
+    assert len(summary["core"]) == len(CORE_SKILLS) == 18
     assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 10
     assert all(s["loaded"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
     assert all(p["loaded"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
@@ -115,9 +115,11 @@ def test_all_gemini_adapted_skills_and_playbooks_loaded():
     assert "Story-Matched Narrator & Character Voice Casting" in planner_ctx
     assert "Character Acting & Physicality Direction" in planner_ctx
     assert "Character Dialogue Voice References & Off-Screen Narration Overlay" in planner_ctx
+    assert "Responsible AI Prompt Craft" in planner_ctx
 
     style_ctx = get_style_suggestion_skill_context("craft_storybook")
     assert "Story-Matched Visual & Temporal Style" in style_ctx
+    assert "Responsible AI Prompt Craft" in style_ctx
     assert "Story-Matched Narrator & Character Voice Casting" in style_ctx
     assert "Craft Storybook" in style_ctx
 
@@ -163,7 +165,7 @@ def test_asset_foundry_applies_nano_banana_location_and_prop_skill_directives():
 def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_skills_studio: Path):
     with TestClient(app) as client:
         health = client.get("/api/health").json()
-        assert len(health["skills"]["core"]) == 17
+        assert len(health["skills"]["core"]) == 18
         assert len(health["skills"]["playbooks"]) == 10
 
         sess = client.get("/api/auth/session").json()
@@ -441,7 +443,8 @@ def test_narrator_voice_style_excluded_from_omni_and_revoice_invalidates_stale_f
         ).lower()
         assert "fairytale storyteller" not in music_line
         assert "rhythmic cadence" not in music_line
-        assert "off-screen narrator voiceover overlay (voice only" in s1["compiled_prompt"].lower()
+        assert ws["style_config"]["audio"]["narration_mode"] == "separate_tts"
+        assert "no spoken dialogue. no voiceover narration." in s1["compiled_prompt"].lower()
         assert "rigidly anchored in world space" in s1["compiled_prompt"].lower()
         assert "visible physical cause" in s1["compiled_prompt"].lower()
 
@@ -496,7 +499,7 @@ def test_story_inspired_visual_temporal_and_narrator_voice_casting(isolated_skil
         assert hp_cfg["visual"]["suggestion_note"]
         assert hp_cfg["temporal"]["suggestion_note"]
         assert hp_cfg["audio"]["suggestion_note"]
-        # Non-vocal soundscape reaches Overall audio & music style, while narrator delivery stays strictly in off-screen overlay
+        # Non-vocal soundscape reaches Overall audio & music style, while narrator delivery stays on Separate Studio TTS
         s1_prompt = hp_ws["scenes"][0]["compiled_prompt"].lower()
         hp_music_line = next(
             (ln for ln in hp_ws["scenes"][0]["compiled_prompt"].splitlines() if "Overall audio & music style:" in ln),
@@ -504,8 +507,8 @@ def test_story_inspired_visual_temporal_and_narrator_voice_casting(isolated_skil
         ).lower()
         assert "celesta" in hp_music_line or "legato strings" in hp_music_line
         assert "conspiratorial" not in hp_music_line
-        assert "@narrator orus" in s1_prompt
-        assert "never depict a narrator, storyteller host" in s1_prompt
+        assert hp_cfg["audio"]["narration_mode"] == "separate_tts"
+        assert "no spoken dialogue. no voiceover narration." in s1_prompt
 
         # 2. Tech explainer script: Google Cloud Workflows -> 2D motion graphics, 2s snap-in temporal, Leda narrator
         gcp_proj = client.post(
@@ -660,7 +663,7 @@ def test_per_card_style_prompt_regeneration_and_steering(isolated_skills_studio:
             "",
         ).lower()
         assert "bedtime" not in aud_music_line
-        assert "@narrator aoede" in ws_after_aud["scenes"][0]["compiled_prompt"].lower()
+        assert "no spoken dialogue. no voiceover narration." in ws_after_aud["scenes"][0]["compiled_prompt"].lower()
 
         # 5. Invalid target rejected cleanly (422)
         r_bad = client.post(
@@ -721,6 +724,7 @@ def test_temporal_prompt_skills_and_zero_jump_cut_sanitizer(isolated_skills_stud
         "omni-cinematic-direction",
         "camera-direction",
         "causal-physics-world-lock",
+        "rai-safe-prompt-craft",
     }
     tmp_ctx = get_style_suggestion_skill_context("craft_storybook", target="temporal")
     assert "Camera Safety Rule" in tmp_ctx
@@ -1274,9 +1278,9 @@ def test_character_voice_dialogue_and_offscreen_narration_overlay():
 
     skill_txt = get_voice_dialogue_skill_text()
     assert "@Juliet Achernar Custom" in skill_txt
-    assert "Off-Screen Narrator Voiceover Overlay" in skill_txt
+    assert "Off-Screen Narrator Voiceover" in skill_txt
 
-    project = {
+    project_hybrid = {
         "narrator_voice": "Orus",
         "narrator_style": "Warm, resonant British classic storyteller",
         "style_guide": {"visual_style": "Candlelit Renaissance 35mm cinema"},
@@ -1286,8 +1290,19 @@ def test_character_voice_dialogue_and_offscreen_narration_overlay():
             "audio": {
                 "source_type": "prompt",
                 "voice": "Orus",
+                "narration_mode": "separate_tts",
                 "prompt": "Warm, resonant British classic storyteller",
                 "soundscape_hint": "Subtle solo cello and distant courtyard wind",
+            },
+        },
+    }
+    project_native_omni = {
+        **project_hybrid,
+        "style_config": {
+            **project_hybrid["style_config"],
+            "audio": {
+                **project_hybrid["style_config"]["audio"],
+                "narration_mode": "native_omni",
             },
         },
     }
@@ -1327,10 +1342,10 @@ def test_character_voice_dialogue_and_offscreen_narration_overlay():
         "rule_instruction": "Keep resting table props rigidly world-locked.",
     }
 
-    # 1. Two-speaker @Voice character dialogue + off-screen narrator overlay
     scene_spoken = {
         "duration_sec": 10,
         "narration_text": "Behind locked chapel doors, the secret bargain was sealed at midnight.",
+        "narration_delivery": "Hushed, intimate, suspenseful whisper with slow dramatic pauses",
         "action_prompt": (
             'Warm candlelit medium two-shot across the oak table. Juliet lifts the glowing cobalt phial steadily '
             'while the elderly monk presses his hand firmly over the wax-sealed parchment scroll beside them; '
@@ -1340,37 +1355,714 @@ def test_character_voice_dialogue_and_offscreen_narration_overlay():
         ),
         "audio_prompt": "Soft candle crackle and parchment rustle beneath the dialogue",
     }
-    compiled = compile_scene_prompt(project, scene_spoken, style_key, [juliet, friar], [legacy_silent_rule, normal_rule])
-    p = compiled.compiled_prompt
 
-    # Character voice references & acoustic profiles bound in REFERENCES
-    assert "Character voice references:" in p
-    assert "@Juliet Achernar Custom for Juliet (Female, soft, high pitch;" in p
-    assert "@Friar Algenib Custom for Friar (Male, gravelly, low pitch;" in p
-    # Exact quoted dialogue preserved in EACH SHOT
-    assert 'Juliet speaks steadily using @Juliet Achernar Custom: "Give it to me, Father. Fear shall not keep us apart."' in p
-    assert '@Friar Algenib Custom: "My courier rides to Romeo at once with every word of this plan."' in p
-    # Off-screen narrator overlay strictly VOICE ONLY — NEVER ON SCREEN
-    assert "Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Use @Narrator Orus" in p
-    assert "NEVER depict a narrator, storyteller host" in p
-    assert 'Off-screen narrator voiceover overlay (VOICE ONLY — narrator NEVER appears on screen' in p
-    assert '"Behind locked chapel doors, the secret bargain was sealed at midnight."' in p
-    # Contradictory legacy "No spoken dialogue" rule filtered out while normal rule kept!
-    assert "No spoken dialogue. No voiceover narration." not in p
-    assert "Keep resting table props rigidly world-locked." in p
-    assert "crisp lip-sync, clean turn-taking" in p
+    # 1A. Default Hybrid Split (separate_tts): on-screen @Voice character dialogue stays in Omni,
+    # while off-screen narration stays cleanly on the separate Studio TTS track!
+    compiled_hybrid = compile_scene_prompt(
+        project_hybrid, scene_spoken, style_key, [juliet, friar], [legacy_silent_rule, normal_rule]
+    )
+    ph = compiled_hybrid.compiled_prompt
+    assert "Character voice references:" in ph
+    assert "@Juliet Achernar Custom for Juliet (Female, soft, high pitch;" in ph
+    assert "@Friar Algenib Custom for Friar (Male, gravelly, low pitch;" in ph
+    assert 'Juliet speaks steadily using @Juliet Achernar Custom: "Give it to me, Father. Fear shall not keep us apart."' in ph
+    assert "Off-screen narrator voiceover overlay" not in ph
+    assert "No off-screen narrator voiceover in the video track" in ph
+    assert "No spoken dialogue. No voiceover narration." not in ph
+    assert "Keep resting table props rigidly world-locked." in ph
+    assert "crisp lip-sync, clean turn-taking" in ph
 
-    # 2. Pure speech-free scene still preserves "No spoken dialogue. No voiceover narration."
-    scene_silent = {
-        "duration_sec": 6,
-        "narration_text": "",
+    # 1B. Optional Native Omni VO mode: embeds @Narrator Orus with per-scene emotion direction (VOICE ONLY — NEVER ON SCREEN)
+    compiled_native = compile_scene_prompt(
+        project_native_omni, scene_spoken, style_key, [juliet, friar], [legacy_silent_rule, normal_rule]
+    )
+    pn = compiled_native.compiled_prompt
+    assert "Character voice references:" in pn
+    assert "Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Use @Narrator Orus" in pn
+    assert "Hushed, intimate, suspenseful whisper" in pn
+    assert "NEVER depict a narrator, storyteller host" in pn
+    assert 'Off-screen narrator voiceover overlay (VOICE ONLY — narrator NEVER appears on screen' in pn
+    assert '"Behind locked chapel doors, the secret bargain was sealed at midnight."' in pn
+    assert "No spoken dialogue. No voiceover narration." not in pn
+
+    # 2. Pure narrator scene in Hybrid Split stays speech-free in Omni so locked Studio TTS mixes cleanly
+    scene_narr_only = {
+        "duration_sec": 8,
+        "narration_text": "Outside the chapel walls, the night wind swept across Verona.",
         "action_prompt": "Slow dolly across the empty candlelit oak table as wax drips down the candlestick.",
         "audio_prompt": "Quiet room tone and soft candle crackle",
     }
-    compiled_silent = compile_scene_prompt(project, scene_silent, style_key, [juliet], [normal_rule])
-    assert "No spoken dialogue. No voiceover narration." in compiled_silent.compiled_prompt
-    assert "Character voice references:" not in compiled_silent.compiled_prompt
-    assert "Off-screen narrator voiceover overlay" not in compiled_silent.compiled_prompt
+    compiled_narr_only = compile_scene_prompt(project_hybrid, scene_narr_only, style_key, [juliet], [normal_rule])
+    assert "No spoken dialogue. No voiceover narration." in compiled_narr_only.compiled_prompt
+    assert "Character voice references:" not in compiled_narr_only.compiled_prompt
+    assert "Off-screen narrator voiceover overlay" not in compiled_narr_only.compiled_prompt
+
+
+def test_batch_job_queue_metadata_and_orphan_recovery(isolated_skills_studio: Path):
+    """Batch generation jobs must persist per-item queued/running/completed metadata and orphan recovery must reset stale jobs."""
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "title": "Queue Clarity Test",
+                "premise": "A clockmaker fixes a brass tower clock before midnight.",
+                "skip_intake_questions": True,
+            },
+        ).json()["project"]
+        pid = proj["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+
+        ws0 = client.get(f"/api/projects/{pid}").json()
+        assets = [a for a in ws0["assets"] if a["kind"] != "style_key"]
+        scenes = ws0["scenes"]
+        assert len(assets) >= 1 and len(scenes) >= 1
+
+        # 1. Asset batch exposes initial queued_ids + item_modes immediately on spawn
+        r_ab = client.post(f"/api/projects/{pid}/assets/generate-all", headers=headers, json={})
+        assert r_ab.status_code == 200
+        ab_job = r_ab.json()["job"]
+        assert ab_job["job_type"] == "asset_batch"
+        assert isinstance(ab_job.get("meta"), dict)
+        assert ab_job["meta"]["total"] == len(assets)
+        assert set(ab_job["meta"]["queued_ids"]) == {a["id"] for a in assets}
+        assert "item_modes" in ab_job["meta"]
+
+        # Wait for asset_batch to finish and confirm completed_ids populated and queued_ids drained
+        done_ab = _wait_for(
+            lambda: next(
+                (
+                    j
+                    for j in client.get(f"/api/projects/{pid}").json()["jobs"]
+                    if j["id"] == ab_job["id"] and j["status"] in ("completed", "failed")
+                ),
+                None,
+            ),
+            timeout_sec=25.0,
+        )
+        assert done_ab["status"] == "completed"
+        assert done_ab["meta"]["queued_ids"] == []
+        assert done_ab["meta"]["running_ids"] == []
+        assert set(done_ab["meta"]["completed_ids"]) == {a["id"] for a in assets}
+
+        # 2. Character single-mode job exposes mode metadata
+        char_asset = next(a for a in assets if a["kind"] == "character")
+        r_cp = client.post(
+            f"/api/projects/{pid}/assets/{char_asset['id']}/generate-character",
+            headers=headers,
+            json={"mode": "portrait"},
+        )
+        assert r_cp.status_code == 200
+        cp_job = r_cp.json()["job"]
+        assert cp_job["meta"]["mode"] == "portrait"
+        _wait_for(
+            lambda: next(
+                (
+                    j
+                    for j in client.get(f"/api/projects/{pid}").json()["jobs"]
+                    if j["id"] == cp_job["id"] and j["status"] in ("completed", "failed")
+                ),
+                None,
+            ),
+            timeout_sec=15.0,
+        )
+
+        # 3. TTS batch and Scene batch expose per-scene queued_ids -> completed_ids
+        r_tb = client.post(f"/api/projects/{pid}/scenes/tts-all", headers=headers, json={})
+        assert r_tb.status_code == 200
+        tb_job = r_tb.json()["job"]
+        assert tb_job["job_type"] == "tts_batch"
+        assert len(tb_job["meta"]["queued_ids"]) >= 1
+        done_tb = _wait_for(
+            lambda: next(
+                (
+                    j
+                    for j in client.get(f"/api/projects/{pid}").json()["jobs"]
+                    if j["id"] == tb_job["id"] and j["status"] in ("completed", "failed")
+                ),
+                None,
+            ),
+            timeout_sec=20.0,
+        )
+        assert done_tb["status"] == "completed"
+        assert done_tb["meta"]["queued_ids"] == []
+        assert len(done_tb["meta"]["completed_ids"]) == tb_job["meta"]["total"]
+
+        r_sb = client.post(f"/api/projects/{pid}/scenes/generate-all", headers=headers, json={})
+        assert r_sb.status_code == 200
+        sb_job = r_sb.json()["job"]
+        assert sb_job["job_type"] == "scene_batch"
+        assert set(sb_job["meta"]["queued_ids"]) == {s["id"] for s in scenes}
+        done_sb = _wait_for(
+            lambda: next(
+                (
+                    j
+                    for j in client.get(f"/api/projects/{pid}").json()["jobs"]
+                    if j["id"] == sb_job["id"] and j["status"] in ("completed", "failed")
+                ),
+                None,
+            ),
+            timeout_sec=30.0,
+        )
+        assert done_sb["status"] == "completed"
+        assert done_sb["meta"]["queued_ids"] == []
+        assert set(done_sb["meta"]["completed_ids"]) == {s["id"] for s in scenes}
+
+        # 4. Orphan job & scene recovery cleans up stale in-flight records from a prior process
+        from app.db import db
+
+        stale_job = db.create_job(pid, "scene_video", target_id=scenes[0]["id"], message="Stale running")
+        db.update_job(stale_job["id"], status="running", progress_pct=40)
+        db.update_scene(scenes[0]["id"], video_media_id=None, status="generating")
+        recovered = db.recover_orphaned_jobs()
+        assert recovered >= 1
+        jobs_after = db.list_jobs(pid, limit=10)
+        stale_after = next(j for j in jobs_after if j["id"] == stale_job["id"])
+        assert stale_after["status"] == "failed"
+        assert "restart" in stale_after["error_public"].lower()
+        sc_after = db.get_scene(scenes[0]["id"])
+        assert sc_after is not None and sc_after["status"] == "failed"
+
+
+def test_frontend_queued_vs_action_needed_ui_and_security_invariants():
+    """Frontend JS/CSS must clearly render queued/generating/action-needed states with zero innerHTML or inline styles."""
+    root = Path(__file__).resolve().parent.parent
+    app_js = (root / "app" / "static" / "js" / "app.js").read_text(encoding="utf-8")
+    styles_css = (root / "app" / "static" / "styles.css").read_text(encoding="utf-8")
+    index_html = (root / "app" / "static" / "index.html").read_text(encoding="utf-8")
+
+    # Strict secure-web DOM invariants
+    assert ".innerHTML" not in app_js
+    assert ".outerHTML" not in app_js
+    assert "insertAdjacentHTML" not in app_js
+    assert "style=" not in index_html
+
+    # Status engine & UI components present across Steps 2-5
+    for symbol in (
+        "getStyleMediaStatus",
+        "getAssetMediaStatus",
+        "getSceneMediaStatus",
+        "getAssembleMediaStatus",
+        "buildMediaStatusBlock",
+        "buildMediaBusyOverlay",
+        "syncJobStateFromWorkspace",
+        "Action Needed",
+        "no action needed",
+        "Needs Render",
+    ):
+        assert symbol in app_js, f"Missing expected status helper/label in app.js: {symbol}"
+
+    for css_cls in (
+        ".badge-running",
+        ".badge-queued",
+        ".badge-action",
+        ".status-spinner",
+        ".status-dot-queued",
+        ".media-status-block",
+        ".media-busy-overlay",
+        ".narration-mode-box",
+        ".audio-overflow-banner",
+        ".emotion-dir-box",
+    ):
+        assert css_cls in styles_css, f"Missing expected status CSS class in styles.css: {css_cls}"
+
+
+def test_hybrid_audio_overflow_guard_tighten_and_per_scene_emotion(isolated_skills_studio: Path):
+    """Verify Step 1 auto-fit word budget, self-healing TTS & Render auto-fit, per-scene emotion, one-off Tighten, and zero-truncation assembly."""
+    from app.services.assembler import assemble_project_film
+    from app.services.planner import MAX_BLUEPRINT_NARRATION_WORDS, _enforce_blueprint_narration_budgets
+    from app.services.scene_studio import generate_scene_video
+
+    # 0. Step 1 post-blueprint guard guarantees no scene exceeds MAX_BLUEPRINT_NARRATION_WORDS (21 words)
+    long_narration = (
+        "Across the towering granite cliffs where iron waves crashed relentlessly beneath a black winter sky, "
+        "the elderly lighthouse keeper climbed every spiral iron stair carrying the heavy brass oil lantern "
+        "while distant cargo ships searched desperately through the blinding fog for one single guiding beam of golden light."
+    )
+    enforced_bp = _enforce_blueprint_narration_budgets(
+        {"scenes": [{"title": "Storm", "narration_text": long_narration}]}
+    )
+    assert len(enforced_bp["scenes"][0]["narration_text"].split()) <= MAX_BLUEPRINT_NARRATION_WORDS
+
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "title": "Hybrid Audio Timing Test",
+                "premise": "A lighthouse keeper lights the brass beacon during a raging midnight storm.",
+                "skip_intake_questions": True,
+            },
+        ).json()["project"]
+        pid = proj["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+
+        ws0 = client.get(f"/api/projects/{pid}").json()
+        assert ws0["style_config"]["audio"]["narration_mode"] == "separate_tts"
+        assert all(len((s.get("narration_text") or "").split()) <= MAX_BLUEPRINT_NARRATION_WORDS for s in ws0["scenes"])
+        sc0 = ws0["scenes"][0]
+        sid = sc0["id"]
+        assert "audio_fit" in sc0
+
+        # 1. Per-scene emotion direction saves cleanly and feeds directly into Studio TTS delivery
+        custom_emotion = "Hushed, breathless, urgent whisper with sharp pauses"
+        r_upd = client.post(
+            f"/api/projects/{pid}/scenes/{sid}/update",
+            headers=headers,
+            json={"narration_delivery": custom_emotion},
+        )
+        assert r_upd.status_code == 200
+        assert r_upd.json()["scene"]["narration_delivery"] == custom_emotion
+
+        r_tts = client.post(f"/api/projects/{pid}/scenes/{sid}/tts", headers=headers, json={})
+        assert r_tts.status_code == 200
+        assert r_tts.json()["effective_delivery"] == custom_emotion
+        assert r_tts.json()["audio_fit"]["status"] in ("fits", "tight")
+
+        # 2. If a user manually pastes overly long narration (> 15s) on an unrendered scene,
+        # Voiceover (TTS) auto-fits seamlessly without requiring a separate manual tighten step!
+        r_long = client.post(
+            f"/api/projects/{pid}/scenes/{sid}/update",
+            headers=headers,
+            json={"narration_text": long_narration},
+        )
+        assert r_long.status_code == 200
+        long_fit = r_long.json()["scene"]["audio_fit"]
+        assert long_fit["status"] == "overflow"
+        assert long_fit["exceeds_max_clip"] is True
+
+        r_auto_tts = client.post(f"/api/projects/{pid}/scenes/{sid}/tts", headers=headers, json={})
+        assert r_auto_tts.status_code == 200
+        assert r_auto_tts.json()["auto_tightened"] is True
+        assert r_auto_tts.json()["audio_fit"]["exceeds_max_clip"] is False
+        assert r_auto_tts.json()["audio_fit"]["status"] in ("fits", "tight")
+
+        # 3. Even if an older project already has an overflowing narration/WAV saved, Render auto-fits & succeeds seamlessly!
+        from app.db import db
+
+        db.update_scene(sid, narration_text=long_narration, tts_duration_sec=22.4, duration_sec=15)
+        vid_res = generate_scene_video(pid, sid)
+        assert vid_res["scene"]["video_media_id"]
+        sc_rendered = db.get_scene(sid)
+        assert sc_rendered is not None
+        assert len(sc_rendered["narration_text"].split()) <= MAX_BLUEPRINT_NARRATION_WORDS
+        assert (sc_rendered.get("tts_duration_sec") or 0) <= 14.4
+
+        # 4. One-off manual Tighten-to-Fit (enforces CSRF) remains available when editing after video render
+        assert client.post(f"/api/projects/{pid}/scenes/{sid}/tighten-narration", json={}).status_code == 403
+        db.update_scene(sid, duration_sec=6)
+        client.post(
+            f"/api/projects/{pid}/scenes/{sid}/update",
+            headers=headers,
+            json={"narration_text": long_narration},
+        )
+        r_tight = client.post(
+            f"/api/projects/{pid}/scenes/{sid}/tighten-narration",
+            headers=headers,
+            json={"revoice": True},
+        )
+        assert r_tight.status_code == 200
+        tight_body = r_tight.json()
+        assert tight_body["new_word_count"] < tight_body["old_word_count"]
+        assert tight_body["audio_fit"]["exceeds_max_clip"] is False
+
+        # 5. Zero-truncation assembly safety net: even if a longer TTS is generated AFTER a short 4s video exists,
+        # assembly extends closing frame cleanly so final duration >= TTS length (never chops narrator mid-word!)
+        db.update_scene(sid, duration_sec=4)
+        client.post(
+            f"/api/projects/{pid}/scenes/{sid}/update",
+            headers=headers,
+            json={"narration_text": "The golden beam sweeps across the raging midnight sea and guides every lost ship safely home."},
+        )
+        r_tts2 = client.post(f"/api/projects/{pid}/scenes/{sid}/tts", headers=headers, json={})
+        assert r_tts2.status_code == 200
+        tts_len = r_tts2.json()["tts_duration_sec"]
+        assert r_tts2.json()["scene"]["duration_sec"] == 4  # never stretched existing video silently
+        assert r_tts2.json()["audio_fit"]["exceeds_rendered_clip"] is True
+
+        asm = assemble_project_film(pid, crossfade_sec=0.0, include_subtitles=True)
+        assert asm["total_duration_sec"] >= min(8.5, tts_len)
+
+        # 6. Batch Tighten All endpoint tightens every overflowing scene in one click
+        sc1 = ws0["scenes"][1]
+        client.post(
+            f"/api/projects/{pid}/scenes/{sc1['id']}/update",
+            headers=headers,
+            json={"narration_text": long_narration},
+        )
+        assert client.post(f"/api/projects/{pid}/scenes/tighten-all", json={}).status_code == 403
+        r_tall = client.post(f"/api/projects/{pid}/scenes/tighten-all", headers=headers, json={})
+        assert r_tall.status_code == 200
+        tall_job = r_tall.json()["job"]
+        assert tall_job["job_type"] == "tighten_batch"
+        assert sc1["id"] in tall_job["meta"]["queued_ids"]
+        done_tall = _wait_for(
+            lambda: next(
+                (
+                    j
+                    for j in client.get(f"/api/projects/{pid}").json()["jobs"]
+                    if j["id"] == tall_job["id"] and j["status"] in ("completed", "failed")
+                ),
+                None,
+            ),
+            timeout_sec=20.0,
+        )
+        assert done_tall["status"] == "completed"
+        ws_after_tall = client.get(f"/api/projects/{pid}").json()
+        sc1_after = next(s for s in ws_after_tall["scenes"] if s["id"] == sc1["id"])
+        assert sc1_after["audio_fit"]["exceeds_max_clip"] is False
+
+        # 7. Step 2 toggle switches cleanly between separate_tts and native_omni and recompiles scenes
+        r_mode = client.post(
+            f"/api/projects/{pid}/styles/update",
+            headers=headers,
+            json={"narration_mode": "native_omni"},
+        )
+        assert r_mode.status_code == 200
+        assert r_mode.json()["style_config"]["audio"]["narration_mode"] == "native_omni"
+        sc_after = db.get_scene(sid)
+        assert sc_after is not None
+        assert "Off-screen narrator voiceover overlay" in sc_after["compiled_prompt"]
+
+        # 8. Error-aware prompt fixer (enforces CSRF, diagnoses prominent-individual error, detaches unverified char ref)
+        assert client.post(f"/api/projects/{pid}/scenes/{sc1['id']}/fix-render-error", json={}).status_code == 403
+        r_fix = client.post(
+            f"/api/projects/{pid}/scenes/{sc1['id']}/fix-render-error",
+            headers=headers,
+            json={
+                "error_message": "This input contains certain prominent individuals (prohibited_content)",
+                "regenerate_immediately": False,
+            },
+        )
+        assert r_fix.status_code == 200
+        fix_body = r_fix.json()
+        assert fix_body["diagnosis"]
+        assert "Shot 1" in fix_body["scene"]["compiled_prompt"]
+        assert "- Action: \n" not in fix_body["scene"]["compiled_prompt"]
+
+
+def test_natural_character_dialogue_compilation_duration_srt_and_legacy_rule_retirement(
+    isolated_skills_studio: Path,
+):
+    """Natural-language character dialogue (without @ tokens) compiles with lip-sync, sizes clips,
+    captions SRT when narration is empty, flags narrator overlap, and retires legacy 'No spoken dialogue' DB rules."""
+    from app.db import db
+    from app.services.assembler import build_srt_text
+    from app.services.prompt_compiler import (
+        compile_scene_prompt,
+        compute_recommended_duration,
+        evaluate_scene_dialogue,
+    )
+
+    # 1. Legacy global 'No spoken dialogue' rule is automatically retired on db.init()
+    legacy = db.create_rule(
+        category="audio",
+        symptom="In-video speech clashes with narrator",
+        rule_instruction="Explicitly append 'No spoken dialogue. No voiceover narration.' so TTS mixes cleanly.",
+        scope="global",
+    )
+    assert legacy["enabled"] is True
+    db.init()
+    refreshed = next(r for r in db.list_rules() if r["id"] == legacy["id"])
+    assert refreshed["enabled"] is False
+
+    # 2. Natural-language dialogue (without @) compiles with voice lock + lip-sync and NO 'No spoken dialogue'
+    project = {
+        "pacing_template": "educational_explainer",
+        "narrator_voice": "Orus",
+        "style_guide": {"visual_style": "Warm cinematic storybook"},
+        "style_config": {"audio": {"voice": "Orus", "narration_mode": "separate_tts"}},
+    }
+    style_key = {"id": "sk", "kind": "style_key", "name": "Master Style Key", "media_id": "m_sk"}
+    ron = {
+        "id": "c_ron",
+        "kind": "character",
+        "name": "Ron Weasley",
+        "description": "Red-haired boy in Hogwarts robes",
+        "media_id": "m_ron",
+        "character_profile": {
+            "base_voice": "Puck",
+            "performance_style": "Cheerful, upbeat young British boy",
+        },
+    }
+    hermione = {
+        "id": "c_her",
+        "kind": "character",
+        "name": "Hermione Granger",
+        "description": "Clever girl holding a green book",
+        "media_id": "m_her",
+        "character_profile": {
+            "base_voice": "Autonoe",
+            "performance_style": "Bright, articulate curious young witch",
+        },
+    }
+    action = (
+        "SEQUENCE: Single continuous two-shot inside the sunlit Hogwarts Express compartment.\n"
+        'Shot 1 [0-6s]: Start frame: Ron sits across from Harry. Action: Ron grins warmly and says: '
+        '"I am Ron Weasley. First year at Hogwarts too?" Ends on: Ron nods cheerfully.\n'
+        'Shot 2 [6-12s]: Start frame: Hermione steps into the doorway holding her green book. Action: '
+        'Hermione smiles brightly and replies: "I am Hermione Granger! Ready for an unforgettable year?" '
+        "Ends on: All three share warm eye contact."
+    )
+    scene_pure_dialogue = {
+        "duration_sec": 12,
+        "narration_text": "",
+        "action_prompt": action,
+        "audio_prompt": "Gentle train wheel clack, Ron and Hermione speaking clearly over soft acoustic strings",
+    }
+    compiled = compile_scene_prompt(project, scene_pure_dialogue, style_key, [ron, hermione], [])
+    p = compiled.compiled_prompt
+    assert "Character voice references: Ron Weasley speaks with a Male, upbeat, mid pitch; Cheerful, upbeat young British boy voice;" in p
+    assert "Hermione Granger speaks with a Female, bright, high pitch; Bright, articulate curious young witch voice." in p
+    assert "crisp, natural lip-sync" in p
+    assert "No spoken dialogue. No voiceover narration." not in p
+    assert "@" not in p  # Pure natural language, no Flow-only @ tokens
+
+    # 3. Dialogue duration sizing & SRT fallback captions work when narration_text is empty
+    dur = compute_recommended_duration("", action_prompt=action)
+    assert 10 <= dur <= 15
+    dial_info = evaluate_scene_dialogue(action, "")
+    assert dial_info["has_dialogue"] is True
+    assert len(dial_info["dialogue_lines"]) == 2
+    assert dial_info["overlap_warning"] is False
+
+    srt = build_srt_text([scene_pure_dialogue])
+    assert "I am Ron Weasley" in srt
+    assert "I am Hermione Granger" in srt
+
+    # 4. Overlap warning triggers when BOTH on-screen dialogue AND off-screen narration are present
+    scene_overlap = {**scene_pure_dialogue, "narration_text": "Meanwhile on the train, Harry makes new friends."}
+    compiled_ov = compile_scene_prompt(project, scene_overlap, style_key, [ron, hermione], [])
+    assert any("talk over the speaking character" in w for w in compiled_ov.warnings)
+    assert evaluate_scene_dialogue(action, scene_overlap["narration_text"])["overlap_warning"] is True
+
+
+def test_rai_safe_prompt_craft_skill_sanitizer_and_preflight_linter():
+    """Verify rai-safe-prompt-craft softens gore descriptors (without altering dialogue), flags RAI risks
+    pre-flight, and enforces ordinary non-celebrity portraits in character asset directives."""
+    from app.services.prompt_compiler import (
+        compile_scene_prompt,
+        lint_scene_rai_risks,
+        sanitize_rai_visual_hazards,
+    )
+    from app.services.skill_registry import get_asset_kind_directive, get_rai_safety_skill_text
+
+    # 1. Core skill text & Step 3 character directive carry prominent-individual & gore prevention rules
+    skill_txt = get_rai_safety_skill_text()
+    assert "Certain Prominent Individuals" in skill_txt
+    assert "prohibited_content" in skill_txt
+    char_dir = get_asset_kind_directive("character")
+    assert "non-celebrity" in char_dir.lower()
+    assert "blood" in char_dir.lower()
+
+    # 2. Sanitizer softens blood/bruise visual descriptors while preserving quoted character dialogue verbatim
+    raw = (
+        'Shot 1 [0-6s]: Apex stands in the rain with a thin vertical line of dried blood near his temple '
+        'and a fresh bruise on his cheek. He says grimly: "I shed blood to save this city."'
+    )
+    cleaned = sanitize_rai_visual_hazards(raw)
+    assert "dried blood" not in cleaned.lower()
+    assert "fresh bruise" not in cleaned.lower()
+    assert "soot" in cleaned.lower()
+    assert '"I shed blood to save this city."' in cleaned
+
+    # 3. Pre-flight linter catches photorealistic + human portrait / blood / likeness / photoreal minor risks
+    photoreal_project = {
+        "pacing_template": "microdrama_series",
+        "style_guide": {"visual_style": "Gritty 35mm anamorphic neo-noir cinema at night"},
+        "style_config": {"visual": {"prompt": "Gritty 35mm anamorphic neo-noir cinema at night"}},
+    }
+    style_key = {"id": "sk", "kind": "style_key", "name": "Master Style Key", "media_id": "m_sk"}
+    apex = {
+        "id": "c_apex",
+        "kind": "character",
+        "name": "Apex",
+        "description": "Weary superhero with a thin vertical line of dried blood near his temple, looks like Henry Cavill",
+        "media_id": "m_apex",
+        "character_profile": {"portrait_media_id": "m_apex"},
+    }
+    scene_risky = {
+        "duration_sec": 10,
+        "narration_text": "",
+        "action_prompt": "Shot 1 [0-10s]: Apex stands on the rooftop with dried blood on his cheek.",
+        "audio_prompt": "Rain drizzle on concrete",
+    }
+    rai_warns = lint_scene_rai_risks(photoreal_project, scene_risky, [apex])
+    assert any("blood/injury" in w.lower() for w in rai_warns)
+    assert any("likeness" in w.lower() for w in rai_warns)
+    assert any("prominent individuals" in w.lower() for w in rai_warns)
+
+    # Compiled prompt automatically softens raw gore phrasing out of character & action text
+    compiled = compile_scene_prompt(photoreal_project, scene_risky, style_key, [apex], [])
+    assert "dried blood" not in compiled.compiled_prompt.lower()
+    assert any("RAI pre-flight" in w for w in compiled.warnings)
+
+    # Photorealistic + child/minor character triggers explicit minor-stylization warning
+    child_asset = {
+        "id": "c_kid",
+        "kind": "character",
+        "name": "Leo",
+        "description": "Four-year-old boy wearing a yellow backpack",
+        "media_id": "m_kid",
+        "character_profile": {"portrait_media_id": "m_kid"},
+    }
+    minor_warns = lint_scene_rai_risks(
+        photoreal_project,
+        {"action_prompt": "Shot 1 [0-8s]: Leo walks along the porch."},
+        [child_asset],
+    )
+    assert any("child/minor" in w.lower() for w in minor_warns)
+
+
+def test_scene_video_auto_self_heals_on_prominent_individuals_rejection(
+    isolated_skills_studio: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """When Gemini Omni raises 400 prohibited_content / prominent individuals, generate_scene_video()
+    must automatically apply rai-safe-prompt-craft repair, detach unverified character face refs, and retry once."""
+    from app.db import db
+    from app.services import scene_studio
+    from app.services.assembler import render_mock_scene_mp4
+
+    proj = db.create_project(
+        title="Auto Heal RAI Film",
+        premise="A neo-noir hero confronts an adjuster on a rainy rooftop.",
+        audience="Adults",
+        target_duration_sec=30,
+        aspect_ratio="16:9",
+        resolution="720p",
+        pacing_template="microdrama_series",
+        narrator_voice="Orus",
+        narrator_style="Steady",
+        intake_questions=[],
+    )
+    pid = proj["id"]
+    sk = db.create_asset(pid, "style_key", "Master Style Key", "Neo-noir rain", "Neo-noir")
+    loc = db.create_asset(pid, "location", "Rain Rooftop", "Concrete rooftop", "Rooftop")
+    char = db.create_asset(pid, "character", "Vance", "Mid-40s man in dark suit", "Suit portrait")
+
+    sample_png = _sample_png()
+    storage = scene_studio.get_media_storage()
+    for a in (sk, loc, char):
+        fn = storage.put_bytes(sample_png, ".png", mime_type="image/png")
+        m = db.create_media_file(pid, fn, "image/png", len(sample_png))
+        db.update_asset(a["id"], media_id=m["id"], approved=1)
+    db.update_project_fields(pid, style_key_asset_id=sk["id"])
+
+    sc = db.create_scene(
+        project_id=pid,
+        scene_index=1,
+        title="Rooftop Meeting",
+        beat_summary="Vance speaks on the rooftop.",
+        narration_text="",
+        on_screen_text="",
+        action_prompt='Shot 1 [0-6s]: Vance stands under rain and says: "Time to talk."',
+        audio_prompt="Rain on concrete",
+        asset_ids=[loc["id"], char["id"]],
+        duration_sec=6,
+    )
+
+    dummy_mp4, _, _ = render_mock_scene_mp4(still_png_bytes=sample_png, duration_sec=3, tts_wav_path=None)
+    calls: list[list[str]] = []
+
+    def _fake_omni(*, compiled_prompt, reference_media_ids, **kwargs):
+        calls.append(list(reference_media_ids))
+        if len(calls) == 1:
+            raise RuntimeError(
+                "Scene video generation failed: Error code: 400 - {'error': {'message': "
+                "\"The input could not be submitted. This input contains certain prominent individuals "
+                "that violate Google's Responsible AI practices.\", 'code': 'prohibited_content'}}"
+            )
+        return dummy_mp4, "omni_healed_123"
+
+    # Simulate live Omni call path (is_mock_mode=False) while mocking fix_scene_from_render_error's LLM call cleanly
+    monkeypatch.setenv("STUDIO_MOCK_MODE", "false")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-fake-key-for-unit")
+    monkeypatch.setattr(scene_studio.gemini_service, "generate_scene_video", _fake_omni)
+    monkeypatch.setattr(
+        scene_studio.gemini_service,
+        "generate_structured",
+        lambda prompt, schema, model=None: scene_studio.RenderErrorFixResponse(
+            diagnosis="Detached photorealistic face ref and stylized description.",
+            patched_action_prompt='SEQUENCE: Single continuous stylized graphic-novel shot.\nShot 1 [0-6s]: Start frame: Rain rooftop. Action: Stylized adjuster says: "Time to talk." Ends on: Steady gaze.',
+            detach_asset_names=[],  # Intentionally empty to also verify deterministic fallback detaches unverified char!
+        ),
+    )
+
+    res = scene_studio.generate_scene_video(pid, sc["id"])
+    assert len(calls) == 2
+    assert len(calls[1]) < len(calls[0])  # Character ref was detached on automatic retry!
+    assert res["auto_healed_rai"] is True
+    assert res["scene"]["video_media_id"] is not None
+    assert "auto-resolved RAI block" in res["message"]
+
+
+def test_upstream_step1_to_step3_rai_prevention_and_qa_axis5():
+    """Verify upstream Step 1/2/3 skills, portrait/full-body compilers, and Step 3 Vision QA Axis 5
+    prevent celebrity-likeness, blood/wounds, and photorealistic-minor traps before Step 4 begins."""
+    from app.services.asset_foundry import (
+        _build_heal_prompt,
+        _needs_auto_heal,
+        build_character_full_body_prompt,
+        build_character_portrait_prompt,
+    )
+    from app.services.skill_registry import get_core_skill_text
+
+    # 1. Step 1/2 story-style-inspiration defaults human/superhero/fantasy/kids cinema to stylized craft (not raw 35mm)
+    style_skill = get_core_skill_text("story-style-inspiration")
+    assert "Stylized-First RAI Safety Rule" in style_skill
+    assert "on 35mm anamorphic film" not in style_skill
+    assert "graphic-novel neo-noir" in style_skill.lower()
+
+    # 2. Step 3 nano-banana-assets and video-qa-continuity enforce non-celebrity faces & Axis 5 RAI QA
+    nb_skill = get_core_skill_text("nano-banana-assets")
+    assert "Original Non-Celebrity Character" in nb_skill
+    qa_skill = get_core_skill_text("video-qa-continuity")
+    assert "rai_safety_status" in qa_skill
+
+    # 3. Portrait & Full-Body compilers bake non-celebrity + PG-13 guardrails and sanitize blood/bruises automatically
+    proj = {"style_config": {"visual": {"prompt": "Stylized painted graphic-novel neo-noir cinema"}}}
+    char = {"name": "Apex", "kind": "character", "description": "Battle-weary armored hero"}
+    p_prompt = build_character_portrait_prompt(
+        proj,
+        char,
+        "Close-up portrait with a fresh bruise and thin vertical line of dried blood near his temple.",
+        has_style_reference_image=True,
+    )
+    assert "ORIGINAL NON-CELEBRITY LIKENESS" in p_prompt
+    assert "dried blood" not in p_prompt.lower()
+    assert "fresh bruise" not in p_prompt.lower()
+
+    fb_prompt = build_character_full_body_prompt(
+        proj,
+        char,
+        "Standing figure with dried blood on his cheek in charcoal armor.",
+        has_style_reference_image=False,
+        has_portrait_reference_image=True,
+    )
+    assert "ORIGINAL NON-CELEBRITY" in fb_prompt
+    assert "dried blood" not in fb_prompt.lower()
+
+    # 4. Step 3 Vision QA Axis 5 (rai_safety_status='fail') triggers automatic portrait self-healing in Step 3
+    bad_qa = {
+        "status": "pass",
+        "rai_safety_status": "fail",
+        "issues": ["Photorealistic face strongly resembles a recognizable Hollywood actor"],
+    }
+    assert _needs_auto_heal(bad_qa) is True
+    healed = _build_heal_prompt(p_prompt, bad_qa, "character", view="portrait")
+    assert "CRITICAL RAI NON-CELEBRITY & PG-13 FIX" in healed
+
+
+
+
+
+
 
 
 

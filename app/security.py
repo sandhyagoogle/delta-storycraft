@@ -75,10 +75,111 @@ class SessionRecord:
     csrf_token: str
     created_at: float
     last_seen_at: float
+    authenticated: bool = True
+
+
+_SCRYPT_N = 16384
+_SCRYPT_R = 8
+_SCRYPT_P = 1
+_SCRYPT_DKLEN = 32
+MIN_STUDIO_PASSWORD_LEN = 8
+MAX_STUDIO_PASSWORD_LEN = 128
+
+
+def hash_studio_password(password: str) -> str:
+    """Hash a studio password with memory-hard scrypt and a fresh 128-bit CSPRNG salt.
+
+    Enforces minimum 8 characters (12+ recommended) up to 128 characters while allowing all characters.
+    TODO(security): For multi-user SaaS, layer OAuth 2.0 / OIDC + MFA and leaked-password screening
+    (e.g. k-anonymity HIBP check) on top of per-user credential storage.
+    """
+    if not isinstance(password, str) or len(password) < MIN_STUDIO_PASSWORD_LEN:
+        raise ValueError(f"Studio password must be at least {MIN_STUDIO_PASSWORD_LEN} characters long.")
+    if len(password) > MAX_STUDIO_PASSWORD_LEN:
+        raise ValueError(f"Studio password must be at most {MAX_STUDIO_PASSWORD_LEN} characters long.")
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=_SCRYPT_N,
+        r=_SCRYPT_R,
+        p=_SCRYPT_P,
+        dklen=_SCRYPT_DKLEN,
+    )
+    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${salt.hex()}${digest.hex()}"
+
+
+def verify_studio_password(password: str, stored_hash: str) -> bool:
+    """Verify a candidate password against a salted scrypt hash in constant time."""
+    if not password or not stored_hash or len(password) > MAX_STUDIO_PASSWORD_LEN:
+        return False
+    parts = stored_hash.strip().split("$")
+    if len(parts) != 6 or parts[0] != "scrypt":
+        return False
+    try:
+        n = int(parts[1])
+        r = int(parts[2])
+        p = int(parts[3])
+        if n < 1024 or n > 1048576 or (n & (n - 1)) != 0:
+            return False
+        if not (1 <= r <= 32) or not (1 <= p <= 16):
+            return False
+        salt = bytes.fromhex(parts[4])
+        expected = bytes.fromhex(parts[5])
+        if len(salt) < 16 or len(expected) < 32:
+            return False
+        computed = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=salt,
+            n=n,
+            r=r,
+            p=p,
+            dklen=len(expected),
+        )
+        return hmac.compare_digest(computed, expected)
+    except (ValueError, TypeError):
+        return False
+
+
+def resolve_studio_password_hash() -> Optional[str]:
+    """Resolve the salted scrypt studio password hash (Env -> GCP Secret Manager). Never logs secrets."""
+    settings = get_settings()
+    if settings.studio_password_hash_env:
+        return settings.studio_password_hash_env
+    if settings.gcp_project_id and settings.use_secret_manager:
+        from app.services.gcp_secrets import fetch_gcp_secret
+
+        sm_val = fetch_gcp_secret(settings.gcp_password_hash_secret_name)
+        if sm_val:
+            return sm_val.strip()
+    return None
+
+
+def is_password_auth_required() -> bool:
+    """Return True whenever app-level password login is enforced.
+
+    Defaults to True on Cloud Run (fail-closed) unless explicitly disabled via
+    STUDIO_PASSWORD_REQUIRED=false (e.g., when authentication is enforced by Google Cloud IAP).
+    """
+    settings = get_settings()
+    if settings.studio_password_required_setting in ("0", "false", "no"):
+        return False
+    if settings.studio_password_required:
+        return True
+    return bool(resolve_studio_password_hash())
+
+
+def get_client_ip(request: Request) -> str:
+    """Extract client IP safely (honoring X-Forwarded-For behind Cloud Run load balancer)."""
+    if get_settings().is_cloud_run:
+        xff = request.headers.get("x-forwarded-for", "").strip()
+        if xff:
+            return xff.split(",")[0].strip()[:64] or "unknown"
+    return (request.client.host if request.client else "local") or "local"
 
 
 class SessionStore:
-    """In-memory server-side session store with expiry and idle timeout.
+    """In-memory server-side session store with expiry, idle timeout, and auth-state tracking.
 
     TODO(security): For multi-user SaaS, back sessions with Redis / DB tied to OAuth 2.0 / OIDC
     user identities, add MFA, and enforce per-user RBAC ownership checks on every resource query.
@@ -104,15 +205,27 @@ class SessionStore:
             return None
         return session_id
 
-    def create(self) -> tuple[SessionRecord, str]:
+    def create(self, *, authenticated: bool = True) -> tuple[SessionRecord, str]:
         now = time.time()
         sid = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32)
-        rec = SessionRecord(session_id=sid, csrf_token=csrf, created_at=now, last_seen_at=now)
+        rec = SessionRecord(
+            session_id=sid,
+            csrf_token=csrf,
+            created_at=now,
+            last_seen_at=now,
+            authenticated=authenticated,
+        )
         with self._lock:
             self._purge_expired_locked(now)
             self._sessions[sid] = rec
         return rec, self._sign(sid)
+
+    def rotate_to_authenticated(self, old_cookie_val: Optional[str]) -> tuple[SessionRecord, str]:
+        """Invalidate any pre-auth session ID and mint a fresh authenticated session ID + CSRF token."""
+        if old_cookie_val:
+            self.invalidate(old_cookie_val)
+        return self.create(authenticated=True)
 
     def get_valid(self, cookie_val: Optional[str]) -> Optional[SessionRecord]:
         if not cookie_val:
@@ -187,12 +300,24 @@ def clear_session_cookie(response: Response) -> None:
     )
 
 
-def require_authenticated_session(request: Request) -> SessionRecord:
-    """Enforce valid server-side session on API endpoints, plus CSRF token on POST."""
+def require_csrf_session(request: Request) -> SessionRecord:
+    """Require a valid server-side session (pre-auth or authenticated) + CSRF token (used by login)."""
     cookie_val = request.cookies.get(get_session_cookie_name())
     rec = session_store.get_valid(cookie_val)
     if rec is None:
-        raise HTTPException(status_code=401, detail="Authentication session required. Reload the studio.")
+        raise HTTPException(status_code=401, detail="Session expired. Reload the page and sign in again.")
+    provided_csrf = request.headers.get("x-csrf-token", "")
+    if not provided_csrf or not hmac.compare_digest(provided_csrf, rec.csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid or missing CSRF token.")
+    return rec
+
+
+def require_authenticated_session(request: Request) -> SessionRecord:
+    """Enforce valid authenticated server-side session on API endpoints, plus CSRF token on POST."""
+    cookie_val = request.cookies.get(get_session_cookie_name())
+    rec = session_store.get_valid(cookie_val)
+    if rec is None or not rec.authenticated:
+        raise HTTPException(status_code=401, detail="Authentication required. Sign in to unlock StoryCraft.")
 
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         provided_csrf = request.headers.get("x-csrf-token", "")

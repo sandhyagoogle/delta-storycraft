@@ -14,6 +14,7 @@ import av
 from PIL import Image, ImageDraw, ImageFont
 
 from app.db import db
+from app.services.prompt_compiler import extract_character_dialogue_lines
 from app.services.storage import get_media_storage
 
 logger = logging.getLogger("storycraft.assembler")
@@ -38,6 +39,10 @@ def build_srt_text(scenes: list[dict[str, Any]], crossfade_sec: float = 0.0) -> 
     for i, sc in enumerate(scenes):
         dur = float(sc.get("duration_sec") or 8)
         text = (sc.get("narration_text") or "").strip()
+        if not text:
+            dial_lines = extract_character_dialogue_lines(sc.get("action_prompt") or "")
+            if dial_lines:
+                text = " ".join(dial_lines)
         start_t = cursor
         end_t = max(start_t + 0.5, start_t + dur - 0.15)
         if text:
@@ -396,79 +401,13 @@ def assemble_project_film(
     xfade_frames = max(0, min(TARGET_FPS, int(round(crossfade_sec * TARGET_FPS))))
     xfade_samples = int(round((xfade_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
 
-    final_frames: list[Image.Image] = []
-    final_audio: list[float] = []
-
-    for s_idx, sc in enumerate(scenes):
-        v_media = db.get_media_file(sc["video_media_id"])
-        if not v_media:
-            continue
-        dur_sec = int(sc.get("duration_sec") or 8)
-        target_frame_count = max(TARGET_FPS, dur_sec * TARGET_FPS)
-        with storage.local_copy(v_media["stored_filename"]) as v_path:
-            clip_frames = _decode_clip_frames(v_path, out_w, out_h, target_frame_count)
-            if not clip_frames:
-                continue
-            ambient = _extract_mp4_audio_mono_float(v_path, AUDIO_SAMPLE_RATE)
-
-        # If this clip was rendered natively by Omni with embedded off-screen narration / character dialogue,
-        # keep Omni's full-level native audio track cleanly without double-mixing external TTS over it!
-        compiled_p = str(sc.get("compiled_prompt") or "")
-        is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
-        has_native_omni_speech = (
-            not is_mock_clip
-            and bool(ambient)
-            and (
-                "Off-screen narrator voiceover overlay" in compiled_p
-                or "Character voice references:" in compiled_p
-            )
-        )
-
-        # Mix ducked ambient audio from clip + full-level locked TTS narrator track (unless Omni voiced it natively)
-        clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
-        tts: list[float] = []
-        if not has_native_omni_speech and sc.get("tts_media_id"):
-            t_media = db.get_media_file(sc["tts_media_id"])
-            if t_media and storage.exists(t_media["stored_filename"]):
-                with storage.local_copy(t_media["stored_filename"]) as t_path:
-                    tts = _read_wav_mono_float(t_path, AUDIO_SAMPLE_RATE)
-
-        effective_amb_gain = 1.0 if has_native_omni_speech else duck_gain
-        mixed: list[float] = [0.0] * clip_sample_count
-        # Slight 0.25s lead-in before narrator speaks for cinematic breathing room
-        tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
-        for i in range(clip_sample_count):
-            amb_s = ambient[i] * effective_amb_gain if i < len(ambient) else 0.0
-            t_i = i - tts_offset
-            tts_s = tts[t_i] if 0 <= t_i < len(tts) else 0.0
-            mixed[i] = max(-0.98, min(0.98, amb_s + tts_s))
-
-        if s_idx > 0 and xfade_frames > 0 and len(final_frames) > xfade_frames and len(clip_frames) > xfade_frames:
-            # Blend visual crossfade frames
-            for k in range(xfade_frames):
-                alpha = (k + 1) / float(xfade_frames + 1)
-                pos = len(final_frames) - xfade_frames + k
-                final_frames[pos] = Image.blend(final_frames[pos], clip_frames[k], alpha)
-            final_frames.extend(clip_frames[xfade_frames:])
-
-            # Overlap-add audio crossfade
-            overlap = min(xfade_samples, len(final_audio), len(mixed))
-            for k in range(overlap):
-                alpha = (k + 1) / float(overlap + 1)
-                pos = len(final_audio) - overlap + k
-                final_audio[pos] = max(
-                    -0.98, min(0.98, final_audio[pos] * (1.0 - alpha) + mixed[k] * alpha)
-                )
-            final_audio.extend(mixed[overlap:])
-        else:
-            final_frames.extend(clip_frames)
-            final_audio.extend(mixed)
-
-    if not final_frames:
-        raise ValueError("Failed to decode frames from rendered scene videos.")
-
-    # Encode final stitched film to MP4 in memory then persist under UUID filename
+    # Stream-encode video frames scene-by-scene into H.264 (keeping only <= xfade_frames overlap in RAM
+    # instead of holding thousands of decoded 720p RGB PIL images simultaneously!).
     out_buf = io.BytesIO()
+    final_audio: list[float] = []
+    tail_frames: list[Image.Image] = []
+    encoded_frame_count = 0
+
     with av.open(out_buf, mode="w", format="mp4", options={"movflags": "frag_keyframe+empty_moov"}) as out:
         vstream = out.add_stream("libx264", rate=TARGET_FPS)
         vstream.width = out_w
@@ -479,11 +418,148 @@ def assemble_project_film(
         astream = out.add_stream("aac", rate=AUDIO_SAMPLE_RATE)
         astream.layout = "stereo"
 
-        for idx, frame_img in enumerate(final_frames):
-            vf = av.VideoFrame.from_image(frame_img)
-            vf.pts = idx
+        def _encode_video_frame(img: Image.Image) -> None:
+            nonlocal encoded_frame_count
+            vf = av.VideoFrame.from_image(img)
+            vf.pts = encoded_frame_count
+            encoded_frame_count += 1
             for pkt in vstream.encode(vf):
                 out.mux(pkt)
+
+        for s_idx, sc in enumerate(scenes):
+            v_media = db.get_media_file(sc["video_media_id"])
+            if not v_media:
+                continue
+            dur_sec = int(sc.get("duration_sec") or 8)
+            target_frame_count = max(TARGET_FPS, dur_sec * TARGET_FPS)
+            with storage.local_copy(v_media["stored_filename"]) as v_path:
+                clip_frames = _decode_clip_frames(v_path, out_w, out_h, target_frame_count)
+                if not clip_frames:
+                    continue
+                ambient = _extract_mp4_audio_mono_float(v_path, AUDIO_SAMPLE_RATE)
+
+            # Hybrid Audio Architecture mix decision:
+            # - If this clip was rendered natively by Omni WITH an embedded off-screen narrator overlay ("native_omni" mode),
+            #   keep Omni's full-level native audio track without double-mixing external TTS over it.
+            # - Otherwise (default "separate_tts" Hybrid Split), mix the locked Gemini 3.8 TTS narrator track over dynamically
+            #   ducked Omni SFX/ambience — and NEVER hard-clip the narrator mid-word if TTS runs slightly past the clip!
+            compiled_p = str(sc.get("compiled_prompt") or "")
+            is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
+            has_native_omni_narration = (
+                not is_mock_clip
+                and bool(ambient)
+                and "Off-screen narrator voiceover overlay" in compiled_p
+            )
+            has_native_char_dialogue = (
+                not is_mock_clip
+                and bool(ambient)
+                and "Character voice references:" in compiled_p
+            )
+
+            tts: list[float] = []
+            if not has_native_omni_narration and sc.get("tts_media_id"):
+                t_media = db.get_media_file(sc["tts_media_id"])
+                if t_media and storage.exists(t_media["stored_filename"]):
+                    with storage.local_copy(t_media["stored_filename"]) as t_path:
+                        tts = _read_wav_mono_float(t_path, AUDIO_SAMPLE_RATE)
+
+            # Slight 0.25s lead-in before narrator speaks for cinematic breathing room
+            tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
+            clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+
+            # Zero mid-word truncation safety net: if an already-rendered clip is slightly shorter than TTS,
+            # hold the final breath frame cleanly (up to 4.5s) instead of chopping off the narrator mid-sentence.
+            if tts:
+                needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
+                if needed_samples > clip_sample_count:
+                    max_pad_frames = int(4.5 * TARGET_FPS)
+                    extra_frames = min(
+                        max_pad_frames,
+                        math.ceil(((needed_samples - clip_sample_count) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
+                    )
+                    if extra_frames > 0 and clip_frames:
+                        clip_frames.extend([clip_frames[-1]] * extra_frames)
+                        clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+
+            mixed: list[float] = [0.0] * clip_sample_count
+            if tts:
+                # Dynamic speech-gated ducking: duck Omni bed cleanly while narrator speaks, then smoothly return to full
+                # level during quiet visual beats or on-screen character dialogue (prevents muting character voices!).
+                chunk_len = AUDIO_SAMPLE_RATE // 20  # 50ms analysis blocks
+                num_blocks = max(1, (clip_sample_count + chunk_len - 1) // chunk_len)
+                block_gains = [1.0] * num_blocks
+                rest_gain = 1.0 if has_native_char_dialogue else max(duck_gain, 0.72)
+                for b in range(num_blocks):
+                    s0 = b * chunk_len
+                    t0 = s0 - tts_offset
+                    t1 = min(len(tts), t0 + chunk_len)
+                    if t1 > 0 and t0 < len(tts):
+                        start_t = max(0, t0)
+                        peak = 0.0
+                        for j in range(start_t, t1, 8):
+                            v = abs(tts[j])
+                            if v > peak:
+                                peak = v
+                        block_gains[b] = duck_gain if peak > 0.012 else rest_gain
+                    else:
+                        block_gains[b] = rest_gain
+                smoothed_gains = list(block_gains)
+                for b in range(num_blocks):
+                    lo = max(0, b - 1)
+                    hi = min(num_blocks, b + 2)
+                    smoothed_gains[b] = min(block_gains[lo:hi]) if block_gains[b] > duck_gain else block_gains[b]
+                for i in range(clip_sample_count):
+                    g = smoothed_gains[min(num_blocks - 1, i // chunk_len)]
+                    amb_s = ambient[i] * g if i < len(ambient) else 0.0
+                    t_i = i - tts_offset
+                    tts_s = tts[t_i] if 0 <= t_i < len(tts) else 0.0
+                    mixed[i] = max(-0.98, min(0.98, amb_s + tts_s))
+            else:
+                for i in range(clip_sample_count):
+                    amb_s = ambient[i] if i < len(ambient) else 0.0
+                    mixed[i] = max(-0.98, min(0.98, amb_s))
+
+            # Stream-encode video with smooth crossfade overlap using only tail_frames
+            if tail_frames and xfade_frames > 0 and len(clip_frames) > xfade_frames:
+                blend_len = min(len(tail_frames), xfade_frames)
+                for k in range(blend_len):
+                    alpha = (k + 1) / float(blend_len + 1)
+                    _encode_video_frame(Image.blend(tail_frames[k], clip_frames[k], alpha))
+                body_frames = clip_frames[blend_len:]
+                # Overlap-add audio crossfade
+                overlap = min(xfade_samples, len(final_audio), len(mixed))
+                for k in range(overlap):
+                    alpha = (k + 1) / float(overlap + 1)
+                    pos = len(final_audio) - overlap + k
+                    final_audio[pos] = max(
+                        -0.98, min(0.98, final_audio[pos] * (1.0 - alpha) + mixed[k] * alpha)
+                    )
+                final_audio.extend(mixed[overlap:])
+            else:
+                for tf in tail_frames:
+                    _encode_video_frame(tf)
+                body_frames = clip_frames
+                final_audio.extend(mixed)
+
+            tail_frames = []
+            if xfade_frames > 0 and s_idx < len(scenes) - 1 and len(body_frames) > xfade_frames:
+                for img in body_frames[:-xfade_frames]:
+                    _encode_video_frame(img)
+                tail_frames = list(body_frames[-xfade_frames:])
+            else:
+                for img in body_frames:
+                    _encode_video_frame(img)
+            # Release decoded PIL frames immediately before loading the next scene
+            clip_frames.clear()
+            body_frames = []
+
+        for tf in tail_frames:
+            _encode_video_frame(tf)
+        tail_frames.clear()
+
+        if encoded_frame_count == 0:
+            raise ValueError("Failed to decode frames from rendered scene videos.")
+
         for pkt in vstream.encode(None):
             out.mux(pkt)
 
@@ -508,7 +584,7 @@ def assemble_project_film(
         status="assembled",
     )
 
-    total_duration = round(len(final_frames) / float(TARGET_FPS), 1)
+    total_duration = round(encoded_frame_count / float(TARGET_FPS), 1)
     return {
         "final_video_media_id": mp4_media["id"],
         "final_srt_media_id": srt_media_id,

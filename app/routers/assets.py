@@ -211,41 +211,95 @@ async def trigger_generate_all_assets(
     if not assets:
         return {"message": "All assets are already approved.", "job": None}
 
+    item_modes: dict[str, str] = {}
+    for a in assets:
+        if a["kind"] == "character":
+            cp = a.get("character_profile") if isinstance(a.get("character_profile"), dict) else {}
+            portrait_ok = (
+                not force_all
+                and bool(cp.get("portrait_media_id") or a.get("media_id"))
+                and a.get("qa_status") == "pass"
+            )
+            item_modes[a["id"]] = "full_body" if portrait_ok else "both"
+        else:
+            item_modes[a["id"]] = "single"
+
+    queued_ids = [a["id"] for a in assets]
+    running_ids: list[str] = []
+    completed_ids: list[str] = []
+    failed_ids: list[str] = []
+    initial_meta = {
+        "queued_ids": list(queued_ids),
+        "running_ids": [],
+        "completed_ids": [],
+        "failed_ids": [],
+        "total": len(assets),
+        "item_modes": item_modes,
+    }
+
     async def _run(job_id: str):
         total = len(assets)
         fails = 0
         completed = 0
         sem = asyncio.Semaphore(2)
 
+        def _snapshot_meta() -> dict:
+            return {
+                "queued_ids": list(queued_ids),
+                "running_ids": list(running_ids),
+                "completed_ids": list(completed_ids),
+                "failed_ids": list(failed_ids),
+                "total": total,
+                "item_modes": item_modes,
+            }
+
         async def _one(asset: dict):
             nonlocal fails, completed
+            aid = asset["id"]
             async with sem:
-                if asset["kind"] == "character":
-                    cp = asset.get("character_profile") if isinstance(asset.get("character_profile"), dict) else {}
-                    portrait_ok = (
-                        not force_all
-                        and bool(cp.get("portrait_media_id") or asset.get("media_id"))
-                        and asset.get("qa_status") == "pass"
-                    )
-                    char_mode = "full_body" if portrait_ok else "both"
-                    res = await asyncio.to_thread(
-                        generate_character_persona,
-                        project_id,
-                        asset["id"],
-                        mode=char_mode,
-                        include_video=False,
-                        include_voice_preview=False,
-                    )
-                else:
-                    res = await asyncio.to_thread(generate_asset_image, project_id, asset["id"])
-                if res["qa_report"]["status"] != "pass":
+                if aid in queued_ids:
+                    queued_ids.remove(aid)
+                if aid not in running_ids:
+                    running_ids.append(aid)
+                start_pct = max(10, int((completed / max(1, total)) * 90))
+                started_j = db.update_job(
+                    job_id,
+                    progress_pct=start_pct,
+                    message=f"Generating {asset['name']} ({completed + 1}/{total})...",
+                    meta=_snapshot_meta(),
+                )
+                if started_j:
+                    await job_manager.publish(project_id, "job_update", started_j)
+                try:
+                    if asset["kind"] == "character":
+                        char_mode = item_modes.get(aid, "both")
+                        res = await asyncio.to_thread(
+                            generate_character_persona,
+                            project_id,
+                            aid,
+                            mode=char_mode,
+                            include_video=False,
+                            include_voice_preview=False,
+                        )
+                    else:
+                        res = await asyncio.to_thread(generate_asset_image, project_id, aid)
+                    if res["qa_report"]["status"] != "pass":
+                        fails += 1
+                    if aid in running_ids:
+                        running_ids.remove(aid)
+                    completed_ids.append(aid)
+                except Exception:
                     fails += 1
+                    if aid in running_ids:
+                        running_ids.remove(aid)
+                    failed_ids.append(aid)
                 completed += 1
                 pct = int((completed / max(1, total)) * 95)
                 updated_j = db.update_job(
                     job_id,
                     progress_pct=pct,
                     message=f"Generated {completed}/{total} assets in Step 2 Visual Style...",
+                    meta=_snapshot_meta(),
                 )
                 if updated_j:
                     await job_manager.publish(project_id, "job_update", updated_j)
@@ -254,18 +308,19 @@ async def trigger_generate_all_assets(
         await asyncio.gather(*[_one(a) for a in assets])
 
         summary = (
-            f"Generated {total} assets ({fails} flagged by Vision QA for 1-click patch)"
+            f"Generated {total} assets ({fails} flagged or failed — review below)"
             if fails
             else f"Generated {total} assets — all matched Step 2 Visual Style"
         )
-        return {"message": summary}
+        return {"message": summary, "meta": _snapshot_meta()}
 
     job = job_manager.spawn(
         project_id=project_id,
         job_type="asset_batch",
         target_id=None,
-        initial_message=f"Generating {len(assets)} assets in your Step 2 Visual Style...",
+        initial_message=f"Queued {len(assets)} assets in your Step 2 Visual Style...",
         coro_factory=_run,
+        initial_meta=initial_meta,
     )
     return {"job": job}
 
@@ -392,6 +447,7 @@ async def trigger_split_asset_views(
         target_id=asset_id,
         initial_message=f"Splitting {asset['name']} into 2 single-view references...",
         coro_factory=_run,
+        initial_meta={"running_ids": [primary["id"], secondary["id"]], "queued_ids": []},
     )
     return {
         "primary_asset": primary,
@@ -488,6 +544,7 @@ async def trigger_generate_character_persona(
         target_id=asset_id,
         initial_message=mode_labels.get(req.mode, mode_labels["both"]),
         coro_factory=_run,
+        initial_meta={"mode": req.mode, "include_video": bool(req.include_video)},
     )
     return {"job": job}
 

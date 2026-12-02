@@ -22,6 +22,7 @@ from app.services.prompt_compiler import (
 from app.services.skill_registry import (
     get_character_acting_skill_text,
     get_planner_skill_context,
+    get_rai_safety_skill_text,
     get_style_suggestion_skill_ids,
     get_voice_dialogue_skill_text,
 )
@@ -127,20 +128,30 @@ class BlueprintAssetItem(BaseModel):
 class BlueprintSceneItem(BaseModel):
     title: str
     beat_summary: str
-    narration_text: str = Field(description="Exact spoken voiceover line paced for ~15-24 words.")
+    narration_text: str = Field(
+        description=(
+            "Exact off-screen narrator voiceover line: 12-19 crisp spoken words (STRICT MAXIMUM 21 words so expressive "
+            "storytelling always fits comfortably inside a 10-14s video clip). Leave EMPTY ('') on any scene where an "
+            "on-screen character or on-camera Host speaks dialogue so their lip-synced voice shines cleanly without "
+            "off-screen narration talking over them."
+        )
+    )
     on_screen_text: str = Field(default="", description="Optional 1-5 word date/title card or empty string.")
     action_prompt: str = Field(
         description=(
             "Structured shot plan starting with 'SEQUENCE: <single continuous take OR N setups with cut triggers in continuous real time; what moves vs stays still>' "
             "followed by numbered beats ('Shot 1 [0-4s]: Start frame: ... Action: ... Ends on: ...'). "
             "Every shot MUST state what is already in frame at the start, step-by-step physical actions in order "
-            "(hands/eyes/body, cue -> reaction, camera stopping cue), and the exact visual moment it ends."
+            "(hands/eyes/body, cue -> reaction, camera stopping cue), and the exact visual moment it ends. "
+            "Whenever a character or on-camera Host speaks in a shot, write their exact quoted spoken line right beside "
+            'their physical acting cue (e.g., Storyteller Host smiles at the camera and says warmly: "Did you know owls are nocturnal?").'
         )
     )
     audio_prompt: str = Field(
         description=(
-            "Chronological SOUND timeline in the exact order heard (e.g., opening ambient cue, ordered foley tied to "
-            "physical actions, quiet pause for emotional landing, subtle musical swell). Diegetic SFX & music only — no speech."
+            "Chronological SOUND timeline in the exact order heard (e.g., opening ambient cue, on-screen character "
+            "spoken dialogue cues synced to shots when characters speak, ordered foley tied to physical actions, "
+            "quiet pause for emotional landing, subtle musical swell ducked cleanly beneath speech)."
         )
     )
     asset_names: list[str] = Field(
@@ -354,6 +365,83 @@ def split_dual_perspective_blueprint_assets(bp: dict[str, Any]) -> dict[str, Any
     return updated_bp
 
 
+class BatchTightenedNarrationItem(BaseModel):
+    scene_index: int
+    narration_text: str = Field(
+        description="Tightened, vivid off-screen narration strictly 12-20 words preserving key meaning and emotional cadence."
+    )
+
+
+class BatchTightenedNarrationsResponse(BaseModel):
+    scenes: list[BatchTightenedNarrationItem] = Field(default_factory=list)
+
+
+MAX_BLUEPRINT_NARRATION_WORDS = 21
+
+
+def _enforce_blueprint_narration_budgets(bp: dict[str, Any]) -> dict[str, Any]:
+    """Ensure every freshly planned scene's narration_text fits comfortably within Omni's 15s clip ceiling (<= 21 words)."""
+    scenes = [dict(sc) for sc in (bp.get("scenes") or [])]
+    over_budget: list[tuple[int, dict[str, Any], int]] = []
+    for idx, sc in enumerate(scenes):
+        txt = (sc.get("narration_text") or "").strip()
+        wc = len(txt.split())
+        if wc > MAX_BLUEPRINT_NARRATION_WORDS:
+            over_budget.append((idx, sc, wc))
+
+    if not over_budget:
+        return bp
+
+    if get_settings().is_mock_mode:
+        for idx, sc, _wc in over_budget:
+            words = (sc.get("narration_text") or "").strip().split()[: MAX_BLUEPRINT_NARRATION_WORDS - 1]
+            tight = " ".join(words).rstrip(",;:-")
+            if tight and tight[-1] not in ".!?":
+                tight += "."
+            scenes[idx]["narration_text"] = tight
+        return {**bp, "scenes": scenes}
+
+    try:
+        items_block = "\n".join(
+            f"- Scene {idx + 1} ({sc.get('title', '')}, currently {wc} words): \"{(sc.get('narration_text') or '').strip()}\""
+            for idx, sc, wc in over_budget
+        )
+        prompt = f"""You are a film script editor tightening overly long scene voiceovers so every scene fits comfortably inside a 10-14 second video clip on the first try.
+
+Rewrite ONLY the scenes listed below into 12-19 crisp, evocative spoken words each (STRICT MAXIMUM 20 WORDS per scene).
+Preserve the exact story facts, emotional arc, and natural storytelling rhythm — never truncate awkwardly mid-thought. Zero brackets or stage directions.
+
+Scenes to tighten:
+{items_block}"""
+        res = gemini_service.generate_structured(prompt, BatchTightenedNarrationsResponse, model=MODEL_PLANNER)
+        by_idx = {int(item.scene_index): (item.narration_text or "").strip().strip('"').strip() for item in res.scenes}
+        for idx, sc, _wc in over_budget:
+            rewritten = by_idx.get(idx + 1, "")
+            if rewritten:
+                w = rewritten.split()
+                if len(w) > MAX_BLUEPRINT_NARRATION_WORDS:
+                    rewritten = " ".join(w[: MAX_BLUEPRINT_NARRATION_WORDS - 1]).rstrip(",;:-")
+                    if rewritten and rewritten[-1] not in ".!?":
+                        rewritten += "."
+                scenes[idx]["narration_text"] = rewritten
+            else:
+                w = (sc.get("narration_text") or "").strip().split()[: MAX_BLUEPRINT_NARRATION_WORDS - 1]
+                tight = " ".join(w).rstrip(",;:-")
+                if tight and tight[-1] not in ".!?":
+                    tight += "."
+                scenes[idx]["narration_text"] = tight
+    except Exception as exc:
+        logger.warning("Post-blueprint narration budget pass fell back to local trim: %s", exc)
+        for idx, sc, _wc in over_budget:
+            w = (sc.get("narration_text") or "").strip().split()[: MAX_BLUEPRINT_NARRATION_WORDS - 1]
+            tight = " ".join(w).rstrip(",;:-")
+            if tight and tight[-1] not in ".!?":
+                tight += "."
+            scenes[idx]["narration_text"] = tight
+
+    return {**bp, "scenes": scenes}
+
+
 def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dict[str, Any]:
     """Generate the complete editable StoryBlueprint (Style Guide, Asset Guide, Scenes) and save to SQLite."""
     project = db.get_project(project_id)
@@ -380,7 +468,8 @@ UPLOADED CREATOR SCRIPT ({script_label}) — ADAPT FAITHFULLY:
 \"\"\"
 Script Adaptation Rules (MANDATORY when a creator script is provided):
 - Treat the uploaded script above as the authoritative story, character roster, locations, props, and sequence of events. Do NOT discard the creator's plot or invent contradictory characters.
-- Preserve the creator's exact spoken narration or key dialogue beats in each scene's `narration_text` as faithfully as possible, splitting naturally across `3s–15s` Gemini Omni scene beats (up to 12 scenes if the script calls for it).
+- Preserve off-screen `[NARRATOR]` lines in `narration_text` (splitting naturally into <=21-word `3s–15s` beats, up to 12 scenes).
+- Whenever a named character OR an on-camera `[HOST]` speaks directly in the uploaded script, put their EXACT spoken line inside `action_prompt` (`EACH SHOT`) beside their lip-synced physical acting cue (e.g., `Host smiles warmly at the camera and says: "..."` or `Harry looks up and asks: "..."`), and leave `narration_text` EMPTY (`""`) on that speaking scene so the off-screen narrator never talks over the speaking character!
 - Extract every named character, hero prop, and location from the uploaded script into clean single-perspective assets (still splitting dual exterior+interior views when needed).
 - Translate the script's visual beats into rigorous 4-part filmmaking craft (`SEQUENCE` + `EACH SHOT` + `SOUND`) obeying all Gemini skills below (including Rigid World-Lock & Causal Motion Physics).
 """
@@ -409,8 +498,10 @@ Rules for Story-Matched Style & Narrator Voice Casting (apply `story-style-inspi
 Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE / EACH SHOT / SOUND):
 - STRICT ONE PERSPECTIVE PER ASSET (SPLIT MULTI-VIEW NEEDS): NEVER combine two perspectives into one asset (e.g., NO airplane exterior + cutaway cabin interior in the same asset, NO split-screen, NO picture-in-picture inset, NO 4-angle character turnaround sheet). Whenever scenes require two perspectives of the same subject (such as a vehicle's exterior AND its passenger cabin interior, or a building's facade AND an interior room), you MUST create TWO separate single-view assets (e.g., 'Commercial Jetliner (Exterior)' in `props` AND 'Commercial Jetliner (Cabin Interior)' in `locations`) and link each scene only to the specific perspective it shoots.
 - Characters MUST follow the Two-Image Flow Character Standard AND Physical Acting Profile (`character-acting-physicality`): write BOTH a dedicated `portrait_prompt` (medium-close upper-chest portrait with generous headroom above hair/hat locking exact facial features, eyes, hair, age, and expression), a dedicated `full_body_prompt` (head-to-toe standing full-body view locking body proportions, posture, full outfit fabrics/colors, footwear, and exclusive visual marker — generated later using the Portrait as a facial identity reference), AND a concrete physical `acting_style` (posture, gait/tempo, signature hand/eye mannerisms, emotional reaction rhythm — observable physical verbs only). Actively weave each character's `acting_style` into how they move, glance, pause, and gesture inside every scene's `action_prompt`. Never use generic tropes like 'wise old king'.
-- NEVER INVENT A VISIBLE NARRATOR OR STORYTELLER HOST CHARACTER: Do NOT create a `"Narrator"` or `"Storyteller Host"` asset in `characters` unless the creator explicitly asks for an on-camera presenter. Narration (`narration_text`) is ALWAYS an off-screen voiceover overlay in the video prompt — the narrator never appears visually on screen.
-- CHARACTER DIALOGUE WITH VOICE REFERENCES (`voice-dialogue-and-narration`): Whenever on-screen characters speak in a scene, embed their spoken dialogue directly inside `action_prompt` (`EACH SHOT`) beside their physical action using their cast voice reference (`@<Character Name> <suggested_voice>`): e.g., `Juliet lifts the glowing cobalt phial steadily and speaks steadily using @Juliet Achernar: "Give it to me, Father. Fear shall not keep us apart." The monk nods solemnly and replies using @Friar Algenib: "My courier rides to Romeo at once."` Keep turn-taking clean (one speaker at a time, reactive silent listener) and reserve `narration_text` strictly for off-screen narrator voiceover overlay (leave `narration_text` empty if the scene is pure on-screen character dialogue).
+- NEVER INVENT AN UNREQUESTED VISIBLE NARRATOR: Do NOT create a `"Narrator"` or `"Storyteller Host"` asset in `characters` unless the creator's premise or uploaded script explicitly includes an on-camera Host/presenter (e.g. `[HOST]` lines). Off-screen narration (`narration_text`) is spoken strictly off-screen — never shown visually.
+- STRICT NARRATION WORD BUDGET (NEVER EXCEED CLIP LENGTH): Expressive storytelling runs ~1.7–1.95 words/second, and Gemini Omni clips max out at 15 seconds (13.5s safe spoken window). Keep EVERY scene's `narration_text` to **12–19 crisp words (STRICT MAXIMUM 21 WORDS)** so voiceover ALWAYS finishes comfortably inside the video clip on the first try with breathing room before and after. If a story beat needs more narration, split it into two scenes rather than overloading one scene.
+- ON-SCREEN CHARACTER DIALOGUE (`voice-dialogue-and-narration`): Let characters speak on screen with real lip-sync whenever the story or script calls for dialogue (or an on-camera Host speaks to the audience)! Embed each speaking character's exact quoted dialogue directly inside `action_prompt` (`EACH SHOT`) beside their physical acting beat in clear natural language: e.g., `Juliet lifts the glowing cobalt phial steadily and says in a hushed, resolute voice: "Give it to me, Father. Fear shall not keep us apart." The monk nods solemnly and replies in a low, weathered baritone: "My courier rides to Romeo at once."` Keep turn-taking clean (one speaker at a time, silent reactive listener, <=22 spoken words total per clip) and **leave `narration_text` EMPTY (`""`) on pure character-speaking scenes** so the character's lip-synced voice shines cleanly with zero off-screen narrator overlap.
+- RESPONSIBLE AI & REJECTION-PROOF PROMPT CRAFT (`rai-safe-prompt-craft` — MANDATORY): Prevent `400 prohibited_content` / `certain prominent individuals` rejections BEFORE generation! Give every human character ordinary, completely original, non-celebrity facial features (never resembling living actors, politicians, or public figures; never use real celebrity likenesses or trademarked logos). NEVER write `"blood"`, `"dried blood"`, `"bleeding"`, `"open wound"`, `"fresh bruise"`, or graphic weapon injuries in character or scene prompts — communicate exhaustion or battle aftermath via rainwater, soot/ash smudges, scuffed armor, cracked visors, and tense posture instead. Whenever a story features children/minors or dark/superhero/fantasy archetypes, strongly favor stylized graphic-novel, painterly, or animated craft over raw photorealistic 35mm photography so face/minor safety filters never false-positive.
 - Props (vehicles, balloons, thrones, artifacts) MUST depict ONE intact exterior perspective and specify 'completely empty / unoccupied, zero people, zero silhouettes' so ghost characters never bleed into scenes.
 - Locations MUST depict ONE unoccupied eye-level architectural set with consistent spatial sightlines when rooms/exteriors connect (never cutaways or dual exterior+interior composites).
 - Asset `visual_prompt` must describe ONLY the subject and clean isolated composition — NEVER bake in a rendering medium (like watercolor, ink sketch, blueprint sheet) or text-labeled 'turnaround sheet' wording, because the Step 2 Visual Style governs all rendering.
@@ -428,6 +519,8 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
 
     # Enforce 1-image = 1-perspective: split any dual-view (e.g. exterior+interior) asset into 2 single-view assets
     bp = split_dual_perspective_blueprint_assets(bp)
+    # Enforce hard narration word ceiling (<= 21 words/scene) so voiceovers always fit inside Omni's 15s clip cap
+    bp = _enforce_blueprint_narration_budgets(bp)
 
     # Preserve whether user explicitly picked a specific voice at Step 1
     prior_guide = project.get("style_guide") or {}
@@ -562,6 +655,7 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
         "audio": {
             "source_type": "prompt",
             "voice": selected_voice,
+            "narration_mode": "separate_tts",
             "suggested_voice": suggested_voice,
             "prompt": narrator_tone,
             "soundscape_hint": (style_guide.get("audio_style") or "").strip(),
@@ -603,7 +697,10 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
             if len(linked_assets) >= max_scene_assets:
                 break
 
-        est_dur = compute_recommended_duration(sc.get("narration_text", ""))
+        est_dur = compute_recommended_duration(
+            sc.get("narration_text", ""),
+            action_prompt=sc.get("action_prompt", ""),
+        )
         created_scene = db.create_scene(
             project_id=project_id,
             scene_index=idx,
@@ -677,6 +774,7 @@ def diagnose_and_patch_scene_failure(
     skills_context = get_planner_skill_context(project.get("pacing_template", ""))
     acting_skill = get_character_acting_skill_text()
     voice_skill = get_voice_dialogue_skill_text()
+    rai_skill = get_rai_safety_skill_text()
     scene_asset_ids = set(scene.get("asset_ids") or [])
     char_acting_lines: list[str] = []
     char_voice_lines: list[str] = []
@@ -717,6 +815,8 @@ Apply these Gemini Omni direction, AI Actor, Character Acting & Physicality, Voi
 {acting_skill[:1200]}
 
 {voice_skill[:1200]}
+
+{rai_skill[:1200]}
 
 1. Rewrite `patched_action_prompt` strictly following the SEQUENCE + EACH SHOT structure:
    - Start with `SEQUENCE:` (single continuous take vs. explicit setups/cuts in continuous real time, what moves vs. what stays still).

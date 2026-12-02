@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import tempfile
+from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, Response
+from starlette.background import BackgroundTask
 
 from app.config import MAX_BACKUP_UPLOAD_BYTES
 from app.db import db
@@ -30,14 +34,17 @@ from app.services.asset_foundry import (
 )
 from app.services.backup_service import (
     build_film_backup_zip,
+    build_film_backup_zip_file,
+    compute_project_save_status,
     list_recoverable_backups,
     restore_film_from_saved_backup,
     restore_film_from_zip_bytes,
     safe_backup_download_filename,
     save_film_backup,
 )
+from app.services.jobs import job_manager
 from app.services.planner import build_and_persist_blueprint, create_intake_questions
-from app.services.scene_studio import recompile_scene
+from app.services.scene_studio import attach_scene_audio_fit, recompile_scene
 from app.services.script_parser import (
     MAX_SCRIPT_UPLOAD_BYTES,
     parse_uploaded_script,
@@ -62,6 +69,24 @@ async def list_saved_film_backups(
     return {"backups": backups}
 
 
+def _cleanup_temp_zip(tmp_zip: Path, tmp_dir: Path) -> None:
+    try:
+        if tmp_zip.exists():
+            tmp_zip.unlink()
+        if tmp_dir.exists():
+            tmp_dir.rmdir()
+    except OSError:
+        pass
+
+
+def _format_backup_size(byte_size: int) -> str:
+    if byte_size >= 1024 * 1024:
+        return f"{byte_size / (1024 * 1024):.1f} MB"
+    if byte_size >= 1024:
+        return f"{byte_size / 1024:.0f} KB"
+    return f"{byte_size} B"
+
+
 @router.get("/backups/{backup_id}/download")
 async def download_saved_film_backup(
     backup_id: str,
@@ -74,20 +99,58 @@ async def download_saved_film_backup(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid backup identifier.")
     storage = get_media_storage()
-    try:
-        raw = await asyncio.to_thread(storage.get_backup_bytes, clean_id)
-    except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="Saved backup not found.")
     rec = db.get_backup_record(clean_id)
     fname = safe_backup_download_filename((rec or {}).get("project_title") or "film")
-    return Response(
-        content=raw,
+    headers = {
+        "Content-Disposition": f'attachment; filename="{fname}"',
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
+    }
+
+    # Stream directly from local vault when possible, or stream from a temp file downloaded from GCS
+    if hasattr(storage, "_safe_backup_path"):
+        target = storage._safe_backup_path(clean_id)
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="Saved backup not found.")
+        return FileResponse(
+            path=target,
+            media_type="application/zip",
+            headers=headers,
+        )
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="storycraft_dl_bak_"))
+    tmp_zip = tmp_dir / f"{clean_id}.zip"
+    try:
+        if hasattr(storage, "_get_bucket") and hasattr(storage, "_backup_blob_name"):
+            def _dl_gcs() -> None:
+                blob = storage._get_bucket().blob(storage._backup_blob_name(clean_id))
+                try:
+                    blob.download_to_filename(str(tmp_zip), timeout=300)
+                except Exception as exc:
+                    if hasattr(storage, "_is_not_found") and storage._is_not_found(exc):
+                        raise FileNotFoundError("Backup archive missing from GCS bucket.") from exc
+                    raise
+
+            await asyncio.to_thread(_dl_gcs)
+        else:
+            raw = await asyncio.to_thread(storage.get_backup_bytes, clean_id)
+            await asyncio.to_thread(tmp_zip.write_bytes, raw)
+        try:
+            os.chmod(tmp_zip, 0o600)
+        except OSError:
+            pass
+    except FileNotFoundError:
+        _cleanup_temp_zip(tmp_zip, tmp_dir)
+        raise HTTPException(status_code=404, detail="Saved backup not found.")
+    except Exception:
+        _cleanup_temp_zip(tmp_zip, tmp_dir)
+        raise
+
+    return FileResponse(
+        path=tmp_zip,
         media_type="application/zip",
-        headers={
-            "Content-Disposition": f'attachment; filename="{fname}"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, no-store",
-        },
+        headers=headers,
+        background=BackgroundTask(_cleanup_temp_zip, tmp_zip, tmp_dir),
     )
 
 
@@ -242,14 +305,18 @@ async def get_project_workspace(
             asset.get("visual_prompt", ""),
             has_style_reference_image=has_step2_ref,
         )
+    scenes_list = [attach_scene_audio_fit(sc) for sc in db.list_scenes(project_id)]
+    rules_list = db.list_rules(project_id=project_id)
+    backups_list = db.list_backup_records(project_id=project_id)
     return {
         "project": project,
         "style_config": style_config,
         "assets": assets_list,
-        "scenes": db.list_scenes(project_id),
-        "rules": db.list_rules(project_id=project_id),
+        "scenes": scenes_list,
+        "rules": rules_list,
         "jobs": db.list_jobs(project_id, limit=25),
-        "backups": db.list_backup_records(project_id=project_id),
+        "backups": backups_list,
+        "save_status": compute_project_save_status(project, assets_list, scenes_list, rules_list, backups_list),
     }
 
 
@@ -332,21 +399,92 @@ async def save_project_film_backup(
     project_id: str,
     request: Request,
     body: Optional[SaveFilmBackupRequest] = None,
+    background: bool = Query(default=False),
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
-    """Save a complete recoverable backup snapshot of the entire film (metadata + all media)."""
+    """Save a complete recoverable backup snapshot of the entire film (metadata + all media).
+
+    Pass ?background=true (used by the web UI) to run asynchronously with live SSE progress so
+    large multi-scene archives never hit browser or proxy HTTP timeouts.
+    """
     validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "write", 20)
     if not db.get_project(project_id):
         raise HTTPException(status_code=404, detail="Project not found.")
     label = (body.label if body else "").strip()
+
+    if background:
+        active_save = next(
+            (
+                j
+                for j in db.list_jobs(project_id, limit=15)
+                if j.get("job_type") == "save_backup" and j.get("status") in ("queued", "running")
+            ),
+            None,
+        )
+        if active_save:
+            return {"job": active_save, "already_running": True}
+
+        loop = asyncio.get_running_loop()
+
+        async def _run_save(job_id: str):
+            def _on_progress(pct: int, msg: str) -> None:
+                u = db.update_job(job_id, progress_pct=max(5, min(99, pct)), message=msg)
+                if u:
+                    try:
+                        asyncio.run_coroutine_threadsafe(
+                            job_manager.publish(project_id, "job_update", u),
+                            loop,
+                        )
+                    except RuntimeError:
+                        pass
+
+            backup = await asyncio.to_thread(save_film_backup, project_id, label, _on_progress)
+            where = "Cloud Vault (GCS)" if backup.get("storage_backend") == "gcs" else "Local Vault"
+            size_label = _format_backup_size(int(backup.get("byte_size") or 0))
+            fresh_project = db.get_project(project_id) or project
+            fresh_save_status = compute_project_save_status(
+                fresh_project,
+                db.list_assets(project_id),
+                db.list_scenes(project_id),
+                db.list_rules(project_id=project_id),
+                list_recoverable_backups(project_id=project_id),
+            )
+            return {
+                "message": f"Film saved to {where} ({size_label})",
+                "meta": {
+                    "backup_id": backup.get("id"),
+                    "byte_size": backup.get("byte_size"),
+                    "storage_backend": backup.get("storage_backend"),
+                    "save_status": fresh_save_status,
+                },
+            }
+
+        job = job_manager.spawn(
+            project_id=project_id,
+            job_type="save_backup",
+            target_id=project_id,
+            initial_message="Preparing full-film backup snapshot…",
+            coro_factory=_run_save,
+        )
+        return {"job": job}
+
     try:
         backup = await asyncio.to_thread(save_film_backup, project_id, label)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    proj_now = db.get_project(project_id) or {}
+    backups_now = db.list_backup_records(project_id=project_id)
     return {
         "backup": backup,
-        "backups": db.list_backup_records(project_id=project_id),
+        "backups": backups_now,
+        "save_status": compute_project_save_status(
+            proj_now,
+            db.list_assets(project_id),
+            db.list_scenes(project_id),
+            db.list_rules(project_id=project_id),
+            backups_now,
+        ),
     }
 
 
@@ -356,22 +494,29 @@ async def export_project_film_backup_download(
     request: Request,
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
-    """Export and download a complete self-contained .zip backup of the active film."""
+    """Export and stream a complete self-contained .zip backup of the active film."""
     validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "read", 20)
     project = db.get_project(project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
-    zip_bytes, _ = await asyncio.to_thread(build_film_backup_zip, project_id)
+    tmp_dir = Path(tempfile.mkdtemp(prefix="storycraft_exp_bak_"))
+    tmp_zip = tmp_dir / "export.zip"
+    try:
+        await asyncio.to_thread(build_film_backup_zip_file, project_id, tmp_zip)
+    except Exception:
+        _cleanup_temp_zip(tmp_zip, tmp_dir)
+        raise
     fname = safe_backup_download_filename(project.get("title") or "film")
-    return Response(
-        content=zip_bytes,
+    return FileResponse(
+        path=tmp_zip,
         media_type="application/zip",
         headers={
             "Content-Disposition": f'attachment; filename="{fname}"',
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
         },
+        background=BackgroundTask(_cleanup_temp_zip, tmp_zip, tmp_dir),
     )
 
 

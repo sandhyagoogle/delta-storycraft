@@ -16,12 +16,13 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+COPY skills ./skills
 
 # Create non-root runtime user and private working data directory
 RUN useradd --create-home --shell /usr/sbin/nologin storycraft \
-    && mkdir -p /srv/storycraft/data/media \
+    && mkdir -p /srv/storycraft/data/media /srv/storycraft/data/backups \
     && chown -R storycraft:storycraft /srv/storycraft \
-    && chmod 700 /srv/storycraft/data /srv/storycraft/data/media
+    && chmod 700 /srv/storycraft/data /srv/storycraft/data/media /srv/storycraft/data/backups
 
 USER storycraft
 

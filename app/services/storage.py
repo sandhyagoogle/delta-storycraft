@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shutil
 import tempfile
+import threading
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,6 +20,9 @@ logger = logging.getLogger("storycraft.storage")
 
 ALLOWED_EXTS = (".png", ".jpg", ".webp", ".wav", ".mp4", ".srt")
 SAFE_BACKUP_ID_RE = re.compile(r"^[a-f0-9]{32}$")
+GCS_MEDIA_TIMEOUT_SEC = 120
+GCS_BACKUP_TIMEOUT_SEC = 300
+GCS_BACKUP_CHUNK_SIZE = 8 * 1024 * 1024  # 8 MB resumable upload chunks for large film archives
 
 
 def validate_backup_id(backup_id: str) -> str:
@@ -67,11 +72,38 @@ class LocalMediaStorage:
             pass
         return bid
 
+    def put_backup_file(self, src_path: Path, backup_id: Optional[str] = None) -> str:
+        bid = validate_backup_id(backup_id) if backup_id else uuid.uuid4().hex
+        self.backups_root.mkdir(parents=True, exist_ok=True)
+        target = self._safe_backup_path(bid)
+        tmp_target = target.with_suffix(".zip.tmp")
+        try:
+            shutil.copyfile(src_path, tmp_target)
+            os.replace(tmp_target, target)
+        finally:
+            if tmp_target.exists():
+                try:
+                    tmp_target.unlink()
+                except OSError:
+                    pass
+        try:
+            os.chmod(target, 0o600)
+        except OSError:
+            pass
+        return bid
+
     def get_backup_bytes(self, backup_id: str) -> bytes:
         target = self._safe_backup_path(backup_id)
         if not target.exists():
             raise FileNotFoundError("Backup archive missing from local storage.")
         return target.read_bytes()
+
+    @contextmanager
+    def backup_local_copy(self, backup_id: str) -> Iterator[Path]:
+        target = self._safe_backup_path(backup_id)
+        if not target.exists():
+            raise FileNotFoundError("Backup archive missing from local storage.")
+        yield target
 
     def list_backup_ids(self) -> list[str]:
         if not self.backups_root.exists():
@@ -129,13 +161,24 @@ class GCSMediaStorage:
         self.bucket_name = bucket_name
         self.project_id = project_id
         self._client = client
+        self._client_lock = threading.Lock()
 
     def _get_bucket(self):
         if self._client is None:
-            from google.cloud import storage  # type: ignore[import-untyped]
+            with self._client_lock:
+                if self._client is None:
+                    from google.cloud import storage  # type: ignore[import-untyped]
 
-            self._client = storage.Client(project=self.project_id)
+                    self._client = storage.Client(project=self.project_id)
         return self._client.bucket(self.bucket_name)
+
+    @staticmethod
+    def _is_not_found(exc: Exception) -> bool:
+        if isinstance(exc, FileNotFoundError):
+            return True
+        if getattr(exc, "code", None) == 404:
+            return True
+        return exc.__class__.__name__ == "NotFound"
 
     def _blob_name(self, stored_filename: str) -> str:
         clean = _validate_stored_filename(stored_filename)
@@ -144,14 +187,19 @@ class GCSMediaStorage:
     def put_bytes(self, raw_bytes: bytes, ext: str, mime_type: str = "application/octet-stream") -> str:
         filename = _generate_uuid_filename(ext)
         blob = self._get_bucket().blob(self._blob_name(filename))
-        blob.upload_from_string(raw_bytes, content_type=mime_type)
+        if len(raw_bytes) >= GCS_BACKUP_CHUNK_SIZE:
+            blob.chunk_size = GCS_BACKUP_CHUNK_SIZE
+        blob.upload_from_string(raw_bytes, content_type=mime_type, timeout=GCS_MEDIA_TIMEOUT_SEC)
         return filename
 
     def get_bytes(self, stored_filename: str) -> bytes:
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
-        if not blob.exists():
-            raise FileNotFoundError("Media object missing from GCS bucket.")
-        return blob.download_as_bytes()
+        try:
+            return blob.download_as_bytes(timeout=GCS_MEDIA_TIMEOUT_SEC)
+        except Exception as exc:
+            if self._is_not_found(exc):
+                raise FileNotFoundError("Media object missing from GCS bucket.") from exc
+            raise
 
     def exists(self, stored_filename: str) -> bool:
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
@@ -159,8 +207,11 @@ class GCSMediaStorage:
 
     def delete(self, stored_filename: str) -> None:
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
-        if blob.exists():
+        try:
             blob.delete()
+        except Exception as exc:
+            if not self._is_not_found(exc):
+                raise
 
     def _backup_blob_name(self, backup_id: str) -> str:
         clean = validate_backup_id(backup_id)
@@ -169,14 +220,60 @@ class GCSMediaStorage:
     def put_backup_bytes(self, raw_bytes: bytes, backup_id: Optional[str] = None) -> str:
         bid = validate_backup_id(backup_id) if backup_id else uuid.uuid4().hex
         blob = self._get_bucket().blob(self._backup_blob_name(bid))
-        blob.upload_from_string(raw_bytes, content_type="application/zip")
+        blob.chunk_size = GCS_BACKUP_CHUNK_SIZE
+        blob.upload_from_string(
+            raw_bytes,
+            content_type="application/zip",
+            timeout=GCS_BACKUP_TIMEOUT_SEC,
+        )
+        return bid
+
+    def put_backup_file(self, src_path: Path, backup_id: Optional[str] = None) -> str:
+        bid = validate_backup_id(backup_id) if backup_id else uuid.uuid4().hex
+        blob = self._get_bucket().blob(self._backup_blob_name(bid))
+        blob.chunk_size = GCS_BACKUP_CHUNK_SIZE
+        blob.upload_from_filename(
+            str(src_path),
+            content_type="application/zip",
+            timeout=GCS_BACKUP_TIMEOUT_SEC,
+        )
         return bid
 
     def get_backup_bytes(self, backup_id: str) -> bytes:
         blob = self._get_bucket().blob(self._backup_blob_name(backup_id))
-        if not blob.exists():
-            raise FileNotFoundError("Backup archive missing from GCS bucket.")
-        return blob.download_as_bytes()
+        try:
+            return blob.download_as_bytes(timeout=GCS_BACKUP_TIMEOUT_SEC)
+        except Exception as exc:
+            if self._is_not_found(exc):
+                raise FileNotFoundError("Backup archive missing from GCS bucket.") from exc
+            raise
+
+    @contextmanager
+    def backup_local_copy(self, backup_id: str) -> Iterator[Path]:
+        clean = validate_backup_id(backup_id)
+        blob = self._get_bucket().blob(self._backup_blob_name(clean))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="storycraft_gcs_bak_"))
+        tmp_path = tmp_dir / f"{clean}.zip"
+        try:
+            try:
+                blob.download_to_filename(str(tmp_path), timeout=GCS_BACKUP_TIMEOUT_SEC)
+            except Exception as exc:
+                if self._is_not_found(exc):
+                    raise FileNotFoundError("Backup archive missing from GCS bucket.") from exc
+                raise
+            try:
+                os.chmod(tmp_path, 0o600)
+            except OSError:
+                pass
+            yield tmp_path
+        finally:
+            try:
+                if tmp_path.exists():
+                    tmp_path.unlink()
+                if tmp_dir.exists():
+                    tmp_dir.rmdir()
+            except OSError:
+                pass
 
     def list_backup_ids(self) -> list[str]:
         bucket = self._get_bucket()
@@ -193,8 +290,11 @@ class GCSMediaStorage:
 
     def delete_backup(self, backup_id: str) -> None:
         blob = self._get_bucket().blob(self._backup_blob_name(backup_id))
-        if blob.exists():
+        try:
             blob.delete()
+        except Exception as exc:
+            if not self._is_not_found(exc):
+                raise
 
     @contextmanager
     def local_copy(self, stored_filename: str) -> Iterator[Path]:

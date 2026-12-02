@@ -131,6 +131,9 @@ def get_normalized_style_config(
         audio_source = "prompt"
     audio_voice = raw_audio.get("voice") or project.get("narrator_voice") or "Charon"
     audio_media_id = raw_audio.get("media_id")
+    narration_mode = raw_audio.get("narration_mode")
+    if narration_mode not in ("separate_tts", "native_omni"):
+        narration_mode = "separate_tts"
 
     template_id = project.get("pacing_template") or "historical_mini_doc"
 
@@ -187,6 +190,7 @@ def get_normalized_style_config(
         "audio": {
             "source_type": audio_source,
             "voice": audio_voice,
+            "narration_mode": narration_mode,
             "suggested_voice": (raw_audio.get("suggested_voice") or guide.get("suggested_narrator_voice") or "").strip(),
             "prompt": (raw_audio.get("prompt") or fallback_audio_prompt).strip(),
             "soundscape_hint": resolved_soundscape,
@@ -338,6 +342,7 @@ def update_project_styles(
     temporal_prompt: Optional[str] = None,
     audio_prompt: Optional[str] = None,
     narrator_voice: Optional[str] = None,
+    narration_mode: Optional[Literal["separate_tts", "native_omni"]] = None,
     temporal_use_visual_video: Optional[bool] = None,
     clear_visual_media: bool = False,
     clear_temporal_media: bool = False,
@@ -373,6 +378,8 @@ def update_project_styles(
         cfg["audio"]["prompt"] = audio_prompt.strip()
     if narrator_voice is not None and narrator_voice.strip():
         cfg["audio"]["voice"] = narrator_voice.strip()
+    if narration_mode in ("separate_tts", "native_omni"):
+        cfg["audio"]["narration_mode"] = narration_mode
 
     if clear_visual_media:
         cfg["visual"]["source_type"] = "prompt"

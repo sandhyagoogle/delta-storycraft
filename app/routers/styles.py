@@ -70,6 +70,7 @@ async def update_styles(
         temporal_prompt=body.temporal_prompt,
         audio_prompt=body.audio_prompt,
         narrator_voice=body.narrator_voice,
+        narration_mode=body.narration_mode,
         temporal_use_visual_video=body.temporal_use_visual_video,
         clear_visual_media=body.clear_visual_media,
         clear_temporal_media=body.clear_temporal_media,

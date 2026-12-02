@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -22,18 +22,30 @@ from app.config import (
     get_settings,
 )
 from app.db import db
+from app.models import StudioLoginRequest
 from app.routers import assembly, assets, media, projects, rules, scenes, styles
 from app.security import (
     SessionRecord,
     clear_session_cookie,
+    get_client_ip,
     get_session_cookie_name,
+    is_password_auth_required,
     rate_limiter,
     require_authenticated_session,
+    require_csrf_session,
+    resolve_studio_password_hash,
     sanitize_error,
     session_store,
     set_session_cookie,
+    verify_studio_password,
 )
 from app.seed_rules import PACING_TEMPLATES
+from app.services.db_sync import (
+    cancel_pending_db_sync,
+    restore_db_from_gcs_if_missing,
+    schedule_db_sync,
+    upload_db_snapshot_to_gcs,
+)
 from app.services.skill_registry import list_active_skills
 
 logging.basicConfig(
@@ -61,17 +73,27 @@ STRICT_CSP = (
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     ensure_storage_dirs()
+    restore_db_from_gcs_if_missing(db.db_path)
     db.init()
+    recovered = db.recover_orphaned_jobs()
+    if recovered:
+        logger.info("Recovered %d orphaned background job(s) from prior process.", recovered)
     settings = get_settings()
     logger.info(
-        "StoryCraft initialized (host=%s, port=%s, auth_mode=%s, storage=%s, gcp_project=%s)",
+        "StoryCraft initialized (host=%s, port=%s, auth_mode=%s, storage=%s, gcp_project=%s, password_required=%s, db_sync=%s)",
         settings.host,
         settings.port,
         settings.resolved_auth_mode,
         settings.storage_backend,
         settings.gcp_project_id or "none",
+        is_password_auth_required(),
+        settings.sync_db_to_gcs,
     )
-    yield
+    try:
+        yield
+    finally:
+        cancel_pending_db_sync()
+        upload_db_snapshot_to_gcs(db.db_path, only_if_dirty=True)
 
 
 app = FastAPI(
@@ -109,6 +131,14 @@ async def security_headers_and_method_guard(request: Request, call_next):
     elif request.url.path == "/" or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
 
+    if (
+        request.method.upper() == "POST"
+        and response.status_code < 400
+        and request.url.path.startswith("/api/")
+        and not request.url.path.startswith("/api/auth/")
+    ):
+        schedule_db_sync(db.db_path)
+
     return response
 
 
@@ -122,8 +152,41 @@ app.include_router(assembly.router)
 app.include_router(media.router)
 
 
+def _build_authenticated_session_payload(rec: SessionRecord, *, password_required: bool) -> dict:
+    settings = get_settings()
+    return {
+        "app": "StoryCraft",
+        "authenticated": True,
+        "password_required": password_required,
+        "csrf_token": rec.csrf_token,
+        "mock_mode": settings.is_mock_mode,
+        "has_gemini_api_key": bool(settings.gemini_api_key),
+        "gcp": {
+            "project_id": settings.gcp_project_id,
+            "location": settings.gcp_location,
+            "auth_mode": settings.resolved_auth_mode,
+            "storage_backend": settings.storage_backend,
+            "gcs_bucket_configured": bool(settings.gcs_bucket_name),
+            "secret_manager_enabled": settings.use_secret_manager,
+        },
+        "pacing_templates": list(PACING_TEMPLATES.values()),
+        "narrator_voices": list(ALLOWED_NARRATOR_VOICES),
+        "voice_catalog": list(GEMINI_TTS_VOICE_CATALOG),
+        "models": {
+            "planner": MODEL_PLANNER,
+            "vision_qa": MODEL_VISION_QA,
+            "image": MODEL_IMAGE,
+            "video": MODEL_VIDEO,
+            "tts": MODEL_TTS,
+        },
+        "skills": list_active_skills(),
+    }
+
+
 @app.get("/api/health")
 async def health_check():
+    if is_password_auth_required():
+        return {"app": "StoryCraft", "status": "ok"}
     settings = get_settings()
     return {
         "app": "StoryCraft",
@@ -152,43 +215,64 @@ async def health_check():
 async def bootstrap_local_session(request: Request, response: Response):
     """Bootstrap or validate the studio session and return the synchronizer CSRF token.
 
-    TODO(security): In multi-user SaaS deployments, replace local auto-bootstrap with OAuth 2.0 / OIDC
-    + MFA authentication (or Google Cloud IAP identity verification) and issue sessions only after verified sign-in.
+    When password protection is active (Cloud Run or STUDIO_PASSWORD_HASH configured),
+    unauthenticated visitors only receive a pre-auth CSRF session and must unlock via POST /api/auth/login.
+    TODO(security): In multi-user SaaS deployments, replace shared studio password with OAuth 2.0 / OIDC
+    + MFA authentication (or Google Cloud IAP identity verification) and per-user RBAC ownership checks.
     """
-    rate_limiter.check(request.client.host if request.client else "local", "auth", 60)
+    rate_limiter.check(get_client_ip(request), "auth", 60)
+    pw_required = is_password_auth_required()
     cookie_val = request.cookies.get(get_session_cookie_name())
     rec = session_store.get_valid(cookie_val)
-    if rec is None:
-        rec, signed_cookie = session_store.create()
-        set_session_cookie(response, signed_cookie)
 
-    settings = get_settings()
-    return {
-        "app": "StoryCraft",
-        "authenticated": True,
-        "csrf_token": rec.csrf_token,
-        "mock_mode": settings.is_mock_mode,
-        "has_gemini_api_key": bool(settings.gemini_api_key),
-        "gcp": {
-            "project_id": settings.gcp_project_id,
-            "location": settings.gcp_location,
-            "auth_mode": settings.resolved_auth_mode,
-            "storage_backend": settings.storage_backend,
-            "gcs_bucket_configured": bool(settings.gcs_bucket_name),
-            "secret_manager_enabled": settings.use_secret_manager,
-        },
-        "pacing_templates": list(PACING_TEMPLATES.values()),
-        "narrator_voices": list(ALLOWED_NARRATOR_VOICES),
-        "voice_catalog": list(GEMINI_TTS_VOICE_CATALOG),
-        "models": {
-            "planner": MODEL_PLANNER,
-            "vision_qa": MODEL_VISION_QA,
-            "image": MODEL_IMAGE,
-            "video": MODEL_VIDEO,
-            "tts": MODEL_TTS,
-        },
-        "skills": list_active_skills(),
-    }
+    if pw_required:
+        if rec is None:
+            rec, signed_cookie = session_store.create(authenticated=False)
+            set_session_cookie(response, signed_cookie)
+        if not rec.authenticated:
+            return {
+                "app": "StoryCraft",
+                "authenticated": False,
+                "password_required": True,
+                "csrf_token": rec.csrf_token,
+            }
+        return _build_authenticated_session_payload(rec, password_required=True)
+
+    if rec is None or not rec.authenticated:
+        rec, signed_cookie = session_store.create(authenticated=True)
+        set_session_cookie(response, signed_cookie)
+    return _build_authenticated_session_payload(rec, password_required=False)
+
+
+@app.post("/api/auth/login")
+async def login_with_password(
+    body: StudioLoginRequest,
+    request: Request,
+    response: Response,
+    _csrf_session: SessionRecord = Depends(require_csrf_session),
+):
+    """Authenticate into StoryCraft using the salted scrypt password hash with CSRF & brute-force protection.
+
+    Never logs submitted credentials or accepts credentials in URL query parameters.
+    """
+    rate_limiter.check(get_client_ip(request), "login", 10, window_sec=300)
+    pw_required = is_password_auth_required()
+
+    if pw_required:
+        stored_hash = resolve_studio_password_hash()
+        if not stored_hash:
+            logger.error("Studio password authentication required, but STUDIO_PASSWORD_HASH is not configured.")
+            raise HTTPException(
+                status_code=503,
+                detail="Studio password is not configured on this server. Set STUDIO_PASSWORD_HASH in Secret Manager.",
+            )
+        if not verify_studio_password(body.password, stored_hash):
+            raise HTTPException(status_code=401, detail="Incorrect studio password.")
+
+    old_cookie = request.cookies.get(get_session_cookie_name())
+    new_rec, signed_cookie = session_store.rotate_to_authenticated(old_cookie)
+    set_session_cookie(response, signed_cookie)
+    return _build_authenticated_session_payload(new_rec, password_required=pw_required)
 
 
 @app.post("/api/auth/logout")
@@ -197,8 +281,8 @@ async def logout_session(
     response: Response,
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
-    cookie_val = request.cookies.get(get_session_cookie_name())
-    session_store.invalidate(cookie_val)
+    """Sign out and invalidate all active studio sessions (single-tenant security guarantee)."""
+    session_store.invalidate_all()
     clear_session_cookie(response)
     return {"logged_out": True}
 
@@ -214,10 +298,11 @@ async def serve_studio_index(request: Request):
     if not index_path.exists():
         return JSONResponse(status_code=503, content={"detail": "Studio frontend assets not built yet."})
     resp = FileResponse(str(index_path), media_type="text/html; charset=utf-8")
-    # Ensure a session cookie is provisioned right on initial page load
+    # Provision a session cookie right on initial page load (pre-auth when password protection is enabled)
+    pw_required = is_password_auth_required()
     cookie_val = request.cookies.get(get_session_cookie_name())
     if session_store.get_valid(cookie_val) is None:
-        _, signed_cookie = session_store.create()
+        _, signed_cookie = session_store.create(authenticated=not pw_required)
         set_session_cookie(resp, signed_cookie)
     return resp
 

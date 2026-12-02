@@ -5,19 +5,26 @@ from __future__ import annotations
 import asyncio
 import json
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.db import db
-from app.models import ReportSceneIssueRequest, UpdateSceneRequest
+from app.models import FixRenderErrorRequest, ReportSceneIssueRequest, TightenNarrationRequest, UpdateSceneRequest
 from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
 from app.services.jobs import job_manager
 from app.services.planner import diagnose_and_patch_scene_failure
+from app.services.prompt_compiler import compute_recommended_duration, evaluate_narration_fit
 from app.services.scene_studio import (
+    attach_scene_audio_fit,
+    fix_scene_from_render_error,
     generate_scene_tts,
     generate_scene_video,
     recompile_scene,
     run_scene_video_qa,
+    tighten_scene_narration,
 )
+from app.services.style_studio import get_normalized_style_config
 
 router = APIRouter(prefix="/api/projects/{project_id}/scenes", tags=["scenes"])
 
@@ -44,12 +51,214 @@ async def update_scene(
         clean_ids = [aid for aid in fields.pop("asset_ids") if aid in valid_ids][:5]
         fields["asset_ids_json"] = json.dumps(clean_ids)
 
+    # If narration text changed, clear stale TTS audio so old duration/speech never lingers
+    effective_action = fields.get("action_prompt", scene.get("action_prompt") or "")
+    effective_narr = fields.get("narration_text", scene.get("narration_text") or "").strip()
+    if "narration_text" in fields:
+        new_narr = fields["narration_text"].strip()
+        old_narr = (scene.get("narration_text") or "").strip()
+        if new_narr != old_narr:
+            fields["tts_media_id"] = None
+            fields["tts_duration_sec"] = None
+            if not scene.get("video_media_id") and "duration_sec" not in fields:
+                fields["duration_sec"] = compute_recommended_duration(new_narr, action_prompt=effective_action)
+    elif "action_prompt" in fields and not effective_narr and not scene.get("video_media_id") and "duration_sec" not in fields:
+        fields["duration_sec"] = compute_recommended_duration("", action_prompt=effective_action)
+
     db.update_scene(scene_id, **fields)
     bundle = recompile_scene(project_id, scene_id)
     return {
-        "scene": bundle["scene"],
+        "scene": attach_scene_audio_fit(bundle["scene"]),
         "warnings": bundle["compiled"].warnings,
     }
+
+
+@router.post("/tighten-all")
+async def trigger_tighten_all_overflowing_scenes(
+    project_id: str,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Batch-tighten and re-voice every scene whose narration exceeds its video clip limit (or Omni's 15s cap)."""
+    validate_uuid(project_id, "project_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
+    project = db.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    style_cfg = get_normalized_style_config(project)
+    narration_mode = ((style_cfg.get("audio") or {}).get("narration_mode") or "separate_tts").strip()
+    revoice = narration_mode == "separate_tts"
+
+    overflowing: list[dict] = []
+    for sc in db.list_scenes(project_id):
+        fit = evaluate_narration_fit(
+            sc.get("narration_text") or "",
+            duration_sec=int(sc.get("duration_sec") or 10),
+            tts_duration_sec=sc.get("tts_duration_sec"),
+            has_video=bool(sc.get("video_media_id")),
+        )
+        if fit["status"] == "overflow":
+            overflowing.append(sc)
+
+    if not overflowing:
+        return {"message": "All scenes already fit comfortably within their video duration.", "job": None}
+
+    queued_ids = [sc["id"] for sc in overflowing]
+    running_ids: list[str] = []
+    completed_ids: list[str] = []
+    failed_ids: list[str] = []
+    initial_meta = {
+        "queued_ids": list(queued_ids),
+        "running_ids": [],
+        "completed_ids": [],
+        "failed_ids": [],
+        "total": len(overflowing),
+    }
+
+    async def _run(job_id: str):
+        total = len(overflowing)
+        sem = asyncio.Semaphore(3)
+        done_count = 0
+
+        def _snap() -> dict:
+            return {
+                "queued_ids": list(queued_ids),
+                "running_ids": list(running_ids),
+                "completed_ids": list(completed_ids),
+                "failed_ids": list(failed_ids),
+                "total": total,
+            }
+
+        async def _one(sc: dict):
+            nonlocal done_count
+            sid = sc["id"]
+            async with sem:
+                if sid in queued_ids:
+                    queued_ids.remove(sid)
+                if sid not in running_ids:
+                    running_ids.append(sid)
+                u0 = db.update_job(
+                    job_id,
+                    progress_pct=max(10, int((done_count / max(1, total)) * 90)),
+                    message=f"Tightening Scene {sc['scene_index']} narration ({done_count + 1}/{total})...",
+                    meta=_snap(),
+                )
+                if u0:
+                    await job_manager.publish(project_id, "job_update", u0)
+                try:
+                    await asyncio.to_thread(tighten_scene_narration, project_id, sid, revoice=revoice)
+                    if sid in running_ids:
+                        running_ids.remove(sid)
+                    completed_ids.append(sid)
+                except Exception:
+                    if sid in running_ids:
+                        running_ids.remove(sid)
+                    failed_ids.append(sid)
+                done_count += 1
+                u1 = db.update_job(
+                    job_id,
+                    progress_pct=int((done_count / max(1, total)) * 95),
+                    message=f"Tightened {len(completed_ids)}/{total} overflowing scenes...",
+                    meta=_snap(),
+                )
+                if u1:
+                    await job_manager.publish(project_id, "job_update", u1)
+                await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+
+        await asyncio.gather(*[_one(sc) for sc in overflowing])
+        summary = (
+            f"Tightened {len(completed_ids)}/{total} scenes ({len(failed_ids)} failed)"
+            if failed_ids
+            else f"Tightened all {total} scenes — ready to render cleanly within 15s"
+        )
+        return {"message": summary, "meta": _snap()}
+
+    job = job_manager.spawn(
+        project_id=project_id,
+        job_type="tighten_batch",
+        target_id=None,
+        initial_message=f"Tightening {len(overflowing)} overflowing scene narrations to fit <= 15s...",
+        coro_factory=_run,
+        initial_meta=initial_meta,
+    )
+    return {"job": job}
+
+
+@router.post("/{scene_id}/fix-render-error")
+async def trigger_fix_scene_render_error(
+    project_id: str,
+    scene_id: str,
+    request: Request,
+    body: Optional[FixRenderErrorRequest] = None,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Diagnose a failed video render error, fix the scene prompt/references, and optionally re-render immediately."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(scene_id, "scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    scene = db.get_scene(scene_id)
+    if not scene or scene["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    req = body or FixRenderErrorRequest()
+    try:
+        fix_res = await asyncio.to_thread(
+            fix_scene_from_render_error,
+            project_id,
+            scene_id,
+            error_message=req.error_message,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    job = None
+    if req.regenerate_immediately:
+        async def _regen(job_id: str):
+            u = db.update_job(
+                job_id,
+                progress_pct=25,
+                message=f"Rendering Scene {scene['scene_index']} with fixed prompt...",
+            )
+            if u:
+                await job_manager.publish(project_id, "job_update", u)
+            return await asyncio.to_thread(generate_scene_video, project_id, scene_id)
+
+        job = job_manager.spawn(
+            project_id=project_id,
+            job_type="scene_video",
+            target_id=scene_id,
+            initial_message=f"Queued Scene {scene['scene_index']} render with error-fixed prompt",
+            coro_factory=_regen,
+        )
+    return {**fix_res, "job": job}
+
+
+@router.post("/{scene_id}/tighten-narration")
+async def trigger_tighten_scene_narration(
+    project_id: str,
+    scene_id: str,
+    request: Request,
+    body: Optional[TightenNarrationRequest] = None,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Condense an overflowing scene narration so voiceover fits comfortably inside the clip duration."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(scene_id, "scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 25)
+    scene = db.get_scene(scene_id)
+    if not scene or scene["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    req = body or TightenNarrationRequest()
+    try:
+        return await asyncio.to_thread(
+            tighten_scene_narration,
+            project_id,
+            scene_id,
+            target_duration_sec=req.target_duration_sec,
+            revoice=req.revoice,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/{scene_id}/tts")
@@ -82,27 +291,76 @@ async def trigger_all_tts(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
 
-    scenes = db.list_scenes(project_id)
+    scenes = [sc for sc in db.list_scenes(project_id) if (sc.get("narration_text") or "").strip()]
+    if not scenes:
+        return {"message": "No scenes have narrator overlay text to voice.", "job": None}
+
+    tts_queued = [sc["id"] for sc in scenes]
+    tts_running: list[str] = []
+    tts_completed: list[str] = []
+    tts_failed: list[str] = []
+    tts_initial_meta = {
+        "queued_ids": list(tts_queued),
+        "running_ids": [],
+        "completed_ids": [],
+        "failed_ids": [],
+        "total": len(scenes),
+    }
 
     async def _run(job_id: str):
         total = len(scenes)
+
+        def _snap() -> dict:
+            return {
+                "queued_ids": list(tts_queued),
+                "running_ids": list(tts_running),
+                "completed_ids": list(tts_completed),
+                "failed_ids": list(tts_failed),
+                "total": total,
+            }
+
         for idx, sc in enumerate(scenes, start=1):
-            if not (sc.get("narration_text") or "").strip():
-                continue
+            sid = sc["id"]
+            if sid in tts_queued:
+                tts_queued.remove(sid)
+            tts_running[:] = [sid]
             pct = int(((idx - 1) / max(1, total)) * 90) + 5
-            u = db.update_job(job_id, progress_pct=pct, message=f"Voicing Scene {sc['scene_index']} ({idx}/{total})...")
+            u = db.update_job(
+                job_id,
+                progress_pct=pct,
+                message=f"Voicing Scene {sc['scene_index']} ({idx}/{total})...",
+                meta=_snap(),
+            )
             if u:
                 await job_manager.publish(project_id, "job_update", u)
-            await asyncio.to_thread(generate_scene_tts, project_id, sc["id"])
+            try:
+                await asyncio.to_thread(generate_scene_tts, project_id, sid)
+                tts_running.clear()
+                tts_completed.append(sid)
+            except Exception:
+                tts_running.clear()
+                tts_failed.append(sid)
+            u_done = db.update_job(
+                job_id,
+                progress_pct=int((idx / max(1, total)) * 95),
+                message=f"Voiced {len(tts_completed)}/{total} scenes...",
+                meta=_snap(),
+            )
+            if u_done:
+                await job_manager.publish(project_id, "job_update", u_done)
             await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
-        return {"message": f"All {total} narrator voiceovers generated with locked voice '{project['narrator_voice']}'"}
+        return {
+            "message": f"Voiced {len(tts_completed)}/{total} scenes with locked voice '{project['narrator_voice']}'",
+            "meta": _snap(),
+        }
 
     job = job_manager.spawn(
         project_id=project_id,
         job_type="tts_batch",
         target_id=None,
-        initial_message=f"Voicing {len(scenes)} scenes with {project['narrator_voice']}...",
+        initial_message=f"Queued voiceovers for {len(scenes)} scenes with {project['narrator_voice']}...",
         coro_factory=_run,
+        initial_meta=tts_initial_meta,
     )
     return {"job": job}
 
@@ -156,35 +414,85 @@ async def trigger_generate_all_scenes(
     if not scenes:
         return {"message": "All scenes are already approved.", "job": None}
 
+    queued_ids = [sc["id"] for sc in scenes]
+    running_ids: list[str] = []
+    completed_ids: list[str] = []
+    failed_ids: list[str] = []
+    initial_meta = {
+        "queued_ids": list(queued_ids),
+        "running_ids": [],
+        "completed_ids": [],
+        "failed_ids": [],
+        "total": len(scenes),
+    }
+
     async def _run(job_id: str):
         total = len(scenes)
         sem = asyncio.Semaphore(2)
         completed = 0
 
+        def _snap() -> dict:
+            return {
+                "queued_ids": list(queued_ids),
+                "running_ids": list(running_ids),
+                "completed_ids": list(completed_ids),
+                "failed_ids": list(failed_ids),
+                "total": total,
+            }
+
         async def _one(sc: dict):
             nonlocal completed
+            sid = sc["id"]
             async with sem:
-                await asyncio.to_thread(generate_scene_video, project_id, sc["id"])
+                if sid in queued_ids:
+                    queued_ids.remove(sid)
+                if sid not in running_ids:
+                    running_ids.append(sid)
+                start_pct = max(10, int((completed / max(1, total)) * 90))
+                u_start = db.update_job(
+                    job_id,
+                    progress_pct=start_pct,
+                    message=f"Rendering Scene {sc['scene_index']} ({completed + 1}/{total})...",
+                    meta=_snap(),
+                )
+                if u_start:
+                    await job_manager.publish(project_id, "job_update", u_start)
+                try:
+                    await asyncio.to_thread(generate_scene_video, project_id, sid)
+                    if sid in running_ids:
+                        running_ids.remove(sid)
+                    completed_ids.append(sid)
+                except Exception:
+                    if sid in running_ids:
+                        running_ids.remove(sid)
+                    failed_ids.append(sid)
                 completed += 1
                 pct = int((completed / max(1, total)) * 95)
                 u = db.update_job(
                     job_id,
                     progress_pct=pct,
-                    message=f"Rendered {completed}/{total} scene clips...",
+                    message=f"Rendered {len(completed_ids)}/{total} scene clips...",
+                    meta=_snap(),
                 )
                 if u:
                     await job_manager.publish(project_id, "job_update", u)
                 await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
 
         await asyncio.gather(*[_one(sc) for sc in scenes])
-        return {"message": f"Rendered {total} scenes — ready for review"}
+        summary = (
+            f"Rendered {len(completed_ids)}/{total} scenes ({len(failed_ids)} failed — retry below)"
+            if failed_ids
+            else f"Rendered {total} scenes — ready for review"
+        )
+        return {"message": summary, "meta": _snap()}
 
     job = job_manager.spawn(
         project_id=project_id,
         job_type="scene_batch",
         target_id=None,
-        initial_message=f"Rendering {len(scenes)} scenes (max 2 concurrent)...",
+        initial_message=f"Queued {len(scenes)} scenes for render (max 2 concurrent)...",
         coro_factory=_run,
+        initial_meta=initial_meta,
     )
     return {"job": job}
 
@@ -230,14 +538,16 @@ async def report_scene_issue(
     job = None
     if body.regenerate_immediately:
         async def _regen(job_id: str):
-            db.update_job(job_id, progress_pct=30, message=f"Re-rendering Scene {scene['scene_index']} with new guardrail...")
+            u = db.update_job(job_id, progress_pct=30, message=f"Re-rendering Scene {scene['scene_index']} with new guardrail...")
+            if u:
+                await job_manager.publish(project_id, "job_update", u)
             return await asyncio.to_thread(generate_scene_video, project_id, scene_id)
 
         job = job_manager.spawn(
             project_id=project_id,
             job_type="scene_video",
             target_id=scene_id,
-            initial_message=f"Regenerating Scene {scene['scene_index']} with patched prompt",
+            initial_message=f"Queued re-render for Scene {scene['scene_index']} with patched prompt",
             coro_factory=_regen,
         )
 

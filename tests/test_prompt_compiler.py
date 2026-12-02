@@ -12,9 +12,9 @@ def test_audio_first_duration_clamping():
     assert compute_recommended_duration("Short.", tts_duration_sec=1.2) == 3
     assert compute_recommended_duration("Medium line.", tts_duration_sec=6.4) == 8
     assert compute_recommended_duration("Very long monologue.", tts_duration_sec=18.0) == 15
-    # Word-count estimate fallback when TTS not yet generated
+    # Word-count estimate fallback when TTS not yet generated (realistic 1.95 wps + 0.8s breathing room)
     est = compute_recommended_duration(" ".join(["word"] * 22), tts_duration_sec=None)
-    assert est == 11
+    assert est == 13
 
 
 def test_deprecated_tags_stripped():
@@ -285,3 +285,26 @@ def test_compile_enforces_four_part_references_sequence_each_shot_sound_structur
     assert "Start frame:" in temporal_prompt
     assert "Action:" in temporal_prompt
     assert "Ends on:" in temporal_prompt
+
+
+def test_single_line_sequence_and_shots_are_never_swallowed():
+    """Single-line 'SEQUENCE: ... Shot 1 [0-5s]: ... Shot 2 [5-9s]: ...' prompts must parse cleanly without blank Action lines."""
+    project = {"style_guide": {"visual_style": "35mm cinema"}}
+    style_key = {"id": "sk", "kind": "style_key", "name": "Master Style Key", "description": "Look", "media_id": "m-sk"}
+    scene = {
+        "duration_sec": 9,
+        "action_prompt": (
+            "SEQUENCE: Two setups inside the stone chamber; walls stay rigidly anchored. "
+            "Shot 1 [0-5s]: Start frame: Wide shot on the dais. Action: Golden light radiates outward from the boy's open palms. Ends on: Warm glow fades, triggering cut. "
+            "Shot 2 [5-9s]: Start frame: Close-up of the boy breathing deeply. Action: He exhales steadily holding the stone. Ends on: Calm unbroken hold."
+        ),
+        "audio_prompt": "Soft wind rush and warm harmonic chime",
+    }
+    compiled = compile_scene_prompt(project, scene, style_key, [], []).compiled_prompt
+    _assert_four_part_order(compiled)
+    assert "Two setups inside the stone chamber" in compiled
+    assert "Shot 1 [0-5s]:" in compiled
+    assert "Action: Golden light radiates outward" in compiled
+    assert "Shot 2 [5-9s]:" in compiled
+    assert "Action: He exhales steadily" in compiled
+    assert "- Action: \n" not in compiled

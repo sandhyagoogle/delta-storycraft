@@ -9,6 +9,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
 from app.db import db
 from app.security import sanitize_error
+from app.services.db_sync import schedule_db_sync
 
 logger = logging.getLogger("storycraft.jobs")
 
@@ -61,8 +62,15 @@ class JobManager:
         target_id: Optional[str],
         initial_message: str,
         coro_factory: Callable[[str], Awaitable[dict[str, Any]]],
+        initial_meta: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
-        job = db.create_job(project_id, job_type, target_id=target_id, message=initial_message)
+        job = db.create_job(
+            project_id,
+            job_type,
+            target_id=target_id,
+            message=initial_message,
+            meta=initial_meta,
+        )
         job_id = job["id"]
 
         async def _runner() -> None:
@@ -71,10 +79,18 @@ class JobManager:
                 if updated:
                     await self.publish(project_id, "job_update", updated)
                 result = await coro_factory(job_id)
-                done = db.update_job(job_id, status="completed", progress_pct=100, message=result.get("message", "Done"))
+                done_meta = result.get("meta") if isinstance(result, dict) and isinstance(result.get("meta"), dict) else None
+                done = db.update_job(
+                    job_id,
+                    status="completed",
+                    progress_pct=100,
+                    message=result.get("message", "Done") if isinstance(result, dict) else "Done",
+                    meta=done_meta,
+                )
                 if done:
                     await self.publish(project_id, "job_update", done)
                 await self.publish(project_id, "project_refresh", {"project_id": project_id, "job_type": job_type})
+                schedule_db_sync(db.db_path)
             except Exception as exc:
                 safe_err = sanitize_error(exc) or "Background generation failed."
                 logger.error("Job %s (%s) failed: %s", job_id, job_type, safe_err)
@@ -88,6 +104,7 @@ class JobManager:
                 if failed:
                     await self.publish(project_id, "job_update", failed)
                 await self.publish(project_id, "project_refresh", {"project_id": project_id, "job_type": job_type})
+                schedule_db_sync(db.db_path)
 
         task = asyncio.create_task(_runner())
         self._tasks.add(task)

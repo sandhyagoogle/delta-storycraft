@@ -21,13 +21,15 @@ class _FakeBlob:
         self._store = store
         self.name = name
 
-    def upload_from_string(self, data: bytes, content_type: str = "application/octet-stream"):
+    def upload_from_string(self, data: bytes, content_type: str = "application/octet-stream", timeout=None):
         self._store[self.name] = (data, content_type)
 
     def exists(self) -> bool:
         return self.name in self._store
 
-    def download_as_bytes(self) -> bytes:
+    def download_as_bytes(self, timeout=None) -> bytes:
+        if self.name not in self._store:
+            raise FileNotFoundError(self.name)
         return self._store[self.name][0]
 
     def delete(self) -> None:

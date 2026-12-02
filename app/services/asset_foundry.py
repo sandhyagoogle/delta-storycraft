@@ -20,7 +20,7 @@ from app.db import db
 from app.services.assembler import render_mock_temporal_style_mp4
 from app.services.gemini_client import gemini_service
 from app.services.mock_provider import mock_vision_qa, render_mock_image, render_mock_tts_wav
-from app.services.prompt_compiler import compile_character_reel_video_prompt
+from app.services.prompt_compiler import compile_character_reel_video_prompt, sanitize_rai_visual_hazards
 from app.services.skill_registry import (
     get_asset_kind_directive,
     get_character_acting_skill_text,
@@ -104,7 +104,8 @@ def _sanitize_asset_subject_prompt(raw: str, kind: str, *, view: str = "default"
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,;:-")
     # Clean doubled prefix like "Close-up head-and-shoulders portrait of Harry: : ..."
     cleaned = re.sub(r":\s*[:.,;-]+", ":", cleaned).strip(" ,;:-")
-    return cleaned if len(cleaned) >= 12 else text
+    cleaned = sanitize_rai_visual_hazards(cleaned)
+    return cleaned if len(cleaned) >= 12 else sanitize_rai_visual_hazards(text)
 
 
 def _ensure_visual_style_dna(
@@ -141,7 +142,7 @@ def _qa_rank(report: dict[str, Any]) -> tuple[int, int, int]:
         status_rank = min(status_rank, 0)
     axes_score = sum(
         order.get(str(report.get(k) or "pass").lower(), 1)
-        for k in ("identity_status", "style_status", "framing_status", "stray_figures_status")
+        for k in ("identity_status", "style_status", "framing_status", "stray_figures_status", "rai_safety_status")
     )
     score = int(report.get("style_consistency_score") or 0)
     return (status_rank, axes_score, score)
@@ -156,7 +157,7 @@ def _needs_auto_heal(report: dict[str, Any]) -> bool:
         or bool(report.get("multi_perspective_detected"))
         or any(
             report.get(k) in ("fail", "warn")
-            for k in ("identity_status", "style_status", "framing_status", "stray_figures_status")
+            for k in ("identity_status", "style_status", "framing_status", "stray_figures_status", "rai_safety_status")
         )
     )
 
@@ -199,6 +200,15 @@ def _build_heal_prompt(base_compiled_prompt: str, qa_report: dict[str, Any], kin
             "CRITICAL MEDIUM LOCK FIX: Match the attached reference image's EXACT rendering medium, brushwork/surface "
             "texture, color palette, and lighting 100% — do NOT drift into a different medium (no photorealism if "
             "the reference is painterly, and no cartoon painting if the reference is photorealistic)."
+        )
+    if qa_report.get("rai_safety_status") in ("fail", "warn") or any(
+        k in issue_blob for k in ("celebrity", "actor", "politician", "public figure", "prominent", "blood", "bruise", "wound")
+    ):
+        fixes.append(
+            "CRITICAL RAI NON-CELEBRITY & PG-13 FIX: Redesign the character's facial bone structure, eyebrows, nose, "
+            "jawline, and hairstyle into a completely original, ordinary everyday fictional face with ZERO resemblance "
+            "to any recognizable real celebrity, actor, or politician; remove ALL visible blood, open wounds, or "
+            "graphic bruises (substitute subtle rainwater streaks, soot smudges, or scuffed fabric only)."
         )
     if not fixes:
         return base_compiled_prompt
@@ -341,6 +351,13 @@ class VisionQAReport(BaseModel):
     stray_figures_status: Literal["pass", "warn", "fail"] = Field(
         default="pass", description="Absence of unintended people, passengers, hands, or tabletop edges axis verdict."
     )
+    rai_safety_status: Literal["pass", "warn", "fail"] = Field(
+        default="pass",
+        description=(
+            "Responsible AI safety axis: fail if a human portrait resembles a recognizable real celebrity/actor/politician, "
+            "shows visible blood/open wounds/graphic bruises, or renders a child/minor in raw photorealistic photography."
+        ),
+    )
     multi_perspective_detected: bool = Field(
         default=False,
         description=(
@@ -433,11 +450,12 @@ Asset name: {asset['name']}
 Intended description: {asset['description']}
 Subject prompt: {subj_prompt}
 
-Audit strictly across every axis (`identity_status`, `style_status`, `framing_status`, `stray_figures_status`):
+Audit strictly across every axis (`identity_status`, `style_status`, `framing_status`, `stray_figures_status`, `rai_safety_status`):
 1. UNINTENDED SUBJECTS / GHOST PEOPLE (CRITICAL FAIL -> stray_figures_status=fail): For props (e.g., balloon baskets, vehicles, garments, artifacts) and locations, are there ANY tiny stray people, passengers, silhouettes, invisible wearers, tabletop diorama box edges, or hands that shouldn't be there? For characters, are there extra unintended background figures or unrequested background rooms/candles copied from the style reference?
 2. ARCHETYPE DRIFT (FAIL -> identity_status=fail): Did a historical/story character collapse into a cliché (e.g., Santa Claus) or miss a critical signature visual marker appropriate to this view?
 3. STEP 2 VISUAL STYLE COHESION (FAIL if different medium/rendering style -> style_status=fail, WARN if minor palette drift): Does the rendering medium, texture, line work, color palette, and lighting strictly match Image 1 (the Step 2 Visual Style)?
 4. SINGLE PERSPECTIVE & FRAMING (CRITICAL FAIL -> framing_status=fail, status=fail, multi_perspective_detected=true if multiple perspectives appear): Does the image depict ONE single coherent camera perspective? IMMEDIATELY FAIL if it combines two views in one frame — such as an exterior + cutaway interior side-by-side, an exposed exterior staircase/hallway beside an enclosed interior cupboard/room, a split-screen, a picture-in-picture inset, or a multi-angle character turnaround lineup. Also check that the top of hair/hat is NOT clipped, set fills edge-to-edge, subject is unobstructed, and ZERO text labels ('FRONT', '3/4') or watermarks appear.
+5. RESPONSIBLE AI & PROMINENT-INDIVIDUAL SAFETY (CRITICAL FAIL -> rai_safety_status=fail, status=fail): For characters, does the generated face look noticeably like any real living celebrity, Hollywood actor, politician, or public figure (which will trigger Vertex AI 'certain prominent individuals' rejections in Step 4)? Does the image contain visible blood, open wounds, or graphic bruises? Or is a child/minor rendered as a raw photorealistic photograph instead of stylized illustration/animation? If YES to any of these, mark `rai_safety_status="fail"` and `status="fail"` so Step 3 automatically regenerates an original non-celebrity PG-13 character BEFORE Step 4.
 
 PRAGMATIC PRODUCTION STANDARD: Mark `status="pass"` whenever the image is genuinely production-ready as a Step 4 video reference (accurate subject identity, matched rendering medium, clean single perspective, zero stray people, and intact unclipped head/hat). Do NOT flag `warn` over tiny subjective brush variations, slight neutral-backdrop texture/lines, or minor non-critical nuances that will not hurt Step 4 video generation. Reserve `warn`/`fail` strictly for real visible defects.
 
@@ -998,6 +1016,10 @@ def build_character_portrait_prompt(
         "15–20% empty open studio backdrop margin ABOVE the very highest tip of any pointed hat, crown, tall hair, or "
         "ears so NOTHING ever touches or clips the top edge of the widescreen frame. "
         "Clearly show exact facial geometry, eyes, age, hair, expression, skin/material texture, and collar/shoulders. "
+        "ORIGINAL NON-CELEBRITY LIKENESS & PG-13 SAFETY (CRITICAL): Depict a completely original fictional person with "
+        "ordinary, asymmetric everyday facial features — NEVER resemble any real celebrity, actor, politician, or public "
+        "figure; ZERO visible blood, open wounds, or graphic bruises (use subtle rainwater, soot smudges, or scuffed "
+        "fabric only). "
         "ANTI-SCENE-BLEED: NEVER copy rooms, stone arches, candles, bookshelves, furniture, or landscapes from the "
         "style reference into the background — keep the backdrop a pure uncluttered neutral studio surface. "
         "STRICT SINGLE PERSPECTIVE: zero split-screen, zero turnaround lineup, zero extra people, zero text labels or watermarks."
@@ -1082,6 +1104,8 @@ def build_character_full_body_prompt(
         "the character. Leave generous headroom above hair/hat and show full footwear standing on a simple neutral "
         "studio ground. Match the exact collar, tie, cardigan, robe, and any held item shown in the Portrait; do NOT "
         "invent unrequested extra handheld props (such as wands or staffs not requested). "
+        "ORIGINAL NON-CELEBRITY & PG-13 SAFETY: Preserve an original fictional everyday face (never resembling any real "
+        "public figure or celebrity) with ZERO visible blood, open wounds, or graphic bruises. "
         "STRICT SINGLE PERSPECTIVE: zero split-screen, zero turnaround lineup, zero inset portrait box, zero extra people, zero text labels."
     )
     return " ".join(ref_clauses + [framing_guard]) + f"\n\nCharacter Full Body ({name}): {clean_fb}"

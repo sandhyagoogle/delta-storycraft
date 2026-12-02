@@ -7,9 +7,12 @@ import json
 import logging
 import os
 import re
+import tempfile
 import time
 import zipfile
-from typing import Any, Optional
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Callable, Optional
 
 from pydantic import BaseModel, Field
 
@@ -52,6 +55,51 @@ def safe_backup_download_filename(title: str) -> str:
     return f"storycraft-{slug}-backup.zip"
 
 
+def compute_project_save_status(
+    project: dict[str, Any],
+    assets: list[dict[str, Any]],
+    scenes: list[dict[str, Any]],
+    rules: list[dict[str, Any]],
+    backups: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Determine whether the latest saved Vault backup matches the current state of the film.
+
+    When GCS is the active storage backend, only backups persisted to GCP (`storage_backend == "gcs"`)
+    count as saved.
+    """
+    active_backend = get_settings().storage_backend
+    qualifying_backups = [
+        b for b in backups
+        if active_backend != "gcs" or b.get("storage_backend") == "gcs"
+    ]
+    latest_backup = qualifying_backups[0] if qualifying_backups else None
+    timestamps: list[float] = [float(project.get("updated_at") or project.get("created_at") or 0.0)]
+    for a in assets:
+        timestamps.append(float(a.get("updated_at") or a.get("created_at") or 0.0))
+    for s in scenes:
+        timestamps.append(float(s.get("updated_at") or s.get("created_at") or 0.0))
+    for r in rules:
+        if r.get("scope") == "project":
+            timestamps.append(float(r.get("created_at") or 0.0))
+
+    latest_modified_at = max(timestamps) if timestamps else 0.0
+    last_saved_at = float(latest_backup.get("created_at") or 0.0) if latest_backup else None
+    is_saved_current = bool(
+        latest_backup
+        and last_saved_at is not None
+        and (last_saved_at + 0.05) >= latest_modified_at
+    )
+    return {
+        "is_saved_current": is_saved_current,
+        "has_unsaved_changes": not is_saved_current,
+        "last_saved_at": last_saved_at,
+        "last_backup_id": latest_backup.get("id") if latest_backup else None,
+        "storage_backend": latest_backup.get("storage_backend") if latest_backup else None,
+        "active_storage_backend": active_backend,
+        "latest_modified_at": latest_modified_at,
+    }
+
+
 def _collect_project_media_ids(
     project: dict[str, Any],
     assets: list[dict[str, Any]],
@@ -81,8 +129,21 @@ def _collect_project_media_ids(
     return mids
 
 
-def build_film_backup_zip(project_id: str, label: str = "") -> tuple[bytes, dict[str, Any]]:
-    """Build a self-contained portable .zip backup of the entire film (metadata + all media)."""
+def _format_mb(byte_size: int) -> str:
+    if byte_size >= 1024 * 1024:
+        return f"{byte_size / (1024 * 1024):.1f} MB"
+    if byte_size >= 1024:
+        return f"{byte_size / 1024:.0f} KB"
+    return f"{byte_size} B"
+
+
+def build_film_backup_zip_file(
+    project_id: str,
+    target_path: Path,
+    label: str = "",
+    on_progress: Optional[Callable[[int, str], None]] = None,
+) -> dict[str, Any]:
+    """Stream a self-contained portable .zip backup directly to target_path with parallel media fetches."""
     project = db.get_project(project_id)
     if not project:
         raise ValueError("Project not found.")
@@ -92,34 +153,67 @@ def build_film_backup_zip(project_id: str, label: str = "") -> tuple[bytes, dict
     project_rules = [r for r in db.list_rules(project_id=project_id) if r.get("scope") == "project"]
     media_ids = _collect_project_media_ids(project, assets, scenes)
 
+    # Resolve valid DB media records upfront
+    items_to_fetch: list[tuple[str, str, str]] = []
+    for mid in sorted(media_ids):
+        rec = db.get_media_file(mid)
+        if not rec:
+            continue
+        stored = rec["stored_filename"]
+        if not SAFE_MEDIA_FILENAME_RE.match(stored):
+            continue
+        items_to_fetch.append((mid, stored, rec.get("mime_type") or "application/octet-stream"))
+
     storage = get_media_storage()
     saved_at = time.time()
     clean_label = (label or "").strip()[:160]
+    total_media = len(items_to_fetch)
+
+    if on_progress:
+        on_progress(
+            8,
+            f"Collecting {total_media} media files for backup…" if total_media else "Packaging film metadata…",
+        )
+
+    def _fetch_one(item: tuple[str, str, str]) -> tuple[str, str, str, Optional[bytes]]:
+        mid, stored, mime_type = item
+        try:
+            raw = storage.get_bytes(stored)
+            return mid, stored, mime_type, raw
+        except FileNotFoundError:
+            logger.warning("Skipping missing media file %s during backup of project %s", stored, project_id)
+            return mid, stored, mime_type, None
 
     media_manifest: dict[str, dict[str, str]] = {}
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_STORED) as zf:
-        for mid in sorted(media_ids):
-            rec = db.get_media_file(mid)
-            if not rec:
-                continue
-            stored = rec["stored_filename"]
-            if not SAFE_MEDIA_FILENAME_RE.match(stored):
-                continue
-            try:
-                raw = storage.get_bytes(stored)
-            except FileNotFoundError:
-                logger.warning("Skipping missing media file %s during backup of project %s", stored, project_id)
-                continue
-            ext = os.path.splitext(stored)[1].lower()
-            archive_path = f"media/{stored}"
-            comp = zipfile.ZIP_DEFLATED if ext in (".srt", ".wav") else zipfile.ZIP_STORED
-            zf.writestr(archive_path, raw, compress_type=comp)
-            media_manifest[mid] = {
-                "archive_path": archive_path,
-                "mime_type": rec.get("mime_type") or "application/octet-stream",
-                "ext": ext,
-            }
+    with zipfile.ZipFile(target_path, mode="w", compression=zipfile.ZIP_STORED) as zf:
+        if total_media > 0:
+            max_workers = min(8, total_media)
+            completed = 0
+            # Bound in-flight fetches in waves so peak RAM stays modest even for 200+ MB films
+            wave_size = max(12, max_workers * 2)
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                for start in range(0, total_media, wave_size):
+                    wave = items_to_fetch[start : start + wave_size]
+                    futures = [pool.submit(_fetch_one, item) for item in wave]
+                    for fut in as_completed(futures):
+                        mid, stored, mime_type, raw = fut.result()
+                        completed += 1
+                        if raw is not None:
+                            ext = os.path.splitext(stored)[1].lower()
+                            archive_path = f"media/{stored}"
+                            comp = zipfile.ZIP_DEFLATED if ext in (".srt", ".wav") else zipfile.ZIP_STORED
+                            zf.writestr(archive_path, raw, compress_type=comp)
+                            media_manifest[mid] = {
+                                "archive_path": archive_path,
+                                "mime_type": mime_type,
+                                "ext": ext,
+                            }
+                        if on_progress and (completed == total_media or completed % 4 == 0):
+                            pct = 10 + int((completed / total_media) * 65)
+                            on_progress(pct, f"Packaging media ({completed}/{total_media})…")
+
+        if on_progress:
+            on_progress(78, "Writing film manifest…")
 
         manifest = {
             "schema_version": BACKUP_SCHEMA_VERSION,
@@ -137,38 +231,86 @@ def build_film_backup_zip(project_id: str, label: str = "") -> tuple[bytes, dict
             compress_type=zipfile.ZIP_DEFLATED,
         )
 
-    zip_bytes = buf.getvalue()
-    summary = {
+    try:
+        os.chmod(target_path, 0o600)
+    except OSError:
+        pass
+
+    byte_size = target_path.stat().st_size
+    return {
         "project_id": project_id,
         "project_title": project.get("title") or "Untitled Film",
         "label": clean_label,
         "scene_count": len(scenes),
         "rendered_scene_count": sum(1 for s in scenes if s.get("video_media_id")),
         "has_final_video": bool(project.get("final_video_media_id")),
-        "byte_size": len(zip_bytes),
+        "byte_size": byte_size,
         "saved_at": saved_at,
     }
-    return zip_bytes, summary
 
 
-def save_film_backup(project_id: str, label: str = "") -> dict[str, Any]:
+def build_film_backup_zip(
+    project_id: str,
+    label: str = "",
+    on_progress: Optional[Callable[[int, str], None]] = None,
+) -> tuple[bytes, dict[str, Any]]:
+    """Build a self-contained portable .zip backup of the entire film (metadata + all media)."""
+    tmp_dir = Path(tempfile.mkdtemp(prefix="storycraft_bak_build_"))
+    tmp_zip = tmp_dir / "backup.zip"
+    try:
+        summary = build_film_backup_zip_file(project_id, tmp_zip, label=label, on_progress=on_progress)
+        return tmp_zip.read_bytes(), summary
+    finally:
+        try:
+            if tmp_zip.exists():
+                tmp_zip.unlink()
+            if tmp_dir.exists():
+                tmp_dir.rmdir()
+        except OSError:
+            pass
+
+
+def save_film_backup(
+    project_id: str,
+    label: str = "",
+    on_progress: Optional[Callable[[int, str], None]] = None,
+) -> dict[str, Any]:
     """Save a complete recoverable film snapshot into private storage (GCS or Local Vault) + SQLite index."""
-    zip_bytes, summary = build_film_backup_zip(project_id, label=label)
-    storage = get_media_storage()
-    backup_id = storage.put_backup_bytes(zip_bytes)
-    backend_name = get_settings().storage_backend
-    return db.create_backup_record(
-        backup_id=backup_id,
-        project_id=summary["project_id"],
-        project_title=summary["project_title"],
-        label=summary["label"],
-        scene_count=summary["scene_count"],
-        rendered_scene_count=summary["rendered_scene_count"],
-        has_final_video=summary["has_final_video"],
-        byte_size=summary["byte_size"],
-        storage_backend=backend_name,
-        created_at=summary["saved_at"],
-    )
+    tmp_dir = Path(tempfile.mkdtemp(prefix="storycraft_bak_save_"))
+    tmp_zip = tmp_dir / "backup.zip"
+    try:
+        summary = build_film_backup_zip_file(project_id, tmp_zip, label=label, on_progress=on_progress)
+        storage = get_media_storage()
+        backend_name = get_settings().storage_backend
+        if on_progress:
+            where = "Cloud Vault (GCS)" if backend_name == "gcs" else "Local Vault"
+            on_progress(82, f"Uploading {_format_mb(summary['byte_size'])} snapshot to {where}…")
+        if hasattr(storage, "put_backup_file"):
+            backup_id = storage.put_backup_file(tmp_zip)
+        else:
+            backup_id = storage.put_backup_bytes(tmp_zip.read_bytes())
+        if on_progress:
+            on_progress(96, "Finalizing backup record…")
+        return db.create_backup_record(
+            backup_id=backup_id,
+            project_id=summary["project_id"],
+            project_title=summary["project_title"],
+            label=summary["label"],
+            scene_count=summary["scene_count"],
+            rendered_scene_count=summary["rendered_scene_count"],
+            has_final_video=summary["has_final_video"],
+            byte_size=summary["byte_size"],
+            storage_backend=backend_name,
+            created_at=summary["saved_at"],
+        )
+    finally:
+        try:
+            if tmp_zip.exists():
+                tmp_zip.unlink()
+            if tmp_dir.exists():
+                tmp_dir.rmdir()
+        except OSError:
+            pass
 
 
 def _peek_manifest_summary_from_zip(raw_bytes: bytes) -> Optional[dict[str, Any]]:
@@ -427,6 +569,7 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
             )
             db.update_scene(
                 created_sc["id"],
+                narration_delivery=str(sc.get("narration_delivery") or "")[:280],
                 compiled_prompt=str(sc.get("compiled_prompt") or ""),
                 tts_media_id=_remap_mid(sc.get("tts_media_id")),
                 tts_duration_sec=sc.get("tts_duration_sec"),

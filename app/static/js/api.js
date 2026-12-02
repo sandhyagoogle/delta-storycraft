@@ -19,9 +19,25 @@ export function clearClientAuth() {
 }
 
 async function fetchWithAutoReauth(path, buildInit) {
-  let res = await fetch(path, buildInit());
+  let res;
+  try {
+    res = await fetch(path, buildInit());
+  } catch (netErr) {
+    // Recover seamlessly from a dropped keep-alive socket or brief server restart
+    if (sessionRefreshHandler && !path.startsWith("/api/auth/")) {
+      await new Promise((resolve) => window.setTimeout(resolve, 650));
+      const recovered = await sessionRefreshHandler();
+      if (recovered) {
+        res = await fetch(path, buildInit());
+      } else {
+        throw new Error("Could not reach the StoryCraft studio server — refresh the page and try again.");
+      }
+    } else {
+      throw netErr;
+    }
+  }
   if (
-    res.status === 401 &&
+    (res.status === 401 || res.status === 403) &&
     sessionRefreshHandler &&
     !path.startsWith("/api/auth/")
   ) {

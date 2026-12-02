@@ -806,9 +806,9 @@ def mock_vision_qa(asset: dict[str, Any]) -> dict[str, Any]:
 
 
 def render_mock_tts_wav(narration_text: str) -> tuple[bytes, float]:
-    """Generate a gentle playable WAV audio preview sized to realistic spoken duration."""
+    """Generate a gentle playable WAV audio preview sized to realistic spoken duration (~1.95 words/sec)."""
     words = len((narration_text or "").split())
-    duration_sec = max(2.2, min(13.5, round(words / 2.2, 2) if words else 3.0))
+    duration_sec = max(2.2, min(24.0, round(words / 1.95, 2) if words else 3.0))
     sample_rate = 24000
     n_frames = int(sample_rate * duration_sec)
     buf = io.BytesIO()

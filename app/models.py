@@ -9,6 +9,10 @@ from pydantic import BaseModel, Field, model_validator
 from app.config import MAX_CLIP_DURATION_SEC, MIN_CLIP_DURATION_SEC, VoiceName
 
 
+class StudioLoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
 class CreateProjectRequest(BaseModel):
     premise: str = Field(default="", max_length=30000)
     source_script: Optional[str] = Field(default=None, max_length=30000)
@@ -88,9 +92,6 @@ class UpdateAssetRequest(BaseModel):
     portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
     full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
     acting_style: Optional[str] = Field(default=None, max_length=600)
-    portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
-    full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
-    acting_style: Optional[str] = Field(default=None, max_length=600)
     approved: Optional[bool] = None
 
 
@@ -99,6 +100,7 @@ class UpdateStylesRequest(BaseModel):
     temporal_prompt: Optional[str] = Field(default=None, max_length=2500)
     audio_prompt: Optional[str] = Field(default=None, max_length=1200)
     narrator_voice: Optional[VoiceName] = None
+    narration_mode: Optional[Literal["separate_tts", "native_omni"]] = None
     temporal_use_visual_video: Optional[bool] = None
     clear_visual_media: bool = False
     clear_temporal_media: bool = False
@@ -165,9 +167,6 @@ class CreateAssetRequest(BaseModel):
     portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
     full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
     acting_style: Optional[str] = Field(default=None, max_length=600)
-    portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
-    full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
-    acting_style: Optional[str] = Field(default=None, max_length=600)
 
 
 class SuggestCharacterActingRequest(BaseModel):
@@ -178,12 +177,23 @@ class UpdateSceneRequest(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=140)
     beat_summary: Optional[str] = Field(default=None, max_length=800)
     narration_text: Optional[str] = Field(default=None, max_length=1200)
+    narration_delivery: Optional[str] = Field(default=None, max_length=280)
     on_screen_text: Optional[str] = Field(default=None, max_length=160)
     action_prompt: Optional[str] = Field(default=None, max_length=2500)
     audio_prompt: Optional[str] = Field(default=None, max_length=800)
     asset_ids: Optional[list[str]] = Field(default=None, max_length=5)
     duration_sec: Optional[int] = Field(default=None, ge=MIN_CLIP_DURATION_SEC, le=MAX_CLIP_DURATION_SEC)
     status: Optional[Literal["draft", "generating", "review", "approved", "failed"]] = None
+
+
+class TightenNarrationRequest(BaseModel):
+    target_duration_sec: Optional[int] = Field(default=None, ge=MIN_CLIP_DURATION_SEC, le=MAX_CLIP_DURATION_SEC)
+    revoice: bool = True
+
+
+class FixRenderErrorRequest(BaseModel):
+    error_message: str = Field(default="", max_length=1500)
+    regenerate_immediately: bool = False
 
 
 class ReportSceneIssueRequest(BaseModel):

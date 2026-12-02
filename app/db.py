@@ -96,6 +96,7 @@ class Database:
                     title TEXT NOT NULL,
                     beat_summary TEXT NOT NULL DEFAULT '',
                     narration_text TEXT NOT NULL DEFAULT '',
+                    narration_delivery TEXT NOT NULL DEFAULT '',
                     on_screen_text TEXT NOT NULL DEFAULT '',
                     action_prompt TEXT NOT NULL DEFAULT '',
                     audio_prompt TEXT NOT NULL DEFAULT '',
@@ -139,6 +140,7 @@ class Database:
                     progress_pct INTEGER NOT NULL DEFAULT 0,
                     message TEXT NOT NULL DEFAULT '',
                     error_public TEXT NOT NULL DEFAULT '',
+                    meta_json TEXT NOT NULL DEFAULT '{}',
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL,
                     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -181,12 +183,31 @@ class Database:
                 conn.execute("ALTER TABLE scenes ADD COLUMN qa_report_json TEXT NOT NULL DEFAULT '{}'")
             if "continuity_frame_media_id" not in scene_cols:
                 conn.execute("ALTER TABLE scenes ADD COLUMN continuity_frame_media_id TEXT")
+            if "narration_delivery" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN narration_delivery TEXT NOT NULL DEFAULT ''")
 
             asset_cols = {
                 row["name"] for row in conn.execute("PRAGMA table_info(assets)").fetchall()
             }
             if "character_profile_json" not in asset_cols:
                 conn.execute("ALTER TABLE assets ADD COLUMN character_profile_json TEXT NOT NULL DEFAULT '{}'")
+
+            job_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()
+            }
+            if "meta_json" not in job_cols:
+                conn.execute("ALTER TABLE jobs ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'")
+
+            # Retire legacy global audio rule that forced 'No spoken dialogue' on every scene
+            conn.execute(
+                """
+                UPDATE failure_rules
+                SET enabled = 0
+                WHERE scope = 'global'
+                  AND category = 'audio'
+                  AND LOWER(rule_instruction) LIKE '%no spoken dialogue%'
+                """
+            )
 
             # Seed any missing default global Failure Rulebook entries (idempotent across upgrades)
             existing_symptoms = {
@@ -447,12 +468,13 @@ class Database:
         return self.get_asset(asset_id)
 
     def clear_project_blueprint_entities(self, project_id: str) -> None:
+        now = time.time()
         with self.connect() as conn:
             conn.execute("DELETE FROM scenes WHERE project_id = ?", (project_id,))
             conn.execute("DELETE FROM assets WHERE project_id = ?", (project_id,))
             conn.execute(
-                "UPDATE projects SET style_key_asset_id = NULL, final_video_media_id = NULL, final_srt_media_id = NULL WHERE id = ?",
-                (project_id,),
+                "UPDATE projects SET style_key_asset_id = NULL, final_video_media_id = NULL, final_srt_media_id = NULL, updated_at = ? WHERE id = ?",
+                (now, project_id),
             )
             conn.commit()
 
@@ -530,6 +552,7 @@ class Database:
             "title",
             "beat_summary",
             "narration_text",
+            "narration_delivery",
             "on_screen_text",
             "action_prompt",
             "audio_prompt",
@@ -625,10 +648,13 @@ class Database:
         return item
 
     def toggle_rule(self, rule_id: str, enabled: bool) -> Optional[dict[str, Any]]:
+        now = time.time()
         with self.connect() as conn:
             conn.execute("UPDATE failure_rules SET enabled = ? WHERE id = ?", (int(enabled), rule_id))
-            conn.commit()
             row = conn.execute("SELECT * FROM failure_rules WHERE id = ?", (rule_id,)).fetchone()
+            if row and row["project_id"]:
+                conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, row["project_id"]))
+            conn.commit()
         if not row:
             return None
         item = dict(row)
@@ -636,27 +662,49 @@ class Database:
         return item
 
     def delete_rule(self, rule_id: str) -> bool:
+        now = time.time()
         with self.connect() as conn:
+            row = conn.execute("SELECT project_id FROM failure_rules WHERE id = ?", (rule_id,)).fetchone()
             cur = conn.execute("DELETE FROM failure_rules WHERE id = ?", (rule_id,))
+            if row and row["project_id"]:
+                conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, row["project_id"]))
             conn.commit()
             return cur.rowcount > 0
 
     # ---------- Jobs ----------
 
-    def create_job(self, project_id: str, job_type: str, target_id: Optional[str] = None, message: str = "Queued") -> dict[str, Any]:
+    def _decode_job(self, row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        raw_meta = d.pop("meta_json", "{}") or "{}"
+        try:
+            parsed = json.loads(raw_meta)
+            d["meta"] = parsed if isinstance(parsed, dict) else {}
+        except (TypeError, ValueError):
+            d["meta"] = {}
+        return d
+
+    def create_job(
+        self,
+        project_id: str,
+        job_type: str,
+        target_id: Optional[str] = None,
+        message: str = "Queued",
+        meta: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
         jid = str(uuid.uuid4())
         now = time.time()
+        meta_json = json.dumps(meta or {})
         with self.connect() as conn:
             conn.execute(
                 """
-                INSERT INTO jobs (id, project_id, job_type, target_id, status, progress_pct, message, error_public, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO jobs (id, project_id, job_type, target_id, status, progress_pct, message, error_public, meta_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (jid, project_id, job_type, target_id, "queued", 0, message, "", now, now),
+                (jid, project_id, job_type, target_id, "queued", 0, message, "", meta_json, now, now),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM jobs WHERE id = ?", (jid,)).fetchone()
-        return dict(row)
+        return self._decode_job(row)  # type: ignore[arg-type]
 
     def update_job(
         self,
@@ -665,6 +713,7 @@ class Database:
         progress_pct: Optional[int] = None,
         message: Optional[str] = None,
         error_public: Optional[str] = None,
+        meta: Optional[dict[str, Any]] = None,
     ) -> Optional[dict[str, Any]]:
         updates: dict[str, Any] = {"updated_at": time.time()}
         if status is not None:
@@ -675,13 +724,15 @@ class Database:
             updates["message"] = message
         if error_public is not None:
             updates["error_public"] = error_public
+        if meta is not None:
+            updates["meta_json"] = json.dumps(meta)
         set_clause = ", ".join(f"{col} = ?" for col in updates.keys())
         params = list(updates.values()) + [job_id]
         with self.connect() as conn:
             conn.execute(f"UPDATE jobs SET {set_clause} WHERE id = ?", params)
             conn.commit()
             row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
-        return dict(row) if row else None
+        return self._decode_job(row) if row else None
 
     def list_jobs(self, project_id: str, limit: int = 30) -> list[dict[str, Any]]:
         with self.connect() as conn:
@@ -689,7 +740,35 @@ class Database:
                 "SELECT * FROM jobs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?",
                 (project_id, limit),
             ).fetchall()
-        return [dict(r) for r in rows]
+        return [self._decode_job(r) for r in rows]
+
+    def recover_orphaned_jobs(self) -> int:
+        """Mark any leftover queued/running jobs and generating scenes from a prior server process as failed so the UI never shows stale spinners."""
+        now = time.time()
+        with self.connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE jobs
+                SET status = 'failed',
+                    progress_pct = 100,
+                    message = 'Interrupted by server restart',
+                    error_public = 'Server restarted before this task finished — click Generate or Render to retry.',
+                    updated_at = ?
+                WHERE status IN ('queued', 'running')
+                """,
+                (now,),
+            )
+            conn.execute(
+                """
+                UPDATE scenes
+                SET status = CASE WHEN video_media_id IS NOT NULL THEN 'review' ELSE 'failed' END,
+                    updated_at = ?
+                WHERE status = 'generating'
+                """,
+                (now,),
+            )
+            conn.commit()
+            return int(cur.rowcount or 0)
 
     # ---------- Project Backups (Persist Beyond Project Deletion) ----------
 

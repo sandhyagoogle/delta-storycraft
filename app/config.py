@@ -26,9 +26,9 @@ MODEL_TTS = "gemini-3.8-flash-tts"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB for images
 MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB for reference videos
 MAX_AUDIO_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB for audio style references
-MAX_BACKUP_UPLOAD_BYTES = 250 * 1024 * 1024  # 250 MB for full film .zip backups
-MAX_BACKUP_UNCOMPRESSED_BYTES = 350 * 1024 * 1024  # Zip-bomb guard
-MAX_BACKUP_ENTRIES = 250  # Max archive entries allowed in a film backup
+MAX_BACKUP_UPLOAD_BYTES = 600 * 1024 * 1024  # 600 MB for full multi-scene HD film .zip backups
+MAX_BACKUP_UNCOMPRESSED_BYTES = 800 * 1024 * 1024  # Zip-bomb guard
+MAX_BACKUP_ENTRIES = 500  # Max archive entries allowed in a film backup
 MAX_REFERENCE_VIDEO_SEC = 8  # Normalize uploaded reference clips to <= 8s for fast Omni R2V
 MAX_REFERENCE_AUDIO_SEC = 15  # Normalize uploaded audio style clips to <= 15s WAV
 ALLOWED_IMAGE_MIME_EXT = {
@@ -193,6 +193,38 @@ class Settings:
     gcp_session_secret_name: str = field(
         default_factory=lambda: os.environ.get("GCP_SESSION_SECRET_NAME", "storycraft-session-secret").strip()
     )
+    gcp_password_hash_secret_name: str = field(
+        default_factory=lambda: os.environ.get("GCP_PASSWORD_HASH_SECRET_NAME", "storycraft-studio-password-hash").strip()
+    )
+    studio_password_hash_env: str = field(
+        default_factory=lambda: os.environ.get("STUDIO_PASSWORD_HASH", "").strip()
+    )
+    studio_password_required_setting: str = field(
+        default_factory=lambda: os.environ.get("STUDIO_PASSWORD_REQUIRED", "auto").strip().lower()
+    )
+    sync_db_to_gcs_setting: str = field(
+        default_factory=lambda: os.environ.get("SYNC_DB_TO_GCS", "auto").strip().lower()
+    )
+
+    @property
+    def is_cloud_run(self) -> bool:
+        return bool(os.environ.get("K_SERVICE"))
+
+    @property
+    def studio_password_required(self) -> bool:
+        if self.studio_password_required_setting in ("1", "true", "yes"):
+            return True
+        if self.studio_password_required_setting in ("0", "false", "no"):
+            return False
+        return bool(self.studio_password_hash_env) or self.is_cloud_run
+
+    @property
+    def sync_db_to_gcs(self) -> bool:
+        if self.sync_db_to_gcs_setting in ("1", "true", "yes"):
+            return self.storage_backend == "gcs" and bool(self.gcs_bucket_name)
+        if self.sync_db_to_gcs_setting in ("0", "false", "no"):
+            return False
+        return self.is_cloud_run and self.storage_backend == "gcs" and bool(self.gcs_bucket_name)
 
     @property
     def gemini_api_key(self) -> str | None:

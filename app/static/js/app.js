@@ -4,11 +4,11 @@
  * Master-Detail Stage 4 Scene Director, SSE live progress, and Guardrail Rulebook.
  */
 
-import { apiGet, apiPost, apiUpload, clearClientAuth, setCsrfToken, setSessionRefreshHandler } from "./api.js?v=20261201b";
+import { apiGet, apiPost, apiUpload, clearClientAuth, setCsrfToken, setSessionRefreshHandler } from "./api.js?v=20261202h";
 import { createInfoTrigger } from "./craft_info.js?v=20261201c";
 import { clear, el } from "./dom.js?v=20261201b";
 import { closeModal, confirmDialog, openModal, showToast } from "./modals.js?v=20261201c";
-import { openVoiceStudioModal } from "./voice_studio.js?v=20261201a";
+import { openVoiceStudioModal } from "./voice_studio.js?v=20261202a";
 
 const STAGES = [
   { id: "stage1", num: 1, label: "Story" },
@@ -57,11 +57,22 @@ const state = {
   activeSceneId: null,
   activeAssetCategory: "all",
   generatingAssetIds: new Set(),
+  generatingAssetModes: new Map(),
   generatingAssetBatch: false,
+  generatingStyleTargets: new Set(),
+  renderingSceneIds: new Set(),
+  renderingSceneBatch: false,
+  voicingSceneIds: new Set(),
+  voicingSceneBatch: false,
+  tighteningSceneBatch: false,
+  assemblingFilm: false,
+  savingFilm: false,
   editingDirection: false,
   creatingNew: false,
   eventSource: null,
+  sseReconnectTimer: null,
   activeJob: null,
+  lastJobSignature: "",
 };
 
 async function init() {
@@ -92,7 +103,7 @@ async function init() {
             { role: "Issue Diagnosis & Prompt Patch", model: m.planner, detail: "Rewrites failing motion/staging beats and generalizes a reusable rule." },
             { role: "Deterministic Prompt Compiler", model: "StoryCraft Compiler", detail: "Injects up to 14 active rules directly into every compiled scene prompt." },
           ],
-          skillIds: ["omni-cinematic-direction", "causal-physics-world-lock", "video-qa-continuity"],
+          skillIds: ["omni-cinematic-direction", "causal-physics-world-lock", "rai-safe-prompt-craft", "video-qa-continuity"],
           steps: [
             "Seeds 12 production-tested failure rules (e.g., 1-image = 1-perspective, empty props, rigid world-lock physics, clean voice bed).",
             "When you report an issue in Step 4, the planner rewrites the failing beat and extracts a compact reusable rule.",
@@ -103,12 +114,20 @@ async function init() {
     );
   }
   document.getElementById("btn-open-settings").addEventListener("click", openStudioStatusModal);
+  const lockStudioBtn = document.getElementById("btn-lock-studio");
+  if (lockStudioBtn) {
+    lockStudioBtn.addEventListener("click", handleLockStudioLogout);
+  }
 
   setSessionRefreshHandler(async () => {
     try {
       const fresh = await apiGet("/api/auth/session");
       state.session = fresh;
       setCsrfToken(fresh.csrf_token);
+      if (!fresh.authenticated) {
+        showLockScreen("Your studio session expired. Enter your password to continue.");
+        return false;
+      }
       renderModeDot();
       if (state.activeProjectId) {
         connectEvents(state.activeProjectId);
@@ -122,17 +141,162 @@ async function init() {
   try {
     state.session = await apiGet("/api/auth/session");
     setCsrfToken(state.session.csrf_token);
-    renderModeDot();
-    await loadProjects();
-    if (state.projects.length > 0) {
-      await selectProject(state.projects[0].id);
-    } else {
-      state.creatingNew = true;
-      renderAll();
+    if (!state.session.authenticated) {
+      showLockScreen();
+      return;
     }
+    await bootAuthenticatedStudio();
   } catch (err) {
     showToast(err.message || "Failed to initialize StoryCraft.", true);
   }
+}
+
+async function bootAuthenticatedStudio() {
+  const lockEl = document.getElementById("lock-screen");
+  const shellEl = document.getElementById("app-shell");
+  if (lockEl) {
+    clear(lockEl);
+    lockEl.classList.add("hidden");
+  }
+  if (shellEl) {
+    shellEl.classList.remove("hidden");
+  }
+  const lockStudioBtn = document.getElementById("btn-lock-studio");
+  if (lockStudioBtn) {
+    if (state.session && state.session.password_required) {
+      lockStudioBtn.classList.remove("hidden");
+    } else {
+      lockStudioBtn.classList.add("hidden");
+    }
+  }
+  renderModeDot();
+  await loadProjects();
+  if (state.projects.length > 0) {
+    await selectProject(state.projects[0].id);
+  } else {
+    state.creatingNew = true;
+    renderAll();
+  }
+}
+
+async function handleLockStudioLogout() {
+  disconnectEvents();
+  try {
+    await apiPost("/api/auth/logout", {});
+  } catch {
+    // Even if session already expired, continue clearing local state and reloading
+  }
+  clearClientAuth();
+  state.session = null;
+  state.projects = [];
+  state.workspace = null;
+  state.activeProjectId = null;
+  window.location.replace("/");
+}
+
+function showLockScreen(initialMessage = "") {
+  disconnectEvents();
+  closeModal();
+  const shellEl = document.getElementById("app-shell");
+  const lockEl = document.getElementById("lock-screen");
+  if (shellEl) shellEl.classList.add("hidden");
+  if (!lockEl) return;
+  clear(lockEl);
+  lockEl.classList.remove("hidden");
+
+  const pwdInp = el("input", {
+    id: "studio-password-input",
+    type: "password",
+    autocomplete: "current-password",
+    placeholder: "Enter studio password",
+    required: true,
+  });
+  const errBox = el("div", {
+    className: initialMessage ? "lock-error" : "lock-error hidden",
+    role: "alert",
+    text: initialMessage || "",
+  });
+  const submitBtn = el("button", {
+    type: "submit",
+    className: "btn btn-primary btn-block",
+    text: "Unlock Studio",
+  });
+
+  const form = el(
+    "form",
+    { className: "lock-form" },
+    el(
+      "div",
+      { className: "field" },
+      el("label", { for: "studio-password-input", text: "Studio Password" }),
+      pwdInp
+    ),
+    errBox,
+    submitBtn
+  );
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const candidate = pwdInp.value;
+    if (!candidate) {
+      errBox.textContent = "Please enter the studio password.";
+      errBox.classList.remove("hidden");
+      pwdInp.focus();
+      return;
+    }
+    errBox.classList.add("hidden");
+    errBox.textContent = "";
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Verifying…";
+
+    const attemptLogin = async () => apiPost("/api/auth/login", { password: candidate });
+    try {
+      let sessionData;
+      try {
+        sessionData = await attemptLogin();
+      } catch (firstErr) {
+        // Recover cleanly once if pre-auth CSRF token went stale across a restart
+        if (firstErr && /csrf|session expired/i.test(firstErr.message || "")) {
+          const pre = await apiGet("/api/auth/session");
+          setCsrfToken(pre.csrf_token);
+          sessionData = await attemptLogin();
+        } else {
+          throw firstErr;
+        }
+      }
+      pwdInp.value = "";
+      state.session = sessionData;
+      setCsrfToken(sessionData.csrf_token);
+      await bootAuthenticatedStudio();
+    } catch (err) {
+      pwdInp.value = "";
+      errBox.textContent = (err && err.message) || "Incorrect studio password.";
+      errBox.classList.remove("hidden");
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Unlock Studio";
+      pwdInp.focus();
+    }
+  });
+
+  const card = el(
+    "div",
+    { className: "lock-card" },
+    el(
+      "div",
+      { className: "lock-brand" },
+      el("div", { className: "brand-mark", text: "SC" }),
+      el(
+        "div",
+        {},
+        el("h1", { className: "lock-title", text: "StoryCraft Studio" }),
+        el("p", { className: "lock-subtitle", text: "Private AI Film Studio — sign in to unlock your workspace." })
+      )
+    ),
+    form,
+    el("p", { className: "lock-footnote", text: "Protected by server-side scrypt authentication & HttpOnly sessions." })
+  );
+  lockEl.appendChild(card);
+  window.setTimeout(() => pwdInp.focus(), 40);
 }
 
 function renderModeDot() {
@@ -156,12 +320,554 @@ async function loadProjects() {
   renderProjectList();
 }
 
+function clearOptimisticJobState() {
+  state.generatingAssetIds.clear();
+  state.generatingAssetModes.clear();
+  state.generatingAssetBatch = false;
+  state.generatingStyleTargets.clear();
+  state.renderingSceneIds.clear();
+  state.renderingSceneBatch = false;
+  state.voicingSceneIds.clear();
+  state.voicingSceneBatch = false;
+  state.tighteningSceneBatch = false;
+  state.assemblingFilm = false;
+  state.savingFilm = false;
+  state.lastJobSignature = "";
+}
+
+function ensureEventsConnected(projectId) {
+  if (!projectId) return;
+  if (!state.eventSource || state.eventSource.readyState === 2) {
+    connectEvents(projectId);
+  }
+}
+
+function upsertWorkspaceJob(job) {
+  if (!job || !job.id || !state.workspace) return;
+  const list = Array.isArray(state.workspace.jobs) ? [...state.workspace.jobs] : [];
+  const idx = list.findIndex((j) => j.id === job.id);
+  if (idx >= 0) {
+    list[idx] = job;
+  } else {
+    list.unshift(job);
+  }
+  state.workspace.jobs = list;
+}
+
+function getJobQueueSignature(job) {
+  if (!job) return "";
+  const m = (job.meta && typeof job.meta === "object") ? job.meta : {};
+  const q = Array.isArray(m.queued_ids) ? m.queued_ids.join(",") : "";
+  const r = Array.isArray(m.running_ids) ? m.running_ids.join(",") : "";
+  const f = Array.isArray(m.failed_ids) ? m.failed_ids.join(",") : "";
+  const c = Array.isArray(m.completed_ids) ? m.completed_ids.length : 0;
+  return `${job.id}|${job.status}|${job.target_id || ""}|${q}|${r}|${f}|${c}`;
+}
+
+function getActiveJobs() {
+  const seen = new Map();
+  const list = (state.workspace && Array.isArray(state.workspace.jobs)) ? state.workspace.jobs : [];
+  for (const j of list) {
+    if (j && j.id && (j.status === "queued" || j.status === "running")) {
+      seen.set(j.id, j);
+    }
+  }
+  if (
+    state.activeJob &&
+    state.activeJob.id &&
+    (state.activeJob.status === "queued" || state.activeJob.status === "running")
+  ) {
+    seen.set(state.activeJob.id, state.activeJob);
+  }
+  return Array.from(seen.values());
+}
+
+function findLatestJob(predicate) {
+  const list = (state.workspace && Array.isArray(state.workspace.jobs)) ? state.workspace.jobs : [];
+  for (const j of list) {
+    if (j && predicate(j)) return j;
+  }
+  if (state.activeJob && predicate(state.activeJob)) return state.activeJob;
+  return null;
+}
+
+function syncJobStateFromWorkspace() {
+  const ws = state.workspace;
+  if (!ws) return;
+  const runningJobs = (ws.jobs || []).filter((j) => j.status === "queued" || j.status === "running");
+  if (runningJobs.length > 0) {
+    if (!state.activeJob || (state.activeJob.status !== "queued" && state.activeJob.status !== "running")) {
+      state.activeJob = runningJobs[0];
+    }
+  } else if (state.activeJob && (state.activeJob.status === "queued" || state.activeJob.status === "running")) {
+    const matched = (ws.jobs || []).find((j) => j.id === state.activeJob.id);
+    if (matched) {
+      state.activeJob = matched;
+    } else {
+      state.activeJob = null;
+    }
+  }
+
+  if (!runningJobs.some((j) => j.job_type === "asset_batch")) {
+    state.generatingAssetBatch = false;
+  }
+  if (!runningJobs.some((j) => j.job_type === "scene_batch")) {
+    state.renderingSceneBatch = false;
+  }
+  if (!runningJobs.some((j) => j.job_type === "tts_batch")) {
+    state.voicingSceneBatch = false;
+  }
+  if (!runningJobs.some((j) => j.job_type === "tighten_batch")) {
+    state.tighteningSceneBatch = false;
+  }
+  if (!runningJobs.some((j) => j.job_type === "assemble_film")) {
+    state.assemblingFilm = false;
+  }
+  if (!runningJobs.some((j) => j.job_type === "save_backup")) {
+    state.savingFilm = false;
+  }
+  for (const pillar of ["visual", "temporal", "audio"]) {
+    if (!runningJobs.some((j) => j.job_type === `style_${pillar}_generate`)) {
+      state.generatingStyleTargets.delete(pillar);
+    }
+  }
+
+  const activeAssetTargets = new Set();
+  const activeSceneTargets = new Set();
+  for (const j of runningJobs) {
+    const meta = (j.meta && typeof j.meta === "object") ? j.meta : {};
+    if (
+      j.job_type === "asset_generate" ||
+      j.job_type === "character_persona_generate" ||
+      j.job_type === "asset_split_generate"
+    ) {
+      if (j.target_id) activeAssetTargets.add(j.target_id);
+      for (const rid of meta.running_ids || []) activeAssetTargets.add(rid);
+    } else if (j.job_type === "scene_video") {
+      if (j.target_id) activeSceneTargets.add(j.target_id);
+    }
+  }
+  for (const aid of Array.from(state.generatingAssetIds)) {
+    if (!activeAssetTargets.has(aid)) {
+      state.generatingAssetIds.delete(aid);
+      state.generatingAssetModes.delete(aid);
+    }
+  }
+  for (const sid of Array.from(state.renderingSceneIds)) {
+    const sc = (ws.scenes || []).find((s) => s.id === sid);
+    if (!activeSceneTargets.has(sid) && (!sc || sc.status !== "generating")) {
+      state.renderingSceneIds.delete(sid);
+    }
+  }
+  renderJobBanner();
+}
+
+function registerStartedJob(job) {
+  if (!job) return;
+  upsertWorkspaceJob(job);
+  state.activeJob = job;
+  state.lastJobSignature = getJobQueueSignature(job);
+  renderJobBanner();
+  renderWorkspace();
+}
+
+function getStyleMediaStatus(pillar, hasMedia, optionalPreview = false) {
+  const jobType = `style_${pillar}_generate`;
+  const active = getActiveJobs().find((j) => j.job_type === jobType);
+  if (active) {
+    const isQueued = active.status === "queued";
+    return {
+      state: isQueued ? "queued" : "running",
+      isBusy: true,
+      pct: Number(active.progress_pct || 0),
+      badgeText: isQueued ? "Queued" : "Generating…",
+      badgeClass: isQueued ? "badge badge-queued" : "badge badge-running",
+      title: isQueued ? "Queued for generation" : "Generating preview…",
+      subtitle: active.message || "In progress — no action needed",
+      error: "",
+    };
+  }
+  if (state.generatingStyleTargets.has(pillar)) {
+    return {
+      state: "running",
+      isBusy: true,
+      pct: 10,
+      badgeText: "Generating…",
+      badgeClass: "badge badge-running",
+      title: "Generating preview…",
+      subtitle: "In progress — no action needed",
+      error: "",
+    };
+  }
+  const latest = findLatestJob((j) => j.job_type === jobType);
+  if (latest && latest.status === "failed" && !hasMedia) {
+    return {
+      state: "failed",
+      isBusy: false,
+      pct: 0,
+      badgeText: "! Failed",
+      badgeClass: "badge badge-fail",
+      title: "Generation failed",
+      subtitle: latest.error_public || "Click Generate below to retry.",
+      error: latest.error_public || "",
+    };
+  }
+  if (hasMedia) {
+    return {
+      state: "ready",
+      isBusy: false,
+      pct: 100,
+      badgeText: "Ready",
+      badgeClass: "badge badge-pass",
+      title: "",
+      subtitle: "",
+      error: "",
+    };
+  }
+  return {
+    state: "action_needed",
+    isBusy: false,
+    pct: 0,
+    badgeText: optionalPreview ? "Prompt Only" : "Action Needed",
+    badgeClass: optionalPreview ? "badge badge-muted" : "badge badge-action",
+    title: optionalPreview ? "Preview not generated (optional)" : "Not generated yet",
+    subtitle: optionalPreview
+      ? "Not queued — click Generate below or upload a reference."
+      : "Not queued — click Generate below or upload a reference.",
+    error: "",
+  };
+}
+
+function getAssetMediaStatus(asset) {
+  const isCharacter = asset.kind === "character";
+  const cprof = (asset.character_profile && typeof asset.character_profile === "object") ? asset.character_profile : {};
+  const hasPortrait = isCharacter ? Boolean(cprof.portrait_media_id || asset.media_id) : Boolean(asset.media_id);
+  const hasFullBody = isCharacter ? Boolean(cprof.full_body_media_id) : false;
+  const activeJobs = getActiveJobs();
+
+  const directJob = activeJobs.find(
+    (j) =>
+      (j.job_type === "asset_generate" ||
+        j.job_type === "character_persona_generate" ||
+        j.job_type === "asset_split_generate") &&
+      (j.target_id === asset.id || (j.meta && Array.isArray(j.meta.running_ids) && j.meta.running_ids.includes(asset.id)))
+  );
+
+  const batchJob = activeJobs.find((j) => j.job_type === "asset_batch");
+  const batchMeta = (batchJob && batchJob.meta && typeof batchJob.meta === "object") ? batchJob.meta : {};
+  const batchRunning = Array.isArray(batchMeta.running_ids) ? batchMeta.running_ids : [];
+  const batchQueued = Array.isArray(batchMeta.queued_ids) ? batchMeta.queued_ids : [];
+  const batchFailed = Array.isArray(batchMeta.failed_ids) ? batchMeta.failed_ids : [];
+  const batchTotal = Number(batchMeta.total || (batchQueued.length + batchRunning.length) || 0);
+
+  let stateName = "ready";
+  let mode = "single";
+  let queuePos = 0;
+  let queueTotal = batchTotal;
+  let errorMsg = "";
+
+  if (directJob) {
+    stateName = directJob.status === "queued" ? "queued" : "running";
+    mode = (directJob.meta && directJob.meta.mode) || (isCharacter ? "both" : "single");
+  } else if (batchRunning.includes(asset.id)) {
+    stateName = "running";
+    mode = (batchMeta.item_modes && batchMeta.item_modes[asset.id]) || (isCharacter ? "both" : "single");
+  } else if (batchQueued.includes(asset.id)) {
+    stateName = "queued";
+    mode = (batchMeta.item_modes && batchMeta.item_modes[asset.id]) || (isCharacter ? "both" : "single");
+    queuePos = batchQueued.indexOf(asset.id) + 1;
+  } else if (state.generatingAssetIds.has(asset.id)) {
+    stateName = "running";
+    mode = state.generatingAssetModes.get(asset.id) || (isCharacter ? "both" : "single");
+  } else if (state.generatingAssetBatch && (!hasPortrait || (isCharacter && !hasFullBody) || !asset.approved)) {
+    stateName = "queued";
+    mode = isCharacter ? (hasPortrait ? "full_body" : "both") : "single";
+  } else {
+    const latestDirect = findLatestJob(
+      (j) =>
+        (j.job_type === "asset_generate" || j.job_type === "character_persona_generate") &&
+        j.target_id === asset.id
+    );
+    const failedInBatch = batchFailed.includes(asset.id);
+    if (
+      (failedInBatch && (!hasPortrait || (isCharacter && !hasFullBody))) ||
+      (latestDirect && latestDirect.status === "failed" && !hasPortrait)
+    ) {
+      stateName = "failed";
+      errorMsg = (latestDirect && latestDirect.error_public) || "Generation failed — click Generate to retry.";
+    } else if (!hasPortrait || (isCharacter && !hasFullBody)) {
+      stateName = "action_needed";
+    } else {
+      stateName = "ready";
+    }
+  }
+
+  let portraitState = hasPortrait ? "ready" : "action_needed";
+  let fullBodyState = hasFullBody ? "ready" : "action_needed";
+
+  if (isCharacter) {
+    if (stateName === "running") {
+      if (mode === "portrait") {
+        portraitState = "running";
+      } else if (mode === "full_body") {
+        portraitState = hasPortrait ? "ready" : "running";
+        fullBodyState = "running";
+      } else if (mode === "both") {
+        if (!hasPortrait) {
+          portraitState = "running";
+          fullBodyState = "queued_after_portrait";
+        } else {
+          portraitState = "ready";
+          fullBodyState = "running";
+        }
+      }
+    } else if (stateName === "queued") {
+      if (mode === "portrait") {
+        portraitState = "queued";
+      } else if (mode === "full_body") {
+        fullBodyState = "queued";
+      } else {
+        if (!hasPortrait) portraitState = "queued";
+        if (!hasFullBody) fullBodyState = "queued";
+      }
+    } else if (stateName === "failed") {
+      if (!hasPortrait) portraitState = "failed";
+      if (!hasFullBody) fullBodyState = "failed";
+    }
+  }
+
+  return {
+    state: stateName,
+    mode,
+    queuePos,
+    queueTotal,
+    error: errorMsg,
+    isBusy: stateName === "running" || stateName === "queued",
+    portraitState,
+    fullBodyState,
+    hasPortrait,
+    hasFullBody,
+  };
+}
+
+function getSceneMediaStatus(scene) {
+  const activeJobs = getActiveJobs();
+  const directVideo = activeJobs.find(
+    (j) => j.job_type === "scene_video" && j.target_id === scene.id
+  );
+  const sceneBatch = activeJobs.find((j) => j.job_type === "scene_batch");
+  const sbMeta = (sceneBatch && sceneBatch.meta && typeof sceneBatch.meta === "object") ? sceneBatch.meta : {};
+  const sbRunning = Array.isArray(sbMeta.running_ids) ? sbMeta.running_ids : [];
+  const sbQueued = Array.isArray(sbMeta.queued_ids) ? sbMeta.queued_ids : [];
+  const sbFailed = Array.isArray(sbMeta.failed_ids) ? sbMeta.failed_ids : [];
+  const sbTotal = Number(sbMeta.total || (sbQueued.length + sbRunning.length) || 0);
+
+  let videoState = "ready";
+  let queuePos = 0;
+  let queueTotal = sbTotal;
+  let message = "";
+  let error = "";
+  let pct = 0;
+
+  if (directVideo) {
+    videoState = directVideo.status === "queued" ? "queued" : "running";
+    message = directVideo.message || "";
+    pct = Number(directVideo.progress_pct || 0);
+  } else if (sbRunning.includes(scene.id)) {
+    videoState = "running";
+    message = (sceneBatch && sceneBatch.message) || `Rendering Scene ${scene.scene_index}...`;
+    pct = Number((sceneBatch && sceneBatch.progress_pct) || 25);
+  } else if (sbQueued.includes(scene.id)) {
+    videoState = "queued";
+    queuePos = sbQueued.indexOf(scene.id) + 1;
+    message = `Queued in Render All (#${queuePos} of ${sbTotal || sbQueued.length})`;
+  } else if (scene.status === "generating" || state.renderingSceneIds.has(scene.id)) {
+    videoState = "running";
+    message = `Rendering Scene ${scene.scene_index} with Gemini Omni...`;
+  } else if (state.renderingSceneBatch && scene.status !== "approved") {
+    videoState = "queued";
+    message = "Queued in Render All batch";
+  } else if (scene.status === "failed" || sbFailed.includes(scene.id)) {
+    videoState = "failed";
+    const lastFailed = findLatestJob(
+      (j) => j.job_type === "scene_video" && j.target_id === scene.id && j.status === "failed"
+    );
+    error = (lastFailed && lastFailed.error_public) || "Scene render failed — click Retry Render.";
+  } else if (!scene.video_media_id) {
+    const latestVideo = findLatestJob((j) => j.job_type === "scene_video" && j.target_id === scene.id);
+    if (latestVideo && latestVideo.status === "failed") {
+      videoState = "failed";
+      error = latestVideo.error_public || "Scene render failed — click Retry Render.";
+    } else {
+      videoState = "action_needed";
+    }
+  } else {
+    videoState = "ready";
+  }
+
+  const hasNarration = Boolean((scene.narration_text || "").trim());
+  const ttsBatch = activeJobs.find((j) => j.job_type === "tts_batch");
+  const tbMeta = (ttsBatch && ttsBatch.meta && typeof ttsBatch.meta === "object") ? ttsBatch.meta : {};
+  const tbRunning = Array.isArray(tbMeta.running_ids) ? tbMeta.running_ids : [];
+  const tbQueued = Array.isArray(tbMeta.queued_ids) ? tbMeta.queued_ids : [];
+
+  let ttsState = "none";
+  if (hasNarration) {
+    if (tbRunning.includes(scene.id) || state.voicingSceneIds.has(scene.id)) {
+      ttsState = "running";
+    } else if (tbQueued.includes(scene.id) || (state.voicingSceneBatch && !scene.tts_media_id)) {
+      ttsState = "queued";
+    } else if (scene.tts_media_id) {
+      ttsState = "ready";
+    } else {
+      ttsState = "action_needed";
+    }
+  }
+
+  return {
+    videoState,
+    ttsState,
+    queuePos,
+    queueTotal,
+    pct,
+    message,
+    error,
+    isVideoBusy: videoState === "running" || videoState === "queued",
+    isTtsBusy: ttsState === "running" || ttsState === "queued",
+  };
+}
+
+function getAssembleMediaStatus(project, renderedCount) {
+  const active = getActiveJobs().find((j) => j.job_type === "assemble_film");
+  if (active) {
+    const isQueued = active.status === "queued";
+    return {
+      state: isQueued ? "queued" : "running",
+      isBusy: true,
+      pct: Number(active.progress_pct || 0),
+      message: active.message || "Assembling final MP4 film...",
+      error: "",
+    };
+  }
+  if (state.assemblingFilm) {
+    return {
+      state: "running",
+      isBusy: true,
+      pct: 15,
+      message: "Assembling final MP4 film...",
+      error: "",
+    };
+  }
+  const latest = findLatestJob((j) => j.job_type === "assemble_film");
+  if (latest && latest.status === "failed" && !project.final_video_media_id) {
+    return {
+      state: "failed",
+      isBusy: false,
+      pct: 0,
+      message: "",
+      error: latest.error_public || "Final assembly failed — click Assemble Final Film to retry.",
+    };
+  }
+  if (project.final_video_media_id) {
+    return { state: "ready", isBusy: false, pct: 100, message: "", error: "" };
+  }
+  if (renderedCount === 0) {
+    return { state: "blocked", isBusy: false, pct: 0, message: "", error: "" };
+  }
+  return { state: "action_needed", isBusy: false, pct: 0, message: "", error: "" };
+}
+
+function buildMediaStatusBlock({
+  state: st,
+  pillText,
+  title,
+  subtitle,
+  actionLabel,
+  onAction,
+  secondaryActionLabel = "",
+  onSecondaryAction = null,
+  compact = false,
+}) {
+  const clsParts = ["media-status-block", `status-state-${st}`];
+  if (compact) clsParts.push("compact");
+
+  let indicator = null;
+  let badgeCls = "badge badge-muted";
+  if (st === "running") {
+    indicator = el("span", { className: "status-spinner", "aria-hidden": "true" });
+    badgeCls = "badge badge-running";
+  } else if (st === "queued") {
+    indicator = el("span", { className: "status-dot-queued", "aria-hidden": "true" });
+    badgeCls = "badge badge-queued";
+  } else if (st === "failed") {
+    badgeCls = "badge badge-fail";
+  } else if (st === "action_needed" || st === "blocked") {
+    badgeCls = "badge badge-action";
+  }
+
+  const actionsRow =
+    (actionLabel && onAction) || (secondaryActionLabel && onSecondaryAction)
+      ? el(
+          "div",
+          { className: "btn-row media-status-btn" },
+          actionLabel && onAction
+            ? el("button", {
+                type: "button",
+                className: st === "failed" ? "btn btn-primary btn-sm" : "btn btn-primary btn-sm",
+                text: actionLabel,
+                onClick: (e) => {
+                  e.stopPropagation();
+                  onAction(e);
+                },
+              })
+            : null,
+          secondaryActionLabel && onSecondaryAction
+            ? el("button", {
+                type: "button",
+                className: "btn btn-secondary btn-sm",
+                text: secondaryActionLabel,
+                onClick: (e) => {
+                  e.stopPropagation();
+                  onSecondaryAction(e);
+                },
+              })
+            : null
+        )
+      : null;
+
+  return el(
+    "div",
+    { className: clsParts.join(" ") },
+    el("span", { className: badgeCls }, indicator, el("span", { text: pillText })),
+    title ? el("div", { className: "media-status-title", text: title }) : null,
+    subtitle ? el("div", { className: "media-status-sub", text: subtitle }) : null,
+    actionsRow
+  );
+}
+
+function buildMediaBusyOverlay({ state: st, label, sublabel = "" }) {
+  const isQueued = st === "queued";
+  const indicator = isQueued
+    ? el("span", { className: "status-dot-queued", "aria-hidden": "true" })
+    : el("span", { className: "status-spinner", "aria-hidden": "true" });
+  return el(
+    "div",
+    { className: isQueued ? "media-busy-overlay is-queued" : "media-busy-overlay is-running" },
+    el(
+      "span",
+      { className: isQueued ? "badge badge-queued" : "badge badge-running" },
+      indicator,
+      el("span", { text: label })
+    ),
+    sublabel ? el("span", { className: "media-busy-sub", text: sublabel }) : null
+  );
+}
+
 async function selectProject(projectId, preserveStage = false) {
   state.creatingNew = false;
   state.editingDirection = false;
   state.activeAssetCategory = "all";
-  state.generatingAssetIds.clear();
-  state.generatingAssetBatch = false;
+  clearOptimisticJobState();
   state.activeProjectId = projectId;
   const ws = await apiGet(`/api/projects/${projectId}`);
   state.workspace = ws;
@@ -170,6 +876,7 @@ async function selectProject(projectId, preserveStage = false) {
   }
   syncActiveSceneSelection();
   connectEvents(projectId);
+  syncJobStateFromWorkspace();
   renderAll();
 }
 
@@ -177,16 +884,7 @@ async function refreshWorkspace() {
   if (!state.activeProjectId) return;
   const ws = await apiGet(`/api/projects/${state.activeProjectId}`);
   state.workspace = ws;
-  const runningJobs = (ws.jobs || []).filter((j) => j.status === "queued" || j.status === "running");
-  if (!runningJobs.some((j) => j.job_type === "asset_batch")) {
-    state.generatingAssetBatch = false;
-  }
-  const activeTargetIds = new Set(runningJobs.filter((j) => j.target_id).map((j) => j.target_id));
-  for (const aid of Array.from(state.generatingAssetIds)) {
-    if (!activeTargetIds.has(aid)) {
-      state.generatingAssetIds.delete(aid);
-    }
-  }
+  syncJobStateFromWorkspace();
   syncActiveSceneSelection();
   await loadProjects();
   renderAll();
@@ -215,6 +913,10 @@ function inferStageFromStatus(status, assets, scenes) {
 }
 
 function disconnectEvents() {
+  if (state.sseReconnectTimer) {
+    window.clearTimeout(state.sseReconnectTimer);
+    state.sseReconnectTimer = null;
+  }
   if (state.eventSource) {
     state.eventSource.close();
     state.eventSource = null;
@@ -229,26 +931,62 @@ function connectEvents(projectId) {
   es.onmessage = (evt) => {
     try {
       const msg = JSON.parse(evt.data);
-      if (msg.type === "job_update") {
-        state.activeJob = msg.payload;
+      if (msg.type === "job_update" && msg.payload) {
+        const job = msg.payload;
+        upsertWorkspaceJob(job);
+        state.activeJob = job;
         renderJobBanner();
-        if (msg.payload.status === "completed" || msg.payload.status === "failed") {
-          if (msg.payload.job_type === "asset_batch") {
+
+        const isTerminal = job.status === "completed" || job.status === "failed";
+        if (isTerminal) {
+          if (job.job_type === "asset_batch") {
             state.generatingAssetBatch = false;
-          } else if (msg.payload.target_id) {
-            state.generatingAssetIds.delete(msg.payload.target_id);
+          } else if (job.job_type === "scene_batch") {
+            state.renderingSceneBatch = false;
+          } else if (job.job_type === "tts_batch") {
+            state.voicingSceneBatch = false;
+          } else if (job.job_type === "tighten_batch") {
+            state.tighteningSceneBatch = false;
+          } else if (job.job_type === "assemble_film") {
+            state.assemblingFilm = false;
+          } else if (job.job_type === "save_backup") {
+            state.savingFilm = false;
+            if (job.status === "completed" && job.meta && job.meta.save_status && state.workspace) {
+              state.workspace.save_status = job.meta.save_status;
+            }
+            renderTopbar();
+          } else if (job.job_type && job.job_type.startsWith("style_") && job.job_type.endsWith("_generate")) {
+            state.generatingStyleTargets.delete(job.job_type.slice(6, -9));
+          } else if (job.job_type === "scene_video" && job.target_id) {
+            state.renderingSceneIds.delete(job.target_id);
+          } else if (job.target_id) {
+            state.generatingAssetIds.delete(job.target_id);
+            state.generatingAssetModes.delete(job.target_id);
           }
         }
-        if (msg.payload.status === "completed") {
-          showToast(msg.payload.message || "Done");
+
+        const sig = getJobQueueSignature(job);
+        const userTyping =
+          document.activeElement &&
+          (document.activeElement.tagName === "TEXTAREA" || document.activeElement.tagName === "INPUT");
+        if (sig !== state.lastJobSignature) {
+          state.lastJobSignature = sig;
+          if (!userTyping) {
+            renderWorkspace();
+          }
+        }
+
+        if (job.status === "completed") {
+          showToast(job.message || "Done");
           window.setTimeout(() => {
-            if (state.activeJob && state.activeJob.id === msg.payload.id) {
-              state.activeJob = null;
+            if (state.activeJob && state.activeJob.id === job.id) {
+              const nextActive = getActiveJobs()[0] || null;
+              state.activeJob = nextActive;
               renderJobBanner();
             }
           }, 2800);
-        } else if (msg.payload.status === "failed") {
-          showToast(msg.payload.error_public || "Task failed.", true);
+        } else if (job.status === "failed") {
+          showToast(job.error_public || "Task failed.", true);
         }
       } else if (msg.type === "project_refresh") {
         refreshWorkspace().catch(() => {});
@@ -256,6 +994,31 @@ function connectEvents(projectId) {
     } catch {
       // ignore keepalive
     }
+  };
+  es.onerror = () => {
+    if (state.eventSource !== es) return;
+    es.close();
+    state.eventSource = null;
+    if (state.sseReconnectTimer || state.activeProjectId !== projectId) return;
+    state.sseReconnectTimer = window.setTimeout(async () => {
+      state.sseReconnectTimer = null;
+      if (state.activeProjectId !== projectId) return;
+      try {
+        const fresh = await apiGet("/api/auth/session");
+        state.session = fresh;
+        setCsrfToken(fresh.csrf_token);
+        if (!fresh.authenticated) {
+          showLockScreen("Your studio session expired. Enter your password to continue.");
+          return;
+        }
+        renderModeDot();
+        if (state.activeProjectId === projectId) {
+          connectEvents(projectId);
+        }
+      } catch {
+        // Server temporarily unavailable; next user action or auto-reauth will reconnect
+      }
+    }, 1800);
   };
   state.eventSource = es;
 }
@@ -270,9 +1033,14 @@ function renderJobBanner() {
   banner.classList.remove("hidden");
   const j = state.activeJob;
   const pct = Math.max(5, Math.min(100, Number(j.progress_pct || 0)));
+  const activeCount = getActiveJobs().length;
+  const multiSuffix = activeCount > 1 ? ` • ${activeCount} tasks active` : "";
   banner.appendChild(
     el("div", {
-      text: j.status === "failed" ? `Failed: ${j.error_public || j.message}` : `${j.message} (${pct}%)`,
+      text:
+        j.status === "failed"
+          ? `Failed: ${j.error_public || j.message}`
+          : `${j.message} (${pct}%)${multiSuffix}`,
     })
   );
   banner.appendChild(
@@ -352,12 +1120,18 @@ function renderTopbar() {
 
   const { project, assets, scenes } = state.workspace;
   titleBar.appendChild(el("h2", { className: "project-heading", text: project.title }));
+  const isSaving = isSaveFilmRunning();
+  const isSaved = !isSaving && isFilmSavedCurrent();
+  const saveWhere = getSavedVaultLabel();
   const saveTopBtn = el("button", {
     type: "button",
-    className: "btn btn-secondary btn-sm",
-    text: "Save Film",
-    title: "Save complete recoverable backup (all styles, cast, clips, voiceover & final MP4)",
-    onClick: () => triggerSaveFilmBackup(project.id, saveTopBtn),
+    className: isSaved ? "btn btn-saved btn-sm" : "btn btn-secondary btn-sm",
+    text: isSaving ? "Saving…" : isSaved ? "✓ Saved" : "Save Film",
+    disabled: isSaving || isSaved,
+    title: isSaved
+      ? `All current film changes are saved in ${saveWhere}. Changes back to Save Film automatically when you edit or generate new content.`
+      : "Save complete recoverable backup (all styles, cast, clips, voiceover & final MP4)",
+    onClick: () => triggerSaveFilmBackup(project.id),
   });
   titleBar.appendChild(saveTopBtn);
 
@@ -729,7 +1503,7 @@ function buildNewFilmHeroView() {
         { role: "Step 2 & 4 Motion Previews & Scene Video", model: m.video, detail: "Renders 3–15s clips from up to 6 image references plus optional temporal motion reference." },
         { role: "Step 2 & 4 Narrator Voiceover", model: m.tts, detail: "Synthesizes locked narrator audio with SpeechMetadata tone control (never spoken aloud)." },
       ],
-      skillIds: ["story-style-inspiration", "narrator-voice-casting", "nano-banana-assets", "omni-cinematic-direction", "causal-physics-world-lock"],
+      skillIds: ["story-style-inspiration", "narrator-voice-casting", "nano-banana-assets", "omni-cinematic-direction", "causal-physics-world-lock", "rai-safe-prompt-craft"],
       playbookId: tplSel.value,
       steps: [
         "Parses your premise or uploaded script (.txt, .md, .fountain, .docx, .fdx) in memory.",
@@ -1455,6 +2229,7 @@ function buildStage2StylesView() {
     if (val && val !== (visual.prompt || "").trim()) {
       try {
         await apiPost(`/api/projects/${project.id}/styles/update`, { visual_prompt: val });
+        markWorkspaceUnsavedLocally();
       } catch {
         // retry on generate/continue
       }
@@ -1465,6 +2240,7 @@ function buildStage2StylesView() {
     if (val && val !== (temporal.prompt || "").trim()) {
       try {
         await apiPost(`/api/projects/${project.id}/styles/update`, { temporal_prompt: val });
+        markWorkspaceUnsavedLocally();
       } catch {
         // retry on generate/continue
       }
@@ -1475,6 +2251,7 @@ function buildStage2StylesView() {
     if (val && val !== (audio.prompt || "").trim()) {
       try {
         await apiPost(`/api/projects/${project.id}/styles/update`, { audio_prompt: val });
+        markWorkspaceUnsavedLocally();
       } catch {
         // retry on generate/continue
       }
@@ -1482,18 +2259,67 @@ function buildStage2StylesView() {
   });
 
   // ---- 1. Visual Style Card ----
+  const visualSt = getStyleMediaStatus("visual", Boolean(visual.media_id), false);
   const visualTag =
-    visual.media_kind === "video" && visual.media_id
+    visualSt.isBusy || visualSt.state === "failed" || visualSt.state === "action_needed"
+      ? visualSt.badgeText
+      : visual.media_kind === "video" && visual.media_id
       ? "Video"
       : visual.source_type === "image" && visual.media_id
       ? "Image"
       : visual.media_id
       ? `v${visual.version || 1}`
-      : "Prompt";
+      : "Action Needed";
+  const visualBadgeCls =
+    visualSt.isBusy || visualSt.state === "failed" || visualSt.state === "action_needed"
+      ? visualSt.badgeClass
+      : visual.media_id
+      ? "badge badge-pass"
+      : "badge badge-action";
+
+  async function triggerVisualStyleGenerate() {
+    if (visualSt.isBusy) return;
+    const prompt = visualPromptInp.value.trim();
+    if (prompt.length < 3) {
+      showToast("Enter a visual style prompt first.", true);
+      return;
+    }
+    ensureEventsConnected(project.id);
+    state.generatingStyleTargets.add("visual");
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/styles/generate`, {
+        target: "visual",
+        prompt,
+      });
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast("Generating Visual Style preview...");
+    } catch (err) {
+      state.generatingStyleTargets.delete("visual");
+      renderWorkspace();
+      showToast(err.message, true);
+    }
+  }
+
+  const visualFrameCls = [
+    "style-preview-frame",
+    visual.media_id ? "" : "style-preview-empty",
+    visualSt.state === "running"
+      ? "media-state-running"
+      : visualSt.state === "queued"
+      ? "media-state-queued"
+      : visualSt.state === "failed"
+      ? "media-state-failed"
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const visualFrame = el("div", {
-    className: visual.media_id ? "style-preview-frame" : "style-preview-frame style-preview-empty",
-    onClick: visual.media_id ? null : () => visualFileInp.click(),
+    className: visualFrameCls,
+    onClick: visual.media_id || visualSt.isBusy ? null : () => visualFileInp.click(),
   });
   if (visual.media_id && visual.media_kind === "video") {
     visualFrame.appendChild(
@@ -1506,6 +2332,15 @@ function buildStage2StylesView() {
         preload: "metadata",
       })
     );
+    if (visualSt.isBusy) {
+      visualFrame.appendChild(
+        buildMediaBusyOverlay({
+          state: visualSt.state,
+          label: visualSt.badgeText,
+          sublabel: "No action needed",
+        })
+      );
+    }
   } else if (visual.media_id) {
     visualFrame.appendChild(
       el("img", {
@@ -1513,11 +2348,36 @@ function buildStage2StylesView() {
         alt: "Visual style",
       })
     );
+    if (visualSt.isBusy) {
+      visualFrame.appendChild(
+        buildMediaBusyOverlay({
+          state: visualSt.state,
+          label: visualSt.badgeText,
+          sublabel: "No action needed",
+        })
+      );
+    }
   } else {
     visualFrame.appendChild(
-      el("div", {
-        className: "style-empty-note",
-        text: "Click to upload image/video, or generate below",
+      buildMediaStatusBlock({
+        state: visualSt.state,
+        pillText: visualSt.badgeText,
+        title: visualSt.title,
+        subtitle:
+          visualSt.state === "action_needed"
+            ? "Click Generate below or click here to upload an image/video."
+            : visualSt.subtitle,
+        actionLabel:
+          visualSt.state === "action_needed"
+            ? "Generate Visual Key"
+            : visualSt.state === "failed"
+            ? "Retry Generate"
+            : "",
+        onAction:
+          visualSt.state === "action_needed" || visualSt.state === "failed"
+            ? triggerVisualStyleGenerate
+            : null,
+        compact: true,
       })
     );
   }
@@ -1525,26 +2385,9 @@ function buildStage2StylesView() {
   const visualGenBtn = el("button", {
     type: "button",
     className: "btn btn-primary btn-sm",
-    text: visual.media_id ? "Regenerate" : "Generate",
-    onClick: async () => {
-      const prompt = visualPromptInp.value.trim();
-      if (prompt.length < 3) {
-        showToast("Enter a visual style prompt first.", true);
-        return;
-      }
-      visualGenBtn.disabled = true;
-      visualGenBtn.textContent = "Generating...";
-      try {
-        await apiPost(`/api/projects/${project.id}/styles/generate`, {
-          target: "visual",
-          prompt,
-        });
-      } catch (err) {
-        showToast(err.message, true);
-        visualGenBtn.disabled = false;
-        visualGenBtn.textContent = visual.media_id ? "Regenerate" : "Generate";
-      }
-    },
+    disabled: visualSt.isBusy,
+    text: visualSt.isBusy ? visualSt.badgeText : visual.media_id ? "Regenerate" : "Generate",
+    onClick: triggerVisualStyleGenerate,
   });
 
   const visualCard = el(
@@ -1595,7 +2438,7 @@ function buildStage2StylesView() {
         ),
         el("p", { className: "style-card-sub", text: `Look, colors, texture • ${activeModels().image}` })
       ),
-      el("span", { className: visual.media_id ? "badge badge-pass" : "badge badge-muted", text: visualTag })
+      el("span", { className: visualBadgeCls, text: visualTag })
     ),
     visualFrame,
     visual.suggestion_note
@@ -1635,18 +2478,68 @@ function buildStage2StylesView() {
   );
 
   // ---- 2. Temporal Style Card ----
+  const temporalSt = getStyleMediaStatus("temporal", Boolean(temporal.media_id), true);
   const temporalTag =
-    temporal.shared_with_visual && temporal.media_id
+    temporalSt.isBusy || temporalSt.state === "failed"
+      ? temporalSt.badgeText
+      : temporal.shared_with_visual && temporal.media_id
       ? "Shared"
       : temporal.source_type === "video" && temporal.media_id
       ? "Video"
       : temporal.media_id
       ? `v${temporal.version || 1}`
-      : "Prompt";
+      : "Prompt Only";
+  const temporalBadgeCls =
+    temporalSt.isBusy || temporalSt.state === "failed"
+      ? temporalSt.badgeClass
+      : temporal.media_id
+      ? "badge badge-pass"
+      : "badge badge-muted";
+
+  async function triggerTemporalStyleGenerate() {
+    if (temporalSt.isBusy) return;
+    const prompt = temporalPromptInp.value.trim();
+    if (prompt.length < 3) {
+      showToast("Enter a temporal style prompt first.", true);
+      return;
+    }
+    ensureEventsConnected(project.id);
+    state.generatingStyleTargets.add("temporal");
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/styles/generate`, {
+        target: "temporal",
+        prompt,
+        duration_sec: 4,
+      });
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast("Generating 4s Temporal Style preview...");
+    } catch (err) {
+      state.generatingStyleTargets.delete("temporal");
+      renderWorkspace();
+      showToast(err.message, true);
+    }
+  }
+
+  const temporalFrameCls = [
+    "style-preview-frame",
+    temporal.media_id ? "" : "style-preview-empty",
+    temporalSt.state === "running"
+      ? "media-state-running"
+      : temporalSt.state === "queued"
+      ? "media-state-queued"
+      : temporalSt.state === "failed"
+      ? "media-state-failed"
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const temporalFrame = el("div", {
-    className: temporal.media_id ? "style-preview-frame" : "style-preview-frame style-preview-empty",
-    onClick: temporal.media_id ? null : () => temporalVideoInp.click(),
+    className: temporalFrameCls,
+    onClick: temporal.media_id || temporalSt.isBusy ? null : () => temporalVideoInp.click(),
   });
   if (temporal.media_id) {
     temporalFrame.appendChild(
@@ -1659,11 +2552,28 @@ function buildStage2StylesView() {
         preload: "metadata",
       })
     );
+    if (temporalSt.isBusy) {
+      temporalFrame.appendChild(
+        buildMediaBusyOverlay({
+          state: temporalSt.state,
+          label: temporalSt.badgeText,
+          sublabel: "No action needed",
+        })
+      );
+    }
   } else {
     temporalFrame.appendChild(
-      el("div", {
-        className: "style-empty-note",
-        text: "Click to upload video, or generate below",
+      buildMediaStatusBlock({
+        state: temporalSt.state,
+        pillText: temporalSt.state === "action_needed" ? "Not Generated (Optional)" : temporalSt.badgeText,
+        title: temporalSt.title,
+        subtitle:
+          temporalSt.state === "action_needed"
+            ? "Not queued — click Generate below for a 4s motion preview, or upload a video."
+            : temporalSt.subtitle,
+        actionLabel: temporalSt.state === "failed" ? "Retry Generate" : "",
+        onAction: temporalSt.state === "failed" ? triggerTemporalStyleGenerate : null,
+        compact: true,
       })
     );
   }
@@ -1671,27 +2581,9 @@ function buildStage2StylesView() {
   const temporalGenBtn = el("button", {
     type: "button",
     className: "btn btn-primary btn-sm",
-    text: temporal.media_id ? "Regenerate" : "Generate",
-    onClick: async () => {
-      const prompt = temporalPromptInp.value.trim();
-      if (prompt.length < 3) {
-        showToast("Enter a temporal style prompt first.", true);
-        return;
-      }
-      temporalGenBtn.disabled = true;
-      temporalGenBtn.textContent = "Generating...";
-      try {
-        await apiPost(`/api/projects/${project.id}/styles/generate`, {
-          target: "temporal",
-          prompt,
-          duration_sec: 4,
-        });
-      } catch (err) {
-        showToast(err.message, true);
-        temporalGenBtn.disabled = false;
-        temporalGenBtn.textContent = temporal.media_id ? "Regenerate" : "Generate";
-      }
-    },
+    disabled: temporalSt.isBusy,
+    text: temporalSt.isBusy ? temporalSt.badgeText : temporal.media_id ? "Regenerate" : "Generate",
+    onClick: triggerTemporalStyleGenerate,
   });
 
   const canShareVisualVideo =
@@ -1747,7 +2639,7 @@ function buildStage2StylesView() {
         ),
         el("p", { className: "style-card-sub", text: `Motion, camera, pacing • ${activeModels().video}` })
       ),
-      el("span", { className: temporal.media_id ? "badge badge-pass" : "badge badge-muted", text: temporalTag })
+      el("span", { className: temporalBadgeCls, text: temporalTag })
     ),
     temporalFrame,
     temporal.suggestion_note
@@ -1865,54 +2757,145 @@ function buildStage2StylesView() {
     },
   });
 
+  const audioSt = getStyleMediaStatus("audio", Boolean(audio.media_id), true);
   const audioTag =
-    audio.source_type === "audio" && audio.media_id
+    audioSt.isBusy || audioSt.state === "failed"
+      ? audioSt.badgeText
+      : audio.source_type === "audio" && audio.media_id
       ? "Audio"
       : audio.media_id
       ? `v${audio.version || 1}`
       : currentVoice;
+  const audioBadgeCls =
+    audioSt.isBusy || audioSt.state === "failed"
+      ? audioSt.badgeClass
+      : audio.media_id
+      ? "badge badge-pass"
+      : "badge badge-muted";
+
+  async function triggerAudioStyleGenerate() {
+    if (audioSt.isBusy) return;
+    const prompt = audioPromptInp.value.trim();
+    if (prompt.length < 3) {
+      showToast("Enter an audio style prompt first.", true);
+      return;
+    }
+    ensureEventsConnected(project.id);
+    state.generatingStyleTargets.add("audio");
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/styles/generate`, {
+        target: "audio",
+        prompt,
+        narrator_voice: voiceSel.value,
+      });
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast("Generating Audio Style preview...");
+    } catch (err) {
+      state.generatingStyleTargets.delete("audio");
+      renderWorkspace();
+      showToast(err.message, true);
+    }
+  }
+
+  const audioFrameCls = [
+    "style-preview-frame",
+    "style-audio-stage",
+    audioSt.state === "running"
+      ? "media-state-running"
+      : audioSt.state === "queued"
+      ? "media-state-queued"
+      : audioSt.state === "failed"
+      ? "media-state-failed"
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const audioFrame = el(
     "div",
-    { className: "style-preview-frame style-audio-stage" },
+    { className: audioFrameCls },
     el("div", { className: "style-voice-row" }, voiceSel, browseVoicesBtn),
-    audio.media_id
+    audioSt.isBusy
+      ? buildMediaStatusBlock({
+          state: audioSt.state,
+          pillText: audioSt.badgeText,
+          title: audioSt.title,
+          subtitle: audioSt.subtitle,
+          compact: true,
+        })
+      : audio.media_id
       ? el("audio", {
           src: `/api/media/${audio.media_id}?v=${audio.version || 1}`,
           controls: "true",
           preload: "metadata",
         })
-      : el("div", {
-          className: "style-empty-note",
-          text: "Generate to audition voice, browse all 30 voices, or upload an audio clip",
+      : buildMediaStatusBlock({
+          state: audioSt.state,
+          pillText: audioSt.state === "failed" ? "! Failed" : "Not Auditioned Yet",
+          title: audioSt.state === "failed" ? "Voice preview failed" : `Voice: ${currentVoice}`,
+          subtitle:
+            audioSt.state === "failed"
+              ? audioSt.subtitle
+              : "Not queued — click Generate below to audition, or browse all 30 voices.",
+          compact: true,
         })
   );
 
   const audioGenBtn = el("button", {
     type: "button",
     className: "btn btn-primary btn-sm",
-    text: audio.media_id ? "Regenerate" : "Generate",
-    onClick: async () => {
-      const prompt = audioPromptInp.value.trim();
-      if (prompt.length < 3) {
-        showToast("Enter an audio style prompt first.", true);
-        return;
-      }
-      audioGenBtn.disabled = true;
-      audioGenBtn.textContent = "Generating...";
-      try {
-        await apiPost(`/api/projects/${project.id}/styles/generate`, {
-          target: "audio",
-          prompt,
-          narrator_voice: voiceSel.value,
-        });
-      } catch (err) {
-        showToast(err.message, true);
-        audioGenBtn.disabled = false;
-        audioGenBtn.textContent = audio.media_id ? "Regenerate" : "Generate";
-      }
-    },
+    disabled: audioSt.isBusy,
+    text: audioSt.isBusy ? audioSt.badgeText : audio.media_id ? "Regenerate" : "Generate",
+    onClick: triggerAudioStyleGenerate,
   });
+
+  const narrationMode = audio.narration_mode === "native_omni" ? "native_omni" : "separate_tts";
+  async function setNarrationMode(nextMode) {
+    if (nextMode === narrationMode) return;
+    try {
+      await apiPost(`/api/projects/${project.id}/styles/update`, { narration_mode: nextMode });
+      await refreshWorkspace();
+      showToast(
+        nextMode === "separate_tts"
+          ? "Hybrid Split active: locked Separate Studio TTS for narration, native Omni for character dialogue."
+          : "Native Omni VO active: off-screen narration will compile directly into Gemini Omni video prompts."
+      );
+    } catch (err) {
+      showToast(err.message || "Could not switch narration mode.", true);
+    }
+  }
+
+  const narrationModeBox = el(
+    "div",
+    { className: "narration-mode-box" },
+    el("div", { className: "style-prompt-label", text: "Off-screen narration track" }),
+    el(
+      "div",
+      { className: "segmented-toggle" },
+      el("button", {
+        type: "button",
+        className: narrationMode === "separate_tts" ? "seg-btn active" : "seg-btn",
+        text: "Separate Studio TTS (Recommended)",
+        onClick: () => setNarrationMode("separate_tts"),
+      }),
+      el("button", {
+        type: "button",
+        className: narrationMode === "native_omni" ? "seg-btn active" : "seg-btn",
+        text: "Native Omni Video Audio",
+        onClick: () => setNarrationMode("native_omni"),
+      })
+    ),
+    el("div", {
+      className: "narration-mode-hint",
+      text:
+        narrationMode === "separate_tts"
+          ? "Best practice: locked narrator identity, per-scene emotion control & 1s re-takes mixed over ducked Omni SFX; on-screen @Voice character dialogue stays inside Omni."
+          : "Embeds @Narrator voiceover directly inside Gemini Omni video prompts (re-directing narrator tone requires re-rendering the clip).",
+    })
+  );
 
   const audioCard = el(
     "div",
@@ -1930,23 +2913,24 @@ function buildStage2StylesView() {
           infoIcon(() => {
             const m = activeModels();
             return {
-              title: "Audio & Narrator Voice Casting",
-              stageLabel: "Step 2 of 5 • Voice & Soundscape",
+              title: "Audio & Hybrid Narrator Architecture",
+              stageLabel: "Step 2 of 5 • Voice, Emotion & Soundscape",
               summary:
-                "Casts the best-fit studio narrator voice for your story, writes story-informed vocal delivery direction for TTS, and keeps non-vocal music/soundscape cues cleanly separated for Omni video clips.",
+                "Casts the best-fit studio narrator voice from all 30 Gemini voices, separates vocal delivery direction (SpeechMetadata) from non-vocal soundscape cues, and uses a Hybrid Audio Split: on-screen @Voice character dialogue & foley render natively in Omni while off-screen narration defaults to Separate Studio TTS for locked voice identity and per-scene emotion control.",
               models: [
-                { role: "Voice Casting & Delivery Direction", model: m.planner, detail: "Selects from the 8 studio voices and crafts separate vocal delivery vs. score/ambience cues." },
+                { role: "Voice Casting & Delivery Direction", model: m.planner, detail: "Selects from all 30 Gemini TTS voices and crafts separate vocal delivery vs. score/ambience cues." },
                 { role: "Narrator Voice Synthesis", model: m.tts, detail: "Synthesizes audition clips and Step 4 scene narration using SpeechMetadata(style=...) so tone directions are never spoken aloud." },
               ],
-              skillIds: ["narrator-voice-casting", "music-lipsync-timing"],
+              skillIds: ["narrator-voice-casting", "voice-dialogue-and-narration", "music-lipsync-timing"],
               playbookId: project.pacing_template,
               steps: [
-                "Matches the story's world, audience, and emotional register to one of 8 studio voices (Kore, Puck, Charon, Fenrir, Aoede, Leda, Orus, Zephyr).",
-                "Sends the Delivery prompt strictly via TTS SpeechMetadata (never concatenated into the spoken transcript).",
-                "Routes only the non-vocal Music & Soundscape cue into Gemini Omni's SOUND block so video clips stay speech-free for clean voiceover mixing.",
+                "Matches the story's world, audience, and emotional register to one of 30 studio voices.",
+                "Sends the Delivery prompt strictly via TTS SpeechMetadata (with per-scene emotion overrides available in Step 4).",
+                "Audio-First Fit Lock ensures every scene's voiceover fits comfortably inside its 3s–15s video clip.",
               ],
               facts: [
                 ["Active Voice", currentVoice],
+                ["Narration Mode", narrationMode === "separate_tts" ? "Separate Studio TTS (Hybrid Split)" : "Native Omni Video Audio"],
                 ["Story-Suggested Voice", suggestedVoice || currentVoice],
                 ["Audio Preview", audio.media_id ? `v${audio.version || 1} (${audio.duration_sec ? `${audio.duration_sec.toFixed(1)}s` : "ready"})` : "Not auditioned yet"],
                 ["Non-Vocal Soundscape", audio.soundscape_hint || "Derived per scene"],
@@ -1958,9 +2942,10 @@ function buildStage2StylesView() {
         ),
         el("p", { className: "style-card-sub", text: `Narrator voice & delivery • ${activeModels().tts}` })
       ),
-      el("span", { className: audio.media_id ? "badge badge-pass" : "badge badge-muted", text: audioTag })
+      el("span", { className: audioBadgeCls, text: audioTag })
     ),
     audioFrame,
+    narrationModeBox,
     audio.suggestion_note
       ? el("div", { className: "style-suggestion-note", text: `Voice cast: ${audio.suggestion_note}` })
       : null,
@@ -2080,7 +3065,7 @@ function buildStage2StylesView() {
                 { role: "Temporal Motion Study", model: m.video, detail: "Renders an optional 4s motion preview clip." },
                 { role: "Voice Audition", model: m.tts, detail: "Auditions the locked narrator voice on Scene 1's opening line." },
               ],
-              skillIds: ["story-style-inspiration", "narrator-voice-casting", "reference-analyzer", "omni-cinematic-direction"],
+              skillIds: ["story-style-inspiration", "narrator-voice-casting", "reference-analyzer", "omni-cinematic-direction", "rai-safe-prompt-craft"],
               playbookId: project.pacing_template,
               steps: [
                 "Auto-populates story-matched prompts and recommended voice when the blueprint is created.",
@@ -2142,11 +3127,31 @@ function buildStage3CastView() {
   const sceneUsage = buildAssetSceneUsageMap(scenes);
 
   const anyGenerated = allAssets.some((a) => Boolean(a.media_id));
-  const allGenerated = allAssets.length > 0 && allAssets.every((a) => Boolean(a.media_id));
+  const allGenerated =
+    allAssets.length > 0 &&
+    allAssets.every((a) => {
+      if (a.kind === "character") {
+        const cp = (a.character_profile && typeof a.character_profile === "object") ? a.character_profile : {};
+        return Boolean((cp.portrait_media_id || a.media_id) && cp.full_body_media_id);
+      }
+      return Boolean(a.media_id);
+    });
   const readyCount = allAssets.filter((a) => a.qa_status === "pass" && Boolean(a.approved)).length;
   const flaggedCount = allAssets.filter((a) => a.qa_status === "fail" || a.qa_status === "warn").length;
   const restyleCount = allAssets.filter((a) => Boolean(a.media_id) && !a.approved && a.qa_status === "pending").length;
   const attentionCount = allAssets.filter(assetNeedsAttention).length;
+
+  const assetStatuses = allAssets.map((a) => getAssetMediaStatus(a));
+  const runningAssetCount = assetStatuses.filter((s) => s.state === "running").length;
+  const queuedAssetCount = assetStatuses.filter((s) => s.state === "queued").length;
+  const ungeneratedCount = assetStatuses.filter((s) => s.state === "action_needed" || s.state === "failed").length;
+  const assetBatchJob = getActiveJobs().find((j) => j.job_type === "asset_batch");
+  const isAssetBatchActive = Boolean(assetBatchJob) || state.generatingAssetBatch;
+  const batchMeta = (assetBatchJob && assetBatchJob.meta && typeof assetBatchJob.meta === "object") ? assetBatchJob.meta : {};
+  const batchDoneCount = Array.isArray(batchMeta.completed_ids) ? batchMeta.completed_ids.length : 0;
+  const batchTotalCount = Number(batchMeta.total || 0);
+  const batchBtnLabel =
+    batchTotalCount > 0 ? `Generating Queue (${batchDoneCount}/${batchTotalCount})…` : "Generating Queue…";
 
   // Reset attention filter cleanly if all issues are resolved
   if (state.activeAssetCategory === "attention" && attentionCount === 0) {
@@ -2154,18 +3159,15 @@ function buildStage3CastView() {
   }
 
   async function triggerAssetBatch(force) {
-    if (state.generatingAssetBatch) return;
-    if (!state.eventSource || state.eventSource.readyState === 2) {
-      connectEvents(project.id);
-    }
+    if (isAssetBatchActive) return;
+    ensureEventsConnected(project.id);
     state.generatingAssetBatch = true;
     renderWorkspace();
     try {
       const res = await apiPost(`/api/projects/${project.id}/assets/generate-all`, force ? { force: true } : {});
       if (res && res.job) {
-        state.activeJob = res.job;
-        renderJobBanner();
-        showToast(res.job.message || "Regenerating Cast & Sets...");
+        registerStartedJob(res.job);
+        showToast(res.job.message || "Queued Cast & Sets generation...");
       } else {
         state.generatingAssetBatch = false;
         renderWorkspace();
@@ -2178,7 +3180,7 @@ function buildStage3CastView() {
     }
   }
 
-  const primaryBtn = allGenerated
+  const primaryBtn = allGenerated && !isAssetBatchActive
     ? el("button", {
         type: "button",
         className: "btn btn-primary",
@@ -2192,8 +3194,8 @@ function buildStage3CastView() {
     : el("button", {
         type: "button",
         className: "btn btn-primary",
-        disabled: state.generatingAssetBatch,
-        text: state.generatingAssetBatch ? "Generating..." : "Generate All Cast & Sets",
+        disabled: isAssetBatchActive,
+        text: isAssetBatchActive ? batchBtnLabel : "Generate All Cast & Sets",
         onClick: () => triggerAssetBatch(false),
       });
 
@@ -2401,7 +3403,11 @@ function buildStage3CastView() {
   }
 
   const stageDescText =
-    flaggedCount > 0
+    runningAssetCount > 0 || queuedAssetCount > 0
+      ? `${runningAssetCount} generating, ${queuedAssetCount} queued — no action needed (${readyCount}/${allAssets.length} ready).`
+      : ungeneratedCount > 0
+      ? `${readyCount} of ${allAssets.length} ready • ${ungeneratedCount} asset(s) not generated yet — click Generate All or individual Generate.`
+      : flaggedCount > 0
       ? `${readyCount} of ${allAssets.length} ready • Vision QA flagged ${flaggedCount} asset(s) below.`
       : restyleCount > 0
       ? `Step 2 Visual Style changed — regenerate ${restyleCount} asset(s) to match the new look.`
@@ -2432,7 +3438,7 @@ function buildStage3CastView() {
                 { role: "Asset Image Synthesis", model: m.image, detail: "Generates clean single-view Cast, Prop, and Set images conditioned on your Step 2 Visual Style." },
                 { role: "Automated Vision QA & View Split", model: m.vision_qa, detail: "Inspects each rendered asset for visual consistency, ghost people, text leaks, and multi-perspective cutaways." },
               ],
-              skillIds: ["nano-banana-assets", "video-qa-continuity", "reference-analyzer"],
+              skillIds: ["nano-banana-assets", "rai-safe-prompt-craft", "video-qa-continuity", "reference-analyzer"],
               playbookId: project.pacing_template,
               steps: [
                 "Wraps each asset prompt with strict single-perspective & kind-specific craft directives (zero turnarounds, zero cutaways, empty props/sets).",
@@ -2465,8 +3471,8 @@ function buildStage3CastView() {
           ? el("button", {
               type: "button",
               className: "btn btn-secondary",
-              disabled: state.generatingAssetBatch,
-              text: state.generatingAssetBatch ? "Regenerating All..." : "Regenerate All",
+              disabled: isAssetBatchActive,
+              text: isAssetBatchActive ? batchBtnLabel : "Regenerate All",
               onClick: () => triggerAssetBatch(true),
             })
           : null,
@@ -2499,8 +3505,22 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
   const charPreviewId = isCharacter ? (cprof.voice_preview_media_id || null) : null;
   const charUseVidRef = cprof.use_video_reference !== false;
 
-  const cardCls =
-    qaStatus === "fail" ? "asset-card qa-fail" : qaStatus === "pass" ? "asset-card qa-pass" : "asset-card";
+  const assetStatus = getAssetMediaStatus(asset);
+  const isGenerating = assetStatus.state === "running";
+  const isQueued = assetStatus.state === "queued";
+  const isBusy = assetStatus.isBusy;
+
+  const cardCls = isGenerating
+    ? "asset-card is-running"
+    : isQueued
+    ? "asset-card is-queued"
+    : assetStatus.state === "failed" || qaStatus === "fail"
+    ? "asset-card qa-fail"
+    : assetStatus.state === "action_needed"
+    ? "asset-card is-action"
+    : qaStatus === "pass"
+    ? "asset-card qa-pass"
+    : "asset-card";
 
   // Hidden per-view upload inputs for Character Portrait & Full Body
   const portraitUploadInp = isCharacter
@@ -2529,11 +3549,88 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     fullBodyUploadInp.addEventListener("change", () => handleCharViewUpload(fullBodyUploadInp, "full_body"));
   }
 
+  async function triggerSingleAssetGenerate(payload = {}) {
+    if (isBusy) return;
+    ensureEventsConnected(projectId);
+    state.generatingAssetIds.add(asset.id);
+    state.generatingAssetModes.set(asset.id, "single");
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/generate`, payload);
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast(`Generating ${asset.name}...`);
+    } catch (err) {
+      state.generatingAssetIds.delete(asset.id);
+      state.generatingAssetModes.delete(asset.id);
+      renderWorkspace();
+      showToast(err.message || `Failed to regenerate ${asset.name}.`, true);
+    }
+  }
+
+  function renderCharSlotStatus(slotState, slotName, idleHint) {
+    if (slotState === "running") {
+      return buildMediaStatusBlock({
+        state: "running",
+        pillText: "Generating…",
+        subtitle: "No action needed",
+        compact: true,
+      });
+    }
+    if (slotState === "queued_after_portrait") {
+      return buildMediaStatusBlock({
+        state: "queued",
+        pillText: "Queued",
+        subtitle: "Next after Portrait — no action needed",
+        compact: true,
+      });
+    }
+    if (slotState === "queued") {
+      const qLabel =
+        assetStatus.queuePos && assetStatus.queueTotal
+          ? `Queued (#${assetStatus.queuePos}/${assetStatus.queueTotal})`
+          : "Queued";
+      return buildMediaStatusBlock({
+        state: "queued",
+        pillText: qLabel,
+        subtitle: "Waiting in batch — no action needed",
+        compact: true,
+      });
+    }
+    if (slotState === "failed") {
+      return buildMediaStatusBlock({
+        state: "failed",
+        pillText: "! Failed",
+        subtitle: `Click Retry ${slotName} below`,
+        compact: true,
+      });
+    }
+    return buildMediaStatusBlock({
+      state: "action_needed",
+      pillText: "Action Needed",
+      subtitle: idleHint,
+      compact: true,
+    });
+  }
+
   let thumb;
   if (isCharacter) {
+    const pBusy = assetStatus.portraitState === "running" || assetStatus.portraitState === "queued";
+    const pSlotCls = [
+      "char-view-slot",
+      portraitMediaId ? "" : "char-view-empty",
+      assetStatus.portraitState === "running"
+        ? "media-state-running"
+        : assetStatus.portraitState === "queued"
+        ? "media-state-queued"
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     const pSlot = el("div", {
-      className: portraitMediaId ? "char-view-slot" : "char-view-slot char-view-empty",
-      onClick: portraitMediaId ? null : () => portraitUploadInp.click(),
+      className: pSlotCls,
+      onClick: portraitMediaId || pBusy ? null : () => portraitUploadInp.click(),
     });
     pSlot.appendChild(el("span", { className: "char-media-pill", text: "1. Portrait" }));
     if (portraitMediaId) {
@@ -2543,13 +3640,38 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
           alt: `${asset.name} Portrait`,
         })
       );
+      if (pBusy) {
+        pSlot.appendChild(
+          buildMediaBusyOverlay({
+            state: assetStatus.portraitState,
+            label: assetStatus.portraitState === "queued" ? "Queued…" : "Generating…",
+          })
+        );
+      }
     } else {
-      pSlot.appendChild(el("span", { className: "char-view-placeholder", text: "Face & hair anchor" }));
+      pSlot.appendChild(
+        renderCharSlotStatus(assetStatus.portraitState, "Portrait", "Click Gen Portrait below or upload")
+      );
     }
 
+    const fbBusy =
+      assetStatus.fullBodyState === "running" ||
+      assetStatus.fullBodyState === "queued" ||
+      assetStatus.fullBodyState === "queued_after_portrait";
+    const fbSlotCls = [
+      "char-view-slot",
+      fullBodyMediaId ? "" : "char-view-empty",
+      assetStatus.fullBodyState === "running"
+        ? "media-state-running"
+        : fbBusy
+        ? "media-state-queued"
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     const fbSlot = el("div", {
-      className: fullBodyMediaId ? "char-view-slot" : "char-view-slot char-view-empty",
-      onClick: fullBodyMediaId ? null : () => fullBodyUploadInp.click(),
+      className: fbSlotCls,
+      onClick: fullBodyMediaId || fbBusy ? null : () => fullBodyUploadInp.click(),
     });
     fbSlot.appendChild(el("span", { className: "char-media-pill", text: "2. Full Body" }));
     if (fullBodyMediaId) {
@@ -2559,13 +3681,29 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
           alt: `${asset.name} Full Body`,
         })
       );
+      if (fbBusy) {
+        fbSlot.appendChild(
+          buildMediaBusyOverlay({
+            state: assetStatus.fullBodyState === "running" ? "running" : "queued",
+            label: assetStatus.fullBodyState === "running" ? "Generating…" : "Queued…",
+          })
+        );
+      }
     } else {
-      fbSlot.appendChild(el("span", { className: "char-view-placeholder", text: "Uses Portrait as ref" }));
+      fbSlot.appendChild(
+        renderCharSlotStatus(assetStatus.fullBodyState, "Full Body", "Click Gen Full Body below or upload")
+      );
     }
 
     thumb = el("div", { className: "char-dual-grid" }, portraitUploadInp, fullBodyUploadInp, pSlot, fbSlot);
   } else {
-    thumb = el("div", { className: "asset-thumb" });
+    const thumbCls = [
+      "asset-thumb",
+      isGenerating ? "media-state-running" : isQueued ? "media-state-queued" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    thumb = el("div", { className: thumbCls });
     if (asset.media_id) {
       thumb.appendChild(
         el("img", {
@@ -2573,55 +3711,101 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
           alt: asset.name,
         })
       );
+      if (isBusy) {
+        thumb.appendChild(
+          buildMediaBusyOverlay({
+            state: assetStatus.state,
+            label: isQueued
+              ? assetStatus.queuePos && assetStatus.queueTotal
+                ? `Queued (#${assetStatus.queuePos}/${assetStatus.queueTotal})`
+                : "Queued…"
+              : "Regenerating…",
+            sublabel: "No action needed",
+          })
+        );
+      }
+    } else if (isGenerating) {
+      thumb.appendChild(
+        buildMediaStatusBlock({
+          state: "running",
+          pillText: "Generating…",
+          title: `Creating ${asset.name}`,
+          subtitle: "In progress — no action needed",
+          compact: true,
+        })
+      );
+    } else if (isQueued) {
+      const qLabel =
+        assetStatus.queuePos && assetStatus.queueTotal
+          ? `Queued (#${assetStatus.queuePos} of ${assetStatus.queueTotal})`
+          : "Queued in Batch";
+      thumb.appendChild(
+        buildMediaStatusBlock({
+          state: "queued",
+          pillText: qLabel,
+          subtitle: "Waiting automatically — no action needed",
+          compact: true,
+        })
+      );
+    } else if (assetStatus.state === "failed") {
+      thumb.appendChild(
+        buildMediaStatusBlock({
+          state: "failed",
+          pillText: "! Generation Failed",
+          subtitle: assetStatus.error || "Click Retry to generate this image.",
+          actionLabel: "Retry Generate",
+          onAction: () => triggerSingleAssetGenerate({}),
+          compact: true,
+        })
+      );
     } else {
-      thumb.appendChild(el("span", { text: "Not generated yet" }));
+      thumb.appendChild(
+        buildMediaStatusBlock({
+          state: "action_needed",
+          pillText: "Action Needed",
+          subtitle: "Not queued — click Generate to create image",
+          actionLabel: "Generate",
+          onAction: () => triggerSingleAssetGenerate({}),
+          compact: true,
+        })
+      );
     }
   }
 
   const needsRestyle = qaStatus === "pending" && Boolean(asset.media_id) && !asset.approved;
   const bothCharImgs = isCharacter && Boolean(portraitMediaId && fullBodyMediaId);
-  const badgeText =
-    qaStatus === "pass"
-      ? bothCharImgs
-        ? "✓ 2/2 Images"
-        : isCharacter && portraitMediaId
-        ? "1/2 Portrait"
-        : "✓ Ready"
-      : qaStatus === "fail"
-      ? "! Issue Caught"
-      : qaStatus === "warn"
-      ? "! Review"
-      : needsRestyle
-      ? "Restyle"
-      : "Pending";
-  const badgeCls =
-    qaStatus === "pass"
-      ? "badge badge-pass"
-      : qaStatus === "fail"
-      ? "badge badge-fail"
-      : qaStatus === "warn" || needsRestyle
-      ? "badge badge-warn"
-      : "badge badge-muted";
-
-  async function triggerSingleAssetGenerate(payload = {}) {
-    if (state.generatingAssetIds.has(asset.id)) return;
-    if (!state.eventSource || state.eventSource.readyState === 2) {
-      connectEvents(projectId);
-    }
-    state.generatingAssetIds.add(asset.id);
-    renderWorkspace();
-    try {
-      const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/generate`, payload);
-      if (res && res.job) {
-        state.activeJob = res.job;
-        renderJobBanner();
-      }
-      showToast(`Generating ${asset.name}...`);
-    } catch (err) {
-      state.generatingAssetIds.delete(asset.id);
-      renderWorkspace();
-      showToast(err.message || `Failed to regenerate ${asset.name}.`, true);
-    }
+  let badgeText;
+  let badgeCls;
+  if (isGenerating) {
+    badgeText = assetStatus.mode === "reel" ? "Generating 3s Reel…" : "Generating…";
+    badgeCls = "badge badge-running";
+  } else if (isQueued) {
+    badgeText =
+      assetStatus.queuePos && assetStatus.queueTotal
+        ? `Queued #${assetStatus.queuePos}/${assetStatus.queueTotal}`
+        : "Queued";
+    badgeCls = "badge badge-queued";
+  } else if (assetStatus.state === "failed") {
+    badgeText = "! Failed — Retry";
+    badgeCls = "badge badge-fail";
+  } else if (qaStatus === "fail") {
+    badgeText = "! Issue Caught";
+    badgeCls = "badge badge-fail";
+  } else if (qaStatus === "warn") {
+    badgeText = "! Review";
+    badgeCls = "badge badge-warn";
+  } else if (needsRestyle) {
+    badgeText = "Restyle Needed";
+    badgeCls = "badge badge-warn";
+  } else if (assetStatus.state === "action_needed") {
+    badgeText = isCharacter && portraitMediaId && !fullBodyMediaId ? "1/2 • Needs Full Body" : "Action Needed";
+    badgeCls = "badge badge-action";
+  } else if (qaStatus === "pass") {
+    badgeText = bothCharImgs ? "✓ 2/2 Images" : isCharacter && portraitMediaId ? "1/2 Portrait" : "✓ Ready";
+    badgeCls = "badge badge-pass";
+  } else {
+    badgeText = "Action Needed";
+    badgeCls = "badge badge-action";
   }
 
   const charPortraitInp = isCharacter
@@ -2652,6 +3836,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       if (v && v !== portraitPromptVal.trim()) {
         try {
           await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, { portrait_prompt: v });
+          markWorkspaceUnsavedLocally();
         } catch {
           // saved on generate
         }
@@ -2664,6 +3849,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       if (v && v !== fullBodyPromptVal.trim()) {
         try {
           await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, { full_body_prompt: v });
+          markWorkspaceUnsavedLocally();
         } catch {
           // saved on generate
         }
@@ -2686,12 +3872,11 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
   }
 
   async function triggerGenerateCharacterPersona(payload = {}) {
-    if (state.generatingAssetIds.has(asset.id)) return;
-    if (!state.eventSource || state.eventSource.readyState === 2) {
-      connectEvents(projectId);
-    }
+    if (isBusy) return;
+    ensureEventsConnected(projectId);
     const mode = payload.mode || "both";
     state.generatingAssetIds.add(asset.id);
+    state.generatingAssetModes.set(asset.id, mode);
     renderWorkspace();
     try {
       const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/generate-character`, {
@@ -2703,8 +3888,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         duration_sec: 3,
       });
       if (res && res.job) {
-        state.activeJob = res.job;
-        renderJobBanner();
+        registerStartedJob(res.job);
       }
       const toastMap = {
         portrait: `Generating Portrait for ${asset.name}...`,
@@ -2715,6 +3899,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       showToast(toastMap[mode] || toastMap.both);
     } catch (err) {
       state.generatingAssetIds.delete(asset.id);
+      state.generatingAssetModes.delete(asset.id);
       renderWorkspace();
       showToast(err.message || `Failed to generate character ${asset.name}.`, true);
     }
@@ -2751,28 +3936,26 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
   }
 
   async function triggerSplitAssetViews() {
-    if (state.generatingAssetIds.has(asset.id)) return;
-    if (!state.eventSource || state.eventSource.readyState === 2) {
-      connectEvents(projectId);
-    }
+    if (isBusy) return;
+    ensureEventsConnected(projectId);
     state.generatingAssetIds.add(asset.id);
+    state.generatingAssetModes.set(asset.id, "single");
     renderWorkspace();
     try {
       const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/split-views`, {});
       if (res && res.job) {
-        state.activeJob = res.job;
-        renderJobBanner();
+        registerStartedJob(res.job);
       }
       await refreshWorkspace();
       showToast(`Split ${asset.name} into 2 single-view references — generating both...`);
     } catch (err) {
       state.generatingAssetIds.delete(asset.id);
+      state.generatingAssetModes.delete(asset.id);
       renderWorkspace();
       showToast(err.message || `Failed to split ${asset.name}.`, true);
     }
   }
 
-  const isGenerating = state.generatingAssetIds.has(asset.id);
   const qaText = `${qa.summary || ""} ${(qa.issues || []).join(" ")}`.toLowerCase();
   const isMultiPerspectiveQA =
     Boolean(qa.multi_perspective_detected) ||
@@ -2793,8 +3976,8 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
           ? el("button", {
               type: "button",
               className: "btn btn-primary btn-sm",
-              disabled: isGenerating,
-              text: isGenerating ? "Splitting..." : "Split into 2 Views",
+              disabled: isBusy,
+              text: isGenerating ? "Splitting…" : isQueued ? "Queued…" : "Split into 2 Views",
               onClick: () => triggerSplitAssetViews(),
             })
           : null,
@@ -2802,8 +3985,8 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
           ? el("button", {
               type: "button",
               className: isMultiPerspectiveQA ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
-              disabled: isGenerating,
-              text: isGenerating ? "Fixing..." : "Fix & Regenerate",
+              disabled: isBusy,
+              text: isGenerating ? "Fixing…" : isQueued ? "Queued…" : "Fix & Regenerate",
               onClick: () => {
                 if (isCharacter) {
                   triggerGenerateCharacterPersona({
@@ -2819,7 +4002,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         el("button", {
           type: "button",
           className: "btn btn-ghost btn-sm",
-          disabled: isGenerating,
+          disabled: isBusy,
           text: "✓ Keep Anyway",
           onClick: async () => {
             try {
@@ -2983,8 +4166,8 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
                   el("button", {
                     type: "button",
                     className: "btn btn-secondary btn-xs",
-                    disabled: isGenerating || state.generatingAssetBatch,
-                    text: isGenerating ? "..." : portraitMediaId ? "↻ Portrait" : "Gen Portrait",
+                    disabled: isBusy,
+                    text: isGenerating ? "Generating…" : isQueued ? "Queued…" : portraitMediaId ? "↻ Portrait" : "Gen Portrait",
                     onClick: () => triggerGenerateCharacterPersona({ mode: "portrait" }),
                   })
                 )
@@ -3038,8 +4221,8 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
                   el("button", {
                     type: "button",
                     className: "btn btn-secondary btn-xs",
-                    disabled: isGenerating || state.generatingAssetBatch,
-                    text: isGenerating ? "..." : fullBodyMediaId ? "↻ Full Body" : "Gen Full Body",
+                    disabled: isBusy,
+                    text: isGenerating ? "Generating…" : isQueued ? "Queued…" : fullBodyMediaId ? "↻ Full Body" : "Gen Full Body",
                     onClick: () => triggerGenerateCharacterPersona({ mode: "full_body" }),
                   })
                 )
@@ -3176,16 +4359,16 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
           ? el("button", {
               type: "button",
               className: "btn btn-primary btn-sm",
-              disabled: isGenerating || state.generatingAssetBatch,
-              text: isGenerating ? "Generating..." : bothCharImgs ? "Regen Both" : "Generate Both",
+              disabled: isBusy,
+              text: isGenerating ? "Generating…" : isQueued ? "Queued…" : bothCharImgs ? "Regen Both" : "Generate Both",
               title: "Generates Image 1 (Portrait) first, then Image 2 (Full Body) using Portrait as facial reference",
               onClick: () => triggerGenerateCharacterPersona({ mode: "both" }),
             })
           : el("button", {
               type: "button",
-              className: "btn btn-secondary btn-sm",
-              disabled: isGenerating || state.generatingAssetBatch,
-              text: isGenerating ? "Generating..." : asset.media_id ? "Regenerate" : "Generate",
+              className: asset.media_id ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
+              disabled: isBusy,
+              text: isGenerating ? "Generating…" : isQueued ? "Queued…" : asset.media_id ? "Regenerate" : "Generate",
               onClick: () => triggerSingleAssetGenerate({}),
             }),
         el(
@@ -3195,7 +4378,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
             ? el("button", {
                 type: "button",
                 className: "btn btn-ghost btn-xs",
-                disabled: isGenerating || state.generatingAssetBatch,
+                disabled: isBusy,
                 text: charVideoId ? "↻ 3s Reel" : "+ 3s Reel",
                 title: "Optionally generate a 3s living motion reference clip from Portrait & Full Body",
                 onClick: () => triggerGenerateCharacterPersona({ mode: "reel", include_video: true }),
@@ -3399,6 +4582,173 @@ function buildStage4ScenesDirectorView() {
   const scene = scenes[activeIdx];
   const castAssets = assets.filter((a) => a.kind !== "style_key");
   const allRendered = scenes.every((s) => Boolean(s.video_media_id));
+  const renderedCount = scenes.filter((s) => Boolean(s.video_media_id)).length;
+
+  const sceneStatusById = new Map(scenes.map((sc) => [sc.id, getSceneMediaStatus(sc)]));
+  const activeSt = sceneStatusById.get(scene.id) || getSceneMediaStatus(scene);
+  const renderingSceneCount = Array.from(sceneStatusById.values()).filter((st) => st.videoState === "running").length;
+  const queuedSceneCount = Array.from(sceneStatusById.values()).filter((st) => st.videoState === "queued").length;
+  const unrenderedActionCount = Array.from(sceneStatusById.values()).filter(
+    (st) => st.videoState === "action_needed" || st.videoState === "failed"
+  ).length;
+
+  const activeSceneBatchJob = getActiveJobs().find((j) => j.job_type === "scene_batch");
+  const isSceneBatchActive = Boolean(activeSceneBatchJob) || state.renderingSceneBatch;
+  const sbMeta = (activeSceneBatchJob && activeSceneBatchJob.meta && typeof activeSceneBatchJob.meta === "object")
+    ? activeSceneBatchJob.meta
+    : {};
+  const sbDone = Array.isArray(sbMeta.completed_ids) ? sbMeta.completed_ids.length : 0;
+  const sbTotal = Number(sbMeta.total || 0);
+
+  const activeTtsBatchJob = getActiveJobs().find((j) => j.job_type === "tts_batch");
+  const isTtsBatchActive = Boolean(activeTtsBatchJob) || state.voicingSceneBatch;
+  const tbMeta = (activeTtsBatchJob && activeTtsBatchJob.meta && typeof activeTtsBatchJob.meta === "object")
+    ? activeTtsBatchJob.meta
+    : {};
+  const tbDone = Array.isArray(tbMeta.completed_ids) ? tbMeta.completed_ids.length : 0;
+  const tbTotal = Number(tbMeta.total || 0);
+
+  const activeTightenBatchJob = getActiveJobs().find((j) => j.job_type === "tighten_batch");
+  const isTightenBatchActive = Boolean(activeTightenBatchJob) || state.tighteningSceneBatch;
+  const tgMeta = (activeTightenBatchJob && activeTightenBatchJob.meta && typeof activeTightenBatchJob.meta === "object")
+    ? activeTightenBatchJob.meta
+    : {};
+  const tgRunning = Array.isArray(tgMeta.running_ids) ? tgMeta.running_ids : [];
+  const tgQueued = Array.isArray(tgMeta.queued_ids) ? tgMeta.queued_ids : [];
+  const tgDone = Array.isArray(tgMeta.completed_ids) ? tgMeta.completed_ids.length : 0;
+  const tgTotal = Number(tgMeta.total || 0);
+
+  const step4StyleCfg = state.workspace.style_config || project.style_config || {};
+  const step4AudCfg = step4StyleCfg.audio || {};
+  const step4NarrationMode = step4AudCfg.narration_mode === "native_omni" ? "native_omni" : "separate_tts";
+  const hasSceneNarration = Boolean((scene.narration_text || "").trim());
+  const audioFit = scene.audio_fit || {};
+  const isAudioOverflow = hasSceneNarration && audioFit.status === "overflow";
+  const isAudioTight = hasSceneNarration && audioFit.status === "tight";
+  const overflowingScenes = scenes.filter((sc) => sc.audio_fit && sc.audio_fit.status === "overflow");
+  const overflowingSceneCount = overflowingScenes.length;
+
+  async function triggerTightenNarration(btnEl) {
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "Tightening…";
+    }
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/tighten-narration`, {
+        revoice: step4NarrationMode === "separate_tts",
+      });
+      await refreshWorkspace();
+      showToast((res && res.message) || `Tightened Scene ${scene.scene_index} narration to fit clip.`);
+    } catch (err) {
+      showToast(err.message || "Could not tighten narration.", true);
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = "✂ Tighten to Fit";
+      }
+    }
+  }
+
+  async function triggerTightenAllOverflowing() {
+    if (isTightenBatchActive) return;
+    ensureEventsConnected(project.id);
+    state.tighteningSceneBatch = true;
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/scenes/tighten-all`, {});
+      if (res && res.job) {
+        registerStartedJob(res.job);
+        showToast(res.job.message || "Tightening overflowing scenes...");
+      } else {
+        state.tighteningSceneBatch = false;
+        renderWorkspace();
+        showToast((res && res.message) || "All scenes already fit within 15s.");
+      }
+    } catch (err) {
+      state.tighteningSceneBatch = false;
+      renderWorkspace();
+      showToast(err.message || "Failed to tighten scenes.", true);
+    }
+  }
+
+  async function triggerSceneVideoRender(targetScene) {
+    const st = getSceneMediaStatus(targetScene);
+    if (st.isVideoBusy) return;
+    ensureEventsConnected(project.id);
+    state.renderingSceneIds.add(targetScene.id);
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/scenes/${targetScene.id}/generate`, {});
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast(`Rendering Scene ${targetScene.scene_index}...`);
+    } catch (err) {
+      state.renderingSceneIds.delete(targetScene.id);
+      renderWorkspace();
+      showToast(err.message || `Failed to render Scene ${targetScene.scene_index}.`, true);
+    }
+  }
+
+  async function triggerSceneTtsGenerate(targetScene) {
+    const st = getSceneMediaStatus(targetScene);
+    if (st.isTtsBusy) return;
+    state.voicingSceneIds.add(targetScene.id);
+    renderWorkspace();
+    try {
+      await apiPost(`/api/projects/${project.id}/scenes/${targetScene.id}/tts`, {});
+      state.voicingSceneIds.delete(targetScene.id);
+      await refreshWorkspace();
+      showToast(`Scene ${targetScene.scene_index} voiceover ready.`);
+    } catch (err) {
+      state.voicingSceneIds.delete(targetScene.id);
+      renderWorkspace();
+      showToast(err.message || `Failed to voice Scene ${targetScene.scene_index}.`, true);
+    }
+  }
+
+  async function triggerRenderAllScenes() {
+    if (isSceneBatchActive) return;
+    ensureEventsConnected(project.id);
+    state.renderingSceneBatch = true;
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/scenes/generate-all`, {});
+      if (res && res.job) {
+        registerStartedJob(res.job);
+        showToast(res.job.message || "Queued scene renders...");
+      } else {
+        state.renderingSceneBatch = false;
+        renderWorkspace();
+        showToast((res && res.message) || "All scenes are already approved.");
+      }
+    } catch (err) {
+      state.renderingSceneBatch = false;
+      renderWorkspace();
+      showToast(err.message || "Failed to queue scene renders.", true);
+    }
+  }
+
+  async function triggerVoiceAllScenes() {
+    if (isTtsBatchActive) return;
+    ensureEventsConnected(project.id);
+    state.voicingSceneBatch = true;
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/scenes/tts-all`, {});
+      if (res && res.job) {
+        registerStartedJob(res.job);
+        showToast(res.job.message || "Queued voiceovers...");
+      } else {
+        state.voicingSceneBatch = false;
+        renderWorkspace();
+        showToast((res && res.message) || "No narrator lines to voice.");
+      }
+    } catch (err) {
+      state.voicingSceneBatch = false;
+      renderWorkspace();
+      showToast(err.message || "Failed to queue voiceovers.", true);
+    }
+  }
 
   // Compact voice switcher pill (all 30 official Gemini TTS voices)
   const voices = (state.session && state.session.narrator_voices) || getVoiceCatalog().map((v) => v.name);
@@ -3426,20 +4776,63 @@ function buildStage4ScenesDirectorView() {
   const strip = el("div", { className: "scene-strip" });
   for (const sc of scenes) {
     const isSelected = sc.id === scene.id;
-    const statusLabel =
-      sc.status === "approved"
-        ? "✓ Approved"
-        : sc.video_media_id
-        ? "Ready"
-        : sc.tts_media_id
-        ? "Voiced"
-        : "Draft";
+    const scSt = sceneStatusById.get(sc.id) || getSceneMediaStatus(sc);
+    let statusLabel;
+    let pillStatusCls = "scene-pill-status";
+    let cardStateCls = "";
+
+    const scFit = sc.audio_fit || {};
+    if (scSt.videoState === "running") {
+      statusLabel = "● Rendering";
+      pillStatusCls = "scene-pill-status is-running";
+      cardStateCls = "is-running";
+    } else if (scSt.videoState === "queued") {
+      statusLabel = scSt.queuePos ? `◌ Queue #${scSt.queuePos}` : "◌ Queued";
+      pillStatusCls = "scene-pill-status is-queued";
+      cardStateCls = "is-queued";
+    } else if (tgRunning.includes(sc.id)) {
+      statusLabel = "● Tightening";
+      pillStatusCls = "scene-pill-status is-running";
+      cardStateCls = "is-running";
+    } else if (tgQueued.includes(sc.id)) {
+      statusLabel = "◌ Tighten Queued";
+      pillStatusCls = "scene-pill-status is-queued";
+      cardStateCls = "is-queued";
+    } else if (!sc.video_media_id && scFit.exceeds_max_clip) {
+      statusLabel = `⚠ ${Number(scFit.effective_audio_sec || 0).toFixed(1)}s > 15s`;
+      pillStatusCls = "scene-pill-status is-failed";
+      cardStateCls = "is-failed";
+    } else if (scSt.videoState === "failed") {
+      statusLabel = "! Failed";
+      pillStatusCls = "scene-pill-status is-failed";
+      cardStateCls = "is-failed";
+    } else if (sc.status === "approved") {
+      statusLabel = "✓ Approved";
+      pillStatusCls = "scene-pill-status is-pass";
+    } else if (sc.video_media_id) {
+      statusLabel = scFit.status === "overflow" ? "⚠ VO > Video" : "Ready";
+      pillStatusCls = scFit.status === "overflow" ? "scene-pill-status is-action" : "scene-pill-status is-pass";
+    } else if (scSt.ttsState === "running") {
+      statusLabel = "● Voicing";
+      pillStatusCls = "scene-pill-status is-running";
+      cardStateCls = "is-running";
+    } else if (scSt.ttsState === "queued") {
+      statusLabel = "◌ Voice Queued";
+      pillStatusCls = "scene-pill-status is-queued";
+      cardStateCls = "is-queued";
+    } else {
+      statusLabel = "Needs Render";
+      pillStatusCls = "scene-pill-status is-action";
+      cardStateCls = "is-action";
+    }
+
+    const pillCls = ["scene-pill-card", isSelected ? "active" : "", cardStateCls].filter(Boolean).join(" ");
     strip.appendChild(
       el(
         "button",
         {
           type: "button",
-          className: isSelected ? "scene-pill-card active" : "scene-pill-card",
+          className: pillCls,
           onClick: () => {
             state.activeSceneId = sc.id;
             renderAll();
@@ -3448,8 +4841,8 @@ function buildStage4ScenesDirectorView() {
         el(
           "div",
           { className: "scene-pill-top" },
-          el("span", { text: `Scene ${sc.scene_index}` }),
-          el("span", { text: `${sc.duration_sec}s • ${statusLabel}` })
+          el("span", { text: `Scene ${sc.scene_index} • ${sc.duration_sec}s` }),
+          el("span", { className: pillStatusCls, text: statusLabel })
         ),
         el("div", { className: "scene-pill-name", text: sc.title })
       )
@@ -3457,7 +4850,19 @@ function buildStage4ScenesDirectorView() {
   }
 
   // Focused Single-Scene Cinema Stage
-  const cinema = el("div", { className: "cinema-frame" });
+  const cinemaCls = [
+    "cinema-frame",
+    activeSt.videoState === "running"
+      ? "media-state-running"
+      : activeSt.videoState === "queued"
+      ? "media-state-queued"
+      : activeSt.videoState === "failed"
+      ? "media-state-failed"
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const cinema = el("div", { className: cinemaCls });
   cinema.appendChild(
     infoIcon(() => {
       const m = activeModels();
@@ -3483,7 +4888,7 @@ function buildStage4ScenesDirectorView() {
           { role: "4-Part Prompt Compiler", model: "StoryCraft Compiler", detail: "Compiles REFERENCES, SEQUENCE, EACH SHOT (with Character Acting & Physicality), SOUND + Rigid World-Lock + active Failure Rulebook." },
           { role: "End-Frame Extraction & QA", model: m.vision_qa, detail: "Captures final frame for continuity handoff to the next scene and runs 4-axis Clip QA." },
         ],
-        skillIds: ["omni-cinematic-direction", "character-acting-physicality", "voice-dialogue-and-narration", "causal-physics-world-lock", "ai-actor-performance", "two-character-blocking", "video-qa-continuity"],
+        skillIds: ["omni-cinematic-direction", "character-acting-physicality", "voice-dialogue-and-narration", "causal-physics-world-lock", "rai-safe-prompt-craft", "ai-actor-performance", "two-character-blocking", "video-qa-continuity"],
         playbookId: project.pacing_template,
         steps: [
           "Audio-First Sizing: generates/measures this scene's TTS narration WAV first and sets clip duration cleanly to 3–15s.",
@@ -3519,16 +4924,114 @@ function buildStage4ScenesDirectorView() {
         preload: "metadata",
       })
     );
-  } else {
-    cinema.appendChild(el("div", { text: `Scene ${scene.scene_index}: "${scene.title}"` }));
+    if (activeSt.isVideoBusy) {
+      cinema.appendChild(
+        buildMediaBusyOverlay({
+          state: activeSt.videoState,
+          label:
+            activeSt.videoState === "queued"
+              ? activeSt.queuePos
+                ? `Queued for Re-render (#${activeSt.queuePos}/${activeSt.queueTotal})`
+                : "Queued for Re-render"
+              : `Rendering New Take${activeSt.pct ? ` (${activeSt.pct}%)` : "…"}`,
+          sublabel: "In progress — no action needed",
+        })
+      );
+    }
+  } else if (activeSt.videoState === "running") {
     cinema.appendChild(
-      el("button", {
-        type: "button",
-        className: "btn btn-primary",
-        text: "Render This Scene",
-        onClick: async () => {
-          await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/generate`, {});
+      buildMediaStatusBlock({
+        state: "running",
+        pillText: activeSt.pct ? `Rendering Now • ${activeSt.pct}%` : "Rendering Now",
+        title: `Scene ${scene.scene_index}: "${scene.title}"`,
+        subtitle: `${activeSt.message || "Gemini Omni is rendering this clip"} — no action needed.`,
+      })
+    );
+  } else if (activeSt.videoState === "queued") {
+    const qPill =
+      activeSt.queuePos && activeSt.queueTotal
+        ? `Queued (#${activeSt.queuePos} of ${activeSt.queueTotal})`
+        : "Queued in Render All";
+    cinema.appendChild(
+      buildMediaStatusBlock({
+        state: "queued",
+        pillText: qPill,
+        title: `Scene ${scene.scene_index}: "${scene.title}"`,
+        subtitle: "Included in the active render queue — will start automatically, no action needed.",
+      })
+    );
+  } else if (tgRunning.includes(scene.id)) {
+    cinema.appendChild(
+      buildMediaStatusBlock({
+        state: "running",
+        pillText: "Tightening Narration…",
+        title: `Scene ${scene.scene_index}: "${scene.title}"`,
+        subtitle: "Condensing narration & re-voicing so it fits cleanly inside 15s — no action needed.",
+      })
+    );
+  } else if (tgQueued.includes(scene.id)) {
+    cinema.appendChild(
+      buildMediaStatusBlock({
+        state: "queued",
+        pillText: "Queued to Tighten",
+        title: `Scene ${scene.scene_index}: "${scene.title}"`,
+        subtitle: "Waiting in Tighten All queue — will condense & re-voice automatically, no action needed.",
+      })
+    );
+  } else if (audioFit.exceeds_max_clip) {
+    cinema.appendChild(
+      buildMediaStatusBlock({
+        state: "action_needed",
+        pillText: `Auto-Fit Ready • Audio ${audioFit.effective_audio_sec}s > 15s`,
+        title: `Scene ${scene.scene_index}: "${scene.title}"`,
+        subtitle: "Clicking Render will automatically tighten & re-voice narration to fit inside 15s — or click ✂ Tighten to Fit below to preview the shorter script first.",
+        actionLabel: "Auto-Fit & Render Scene",
+        onAction: () => triggerSceneVideoRender(scene),
+      })
+    );
+  } else if (activeSt.videoState === "failed") {
+    cinema.appendChild(
+      buildMediaStatusBlock({
+        state: "failed",
+        pillText: "! Render Failed — Action Needed",
+        title: `Scene ${scene.scene_index}: "${scene.title}"`,
+        subtitle: activeSt.error || "This clip failed to render. Click Fix Prompt & Retry to patch automatically.",
+        actionLabel: "✨ Fix Prompt & Retry",
+        onAction: async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          btn.textContent = "Fixing prompt…";
+          try {
+            ensureEventsConnected(project.id);
+            const res = await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/fix-render-error`, {
+              error_message: activeSt.error || "",
+              regenerate_immediately: true,
+            });
+            if (res && res.job) {
+              state.renderingSceneIds.add(scene.id);
+              registerStartedJob(res.job);
+            }
+            await refreshWorkspace();
+            showToast((res && res.diagnosis) || `Fixed Scene ${scene.scene_index} prompt & started re-render.`);
+          } catch (err) {
+            showToast(err.message || "Could not auto-fix prompt.", true);
+            btn.disabled = false;
+            btn.textContent = "✨ Fix Prompt & Retry";
+          }
         },
+        secondaryActionLabel: "Retry As-Is",
+        onSecondaryAction: () => triggerSceneVideoRender(scene),
+      })
+    );
+  } else {
+    cinema.appendChild(
+      buildMediaStatusBlock({
+        state: "action_needed",
+        pillText: "Action Needed • Not Rendered Yet",
+        title: `Scene ${scene.scene_index}: "${scene.title}"`,
+        subtitle: "Not queued — click Render This Scene below, or use Render All Scenes above.",
+        actionLabel: "Render This Scene",
+        onAction: () => triggerSceneVideoRender(scene),
       })
     );
   }
@@ -3564,39 +5067,297 @@ function buildStage4ScenesDirectorView() {
     };
   });
 
-  const narrationBar = el(
-    "div",
-    { className: "narration-bar" },
-    el(
-      "div",
-      { className: "row-between" },
-      el("p", { className: "narration-line", text: `"${scene.narration_text}"` }),
-      el(
+  let ttsFitPill = null;
+  if (hasSceneNarration) {
+    const audioLenStr = audioFit.measured_sec
+      ? `${Number(audioFit.measured_sec).toFixed(1)}s`
+      : `~${Number(audioFit.estimated_sec || 0).toFixed(1)}s`;
+    const limitLabel = scene.video_media_id
+      ? `${audioFit.clip_duration_sec || scene.duration_sec}s video`
+      : `${audioFit.clip_duration_sec || scene.duration_sec}s slot`;
+    if (isAudioOverflow) {
+      ttsFitPill = el("span", {
+        className: "badge badge-fail",
+        title: `Voiceover (${audioLenStr}) exceeds ${audioFit.effective_limit_sec || 15}s limit by ~${audioFit.overflow_sec || 0}s — click Tighten to Fit`,
+        text: `⚠ Audio ${audioLenStr} > ${audioFit.effective_limit_sec || 15}s (+${Number(audioFit.overflow_sec || 0).toFixed(1)}s)`,
+      });
+    } else if (isAudioTight) {
+      ttsFitPill = el("span", {
+        className: "badge badge-warn",
+        text: `Audio ${audioLenStr} / ${limitLabel} (Tight)`,
+      });
+    } else if (audioFit.measured_sec) {
+      ttsFitPill = el("span", {
+        className: "badge badge-pass",
+        text: `Audio ${audioLenStr} / ${limitLabel} ✓ Fits`,
+      });
+    } else {
+      ttsFitPill = el("span", {
+        className: "badge badge-muted",
+        text: `Est. ${audioLenStr} / ${limitLabel} (${audioFit.word_count || 0}w)`,
+      });
+    }
+  }
+
+  let ttsStatusPill = null;
+  if (activeSt.ttsState === "running") {
+    ttsStatusPill = el(
+      "span",
+      { className: "badge badge-running" },
+      el("span", { className: "status-spinner", "aria-hidden": "true" }),
+      el("span", { text: "Voicing…" })
+    );
+  } else if (activeSt.ttsState === "queued") {
+    ttsStatusPill = el(
+      "span",
+      { className: "badge badge-queued" },
+      el("span", { className: "status-dot-queued", "aria-hidden": "true" }),
+      el("span", { text: "Voice Queued" })
+    );
+  } else if (activeSt.ttsState === "action_needed" && step4NarrationMode === "separate_tts") {
+    ttsStatusPill = el("span", { className: "badge badge-action", text: "Not Voiced" });
+  } else if (hasSceneNarration && step4NarrationMode === "native_omni") {
+    ttsStatusPill = el("span", { className: "badge badge-teal", text: "Native Omni VO" });
+  }
+
+  const defaultDeliveryHint = step4AudCfg.prompt || project.narrator_style || "Warm, clear storytelling narrator";
+  const emotionInp = hasSceneNarration
+    ? el("input", {
+        type: "text",
+        className: "emotion-dir-input",
+        value: scene.narration_delivery || "",
+        placeholder: `Per-scene emotion / pacing (default: ${defaultDeliveryHint.slice(0, 68)})`,
+      })
+    : null;
+
+  async function saveSceneEmotion(nextVal, autoRevoice = false) {
+    const clean = (nextVal || "").trim();
+    try {
+      await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+        narration_delivery: clean,
+      });
+      if (autoRevoice && step4NarrationMode === "separate_tts") {
+        await triggerSceneTtsGenerate(scene);
+      } else {
+        await refreshWorkspace();
+        showToast(
+          clean
+            ? `Saved Scene ${scene.scene_index} emotion direction — click Re-voice to audition.`
+            : `Reset Scene ${scene.scene_index} delivery to Step 2 default.`
+        );
+      }
+    } catch (err) {
+      showToast(err.message || "Failed to save emotion direction.", true);
+    }
+  }
+
+  if (emotionInp) {
+    emotionInp.addEventListener("blur", () => {
+      const cur = emotionInp.value.trim();
+      if (cur !== (scene.narration_delivery || "").trim()) {
+        saveSceneEmotion(cur, false);
+      }
+    });
+  }
+
+  const EMOTION_PRESETS = [
+    ["Hushed & tense", "Hushed, intimate, suspenseful whisper with careful slow pauses"],
+    ["Warm & wondering", "Warm, gentle, awe-filled storytelling cadence with soft wonder"],
+    ["Urgent & brisk", "Brisk, urgent, rising momentum with crisp articulation"],
+    ["Solemn & measured", "Solemn, grounded, reflective weight with deliberate pauses"],
+    ["Triumphant", "Bright, triumphant, uplifting warmth building to a clear smile"],
+  ];
+
+  const emotionControls = hasSceneNarration
+    ? el(
         "div",
-        { className: "btn-row" },
-        ttsInfoBtn,
+        { className: "emotion-dir-box" },
+        el(
+          "div",
+          { className: "emotion-dir-row" },
+          el("span", { className: "emotion-dir-label", text: "Emotion / Delivery" }),
+          emotionInp,
+          step4NarrationMode === "separate_tts"
+            ? el("button", {
+                type: "button",
+                className: "btn btn-secondary btn-xs",
+                disabled: activeSt.isTtsBusy,
+                text: activeSt.isTtsBusy ? "Voicing…" : "Apply & Voice",
+                title: "Save this scene's emotional direction and regenerate its Studio TTS voiceover immediately",
+                onClick: () => saveSceneEmotion(emotionInp.value, true),
+              })
+            : null
+        ),
+        el(
+          "div",
+          { className: "style-steer-chips" },
+          ...EMOTION_PRESETS.map(([lbl, dir]) =>
+            el("button", {
+              type: "button",
+              className: "style-steer-chip",
+              text: lbl,
+              onClick: () => {
+                emotionInp.value = dir;
+                saveSceneEmotion(dir, step4NarrationMode === "separate_tts");
+              },
+            })
+          ),
+          (scene.narration_delivery || "").trim()
+            ? el("button", {
+                type: "button",
+                className: "style-steer-chip",
+                text: "Reset to Step 2",
+                onClick: () => {
+                  emotionInp.value = "";
+                  saveSceneEmotion("", false);
+                },
+              })
+            : null
+        )
+      )
+    : null;
+
+  const overflowBanner = isAudioOverflow
+    ? el(
+        "div",
+        { className: "audio-overflow-banner" },
+        el("span", {
+          text: audioFit.exceeds_max_clip
+            ? `Voiceover (${audioFit.effective_audio_sec}s) exceeds Gemini Omni's 15s max clip length. Tighten to ~${audioFit.max_recommended_words} words so speech never gets cut off.`
+            : `Voiceover (${audioFit.effective_audio_sec}s) is longer than this rendered ${audioFit.clip_duration_sec}s clip. Tighten narration to fit or re-render the clip.`,
+        }),
         el("button", {
           type: "button",
-          className: "btn btn-ghost btn-sm",
-          text: scene.tts_media_id ? "Re-voice" : "Generate Voiceover",
-          onClick: async () => {
+          className: "btn btn-primary btn-xs",
+          text: "✂ Tighten to Fit",
+          onClick: (e) => triggerTightenNarration(e.currentTarget),
+        })
+      )
+    : null;
+
+  const dialInfo = scene.dialogue_info || {};
+  const hasCharDialogue = Boolean(dialInfo.has_dialogue);
+  const dialLines = Array.isArray(dialInfo.dialogue_lines) ? dialInfo.dialogue_lines : [];
+  const hasSpeechOverlap = Boolean(dialInfo.overlap_warning && step4NarrationMode === "separate_tts");
+
+  const dialogueModePill = hasCharDialogue
+    ? el("span", {
+        className: hasSpeechOverlap ? "badge badge-warn" : "badge badge-teal",
+        title: hasSpeechOverlap
+          ? "On-screen character dialogue and off-screen narrator are both active in this scene"
+          : "Characters speak aloud on screen with Gemini Omni lip-sync",
+        text: hasSpeechOverlap
+          ? "Speech + Narrator Overlap"
+          : `On-Screen Speech (${dialLines.length || 1} line${(dialLines.length || 1) === 1 ? "" : "s"}${dialInfo.estimated_dialogue_sec ? ` • ~${dialInfo.estimated_dialogue_sec}s` : ""})`,
+      })
+    : hasSceneNarration
+    ? el("span", {
+        className: "badge badge-muted",
+        title: "No character speaks on screen in this shot plan — only the off-screen narrator speaks. Open 'Edit Script, Shot Plan & Sound' below to add a spoken character line.",
+        text: "Narrator Only (Silent Cast)",
+      })
+    : null;
+
+  const speechOverlapBanner = hasSpeechOverlap
+    ? el(
+        "div",
+        { className: "audio-overflow-banner" },
+        el("span", {
+          text: "On-screen character dialogue and off-screen narration are both set on this scene. Clear off-screen narration so the character's lip-synced voice isn't talked over.",
+        }),
+        el("button", {
+          type: "button",
+          className: "btn btn-secondary btn-xs",
+          text: "Clear Off-Screen Narrator",
+          onClick: async (e) => {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            btn.textContent = "Clearing…";
             try {
-              await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/tts`, {});
+              await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+                narration_text: "",
+              });
               await refreshWorkspace();
-              showToast(`Scene ${scene.scene_index} voiceover ready.`);
+              showToast(`Cleared off-screen narration on Scene ${scene.scene_index} — character speaks cleanly on screen.`);
             } catch (err) {
-              showToast(err.message, true);
+              showToast(err.message || "Failed to clear narration.", true);
+              btn.disabled = false;
+              btn.textContent = "Clear Off-Screen Narrator";
             }
           },
         })
       )
+    : null;
+
+  const narrationPrimaryText = hasSceneNarration
+    ? `"${scene.narration_text}"`
+    : hasCharDialogue && dialLines.length
+    ? `On-screen character speech: ${dialLines.map((ln) => `"${ln}"`).join("  /  ")}`
+    : hasCharDialogue
+    ? "On-screen character speech active (no off-screen narrator overlay)."
+    : "(No off-screen narrator line — visual & diegetic sound only)";
+
+  const narrationBar = el(
+    "div",
+    { className: isAudioOverflow ? "narration-bar has-overflow" : "narration-bar" },
+    el(
+      "div",
+      { className: "row-between" },
+      el("p", {
+        className: "narration-line",
+        text: narrationPrimaryText,
+      }),
+      el(
+        "div",
+        { className: "btn-row" },
+        dialogueModePill,
+        ttsFitPill,
+        ttsStatusPill,
+        ttsInfoBtn,
+        isAudioOverflow || isAudioTight
+          ? el("button", {
+              type: "button",
+              className: isAudioOverflow ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm",
+              text: "✂ Tighten to Fit",
+              onClick: (e) => triggerTightenNarration(e.currentTarget),
+            })
+          : null,
+        hasSceneNarration
+          ? el("button", {
+              type: "button",
+              className: "btn btn-ghost btn-sm",
+              disabled: activeSt.isTtsBusy,
+              text:
+                activeSt.ttsState === "running"
+                  ? "Voicing…"
+                  : activeSt.ttsState === "queued"
+                  ? "Queued…"
+                  : scene.tts_media_id
+                  ? "Re-voice"
+                  : "Generate Voiceover",
+              onClick: () => triggerSceneTtsGenerate(scene),
+            })
+          : null
+      )
     ),
+    speechOverlapBanner,
+    overflowBanner,
     scene.tts_media_id
       ? el("audio", { src: `/api/media/${scene.tts_media_id}`, controls: "true", preload: "metadata" })
-      : null
+      : null,
+    emotionControls
   );
 
   // Director action row (clear, uncluttered)
+  const renderBtnBusyText =
+    activeSt.videoState === "running"
+      ? "Rendering…"
+      : activeSt.videoState === "queued"
+      ? activeSt.queuePos
+        ? `Queued (#${activeSt.queuePos})…`
+        : "Queued…"
+      : "";
+
   const actionsBar = el(
     "div",
     { className: "director-actions-bar" },
@@ -3607,6 +5368,7 @@ function buildStage4ScenesDirectorView() {
         ? el("button", {
             type: "button",
             className: scene.status === "approved" ? "btn btn-teal" : "btn btn-primary",
+            disabled: activeSt.isVideoBusy,
             text: scene.status === "approved" ? "✓ Scene Approved" : "Approve Scene",
             onClick: async () => {
               await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
@@ -3618,19 +5380,21 @@ function buildStage4ScenesDirectorView() {
         : el("button", {
             type: "button",
             className: "btn btn-primary",
-            text: "Render Scene",
-            onClick: async () => {
-              await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/generate`, {});
-            },
+            disabled: activeSt.isVideoBusy,
+            text: activeSt.isVideoBusy
+              ? renderBtnBusyText
+              : activeSt.videoState === "failed"
+              ? "Retry Render"
+              : "Render Scene",
+            onClick: () => triggerSceneVideoRender(scene),
           }),
       scene.video_media_id
         ? el("button", {
             type: "button",
             className: "btn btn-secondary",
-            text: "Re-render",
-            onClick: async () => {
-              await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/generate`, {});
-            },
+            disabled: activeSt.isVideoBusy,
+            text: activeSt.isVideoBusy ? renderBtnBusyText : "Re-render",
+            onClick: () => triggerSceneVideoRender(scene),
           })
         : null,
       scene.video_media_id
@@ -3714,26 +5478,41 @@ function buildStage4ScenesDirectorView() {
   const linkedCharsForVoice = castAssets.filter(
     (a) => a.kind === "character" && selectedIds.has(a.id)
   );
+  const clearNarrOnSpeakChk = el("input", { type: "checkbox", checked: true });
   const voiceInsertRow = linkedCharsForVoice.length
     ? el(
         "div",
-        { className: "chip-list" },
-        ...linkedCharsForVoice.map((c) => {
-          const cp = (c.character_profile && typeof c.character_profile === "object") ? c.character_profile : {};
-          const vName = cp.voice_name || `${c.name} ${cp.base_voice || "Achird"}`;
-          return el("button", {
-            type: "button",
-            className: "chip",
-            title: `Insert spoken line using @${vName} into this shot`,
-            text: `+ @${vName} speaks`,
-            onClick: () => {
-              const snippet = `${c.name} speaks steadily using @${vName}: "..."`;
-              const cur = actionInp.value.trimEnd();
-              actionInp.value = cur ? `${cur}\n${snippet}` : snippet;
-              actionInp.focus();
-            },
-          });
-        })
+        { className: "stack-col-8" },
+        el(
+          "div",
+          { className: "chip-list" },
+          ...linkedCharsForVoice.map((c) => {
+            const cp = (c.character_profile && typeof c.character_profile === "object") ? c.character_profile : {};
+            const perf = (cp.performance_style || "").trim();
+            const voiceTip = perf ? `${c.name} (${cp.base_voice || "studio voice"} — ${perf})` : c.name;
+            return el("button", {
+              type: "button",
+              className: "chip",
+              title: `Insert an on-screen lip-synced spoken line for ${voiceTip}`,
+              text: `+ ${c.name} speaks`,
+              onClick: () => {
+                const snippet = `${c.name} looks up naturally and says warmly: "..."`;
+                const cur = actionInp.value.trimEnd();
+                actionInp.value = cur ? `${cur}\n${snippet}` : snippet;
+                if (clearNarrOnSpeakChk.checked) {
+                  narrInp.value = "";
+                }
+                actionInp.focus();
+              },
+            });
+          })
+        ),
+        el(
+          "label",
+          { className: "checkbox-row" },
+          clearNarrOnSpeakChk,
+          "Clear off-screen narration when adding on-screen character speech (prevents narrator overlap)"
+        )
       )
     : null;
 
@@ -3786,7 +5565,7 @@ function buildStage4ScenesDirectorView() {
         el(
           "label",
           { className: "title-with-info" },
-          el("span", { text: "Sequence & Each Shot (Start frame • Action • @Voice Dialogue • Ends on)" }),
+          el("span", { text: "Sequence & Each Shot (Start frame • Action • Character Speech • Ends on)" }),
           infoIcon(() => {
             const m = activeModels();
             return {
@@ -4009,7 +5788,7 @@ function buildStage4ScenesDirectorView() {
               { role: "Prompt Compilation", model: "StoryCraft Compiler", detail: "Assembles REFERENCES, SEQUENCE, EACH SHOT, and SOUND with zero deprecated tags." },
               { role: "Target Video Model", model: m.video, detail: "Consumes the compiled prompt alongside ordered reference media." },
             ],
-            skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance"],
+            skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "character-acting-physicality", "causal-physics-world-lock", "rai-safe-prompt-craft", "ai-actor-performance"],
             playbookId: project.pacing_template,
             steps: [
               "REFERENCES: Binds Slot 1 to Master Style Key, Slots 2–6 to locations/characters (Portrait + Full Body)/props, plus @<Voice Name> character voice locks and @Narrator off-screen voiceover lock.",
@@ -4079,6 +5858,17 @@ function buildStage4ScenesDirectorView() {
     );
   }
 
+  const stage4QueueSummary =
+    isTightenBatchActive
+      ? `Tightening overflowing narrations (${tgDone}/${tgTotal || overflowingSceneCount}) — no action needed.`
+      : renderingSceneCount > 0 || queuedSceneCount > 0
+      ? `${renderingSceneCount} rendering, ${queuedSceneCount} queued — no action needed (${renderedCount}/${scenes.length} clips ready).`
+      : overflowingSceneCount > 0
+      ? `${overflowingSceneCount} scene(s) have narration longer than 15s — click ✂ Tighten All (${overflowingSceneCount}) before rendering.`
+      : unrenderedActionCount > 0
+      ? `${renderedCount} of ${scenes.length} rendered • ${unrenderedActionCount} scene(s) not queued — click Render This Scene or Render All Scenes.`
+      : `All ${scenes.length} scenes rendered — approve clips or proceed to Final Film.`;
+
   return el(
     "div",
     {},
@@ -4116,6 +5906,7 @@ function buildStage4ScenesDirectorView() {
             };
           })
         ),
+        el("p", { className: "stage-desc", text: stage4QueueSummary }),
         buildStageModelsRow([
           ["Video", activeModels().video],
           ["Voiceover", activeModels().tts],
@@ -4126,21 +5917,44 @@ function buildStage4ScenesDirectorView() {
         "div",
         { className: "btn-row" },
         voiceSel,
+        overflowingSceneCount > 0 || isTightenBatchActive
+          ? el("button", {
+              type: "button",
+              className: "btn btn-primary btn-sm",
+              disabled: isTightenBatchActive,
+              text: isTightenBatchActive
+                ? tgTotal > 0
+                  ? `Tightening (${tgDone}/${tgTotal})…`
+                  : "Tightening All…"
+                : `✂ Tighten All (${overflowingSceneCount})`,
+              title: "Condense and re-voice all scenes whose narration exceeds their video clip length (<= 15s)",
+              onClick: triggerTightenAllOverflowing,
+            })
+          : null,
         el("button", {
           type: "button",
           className: "btn btn-ghost btn-sm",
-          text: "Voice All",
-          onClick: async () => {
-            await apiPost(`/api/projects/${project.id}/scenes/tts-all`, {});
-          },
+          disabled: isTtsBatchActive,
+          text: isTtsBatchActive
+            ? tbTotal > 0
+              ? `Voicing (${tbDone}/${tbTotal})…`
+              : "Voicing All…"
+            : "Voice All",
+          onClick: triggerVoiceAllScenes,
         }),
         el("button", {
           type: "button",
-          className: allRendered ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
-          text: "Render All Scenes",
-          onClick: async () => {
-            await apiPost(`/api/projects/${project.id}/scenes/generate-all`, {});
-          },
+          className:
+            allRendered || overflowingSceneCount > 0
+              ? "btn btn-secondary btn-sm"
+              : "btn btn-primary btn-sm",
+          disabled: isSceneBatchActive,
+          text: isSceneBatchActive
+            ? sbTotal > 0
+              ? `Rendering Queue (${sbDone}/${sbTotal})…`
+              : "Rendering Queue…"
+            : "Render All Scenes",
+          onClick: triggerRenderAllScenes,
         }),
         allRendered
           ? el("button", {
@@ -4198,15 +6012,23 @@ function openReportIssueModal(projectId, scene) {
             return;
           }
           try {
+            if (regenChk.checked) {
+              ensureEventsConnected(projectId);
+              state.renderingSceneIds.add(scene.id);
+            }
             const res = await apiPost(`/api/projects/${projectId}/scenes/${scene.id}/report-issue`, {
               issue_description: issueInp.value.trim(),
               save_global_rule: saveRuleChk.checked,
               regenerate_immediately: regenChk.checked,
             });
             closeModal();
+            if (res && res.job) {
+              registerStartedJob(res.job);
+            }
             await refreshWorkspace();
             showToast(res.saved_rule ? "Scene patched & guardrail added to Rulebook!" : "Scene prompt patched!");
           } catch (err) {
+            state.renderingSceneIds.delete(scene.id);
             showToast(err.message, true);
           }
         },
@@ -4231,21 +6053,92 @@ function buildStage5FinalFilmView() {
   );
   const srtChk = el("input", { type: "checkbox", checked: true });
 
+  const assembleSt = getAssembleMediaStatus(project, rendered.length);
+
+  async function triggerAssembleFilm() {
+    if (assembleSt.isBusy || rendered.length === 0) return;
+    ensureEventsConnected(project.id);
+    state.assemblingFilm = true;
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/assemble`, {
+        ambient_duck_db: Number(duckInput.value) || -14,
+        crossfade_sec: Number(xfadeSel.value) || 0,
+        include_subtitles: srtChk.checked,
+      });
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast("Assembling final film...");
+    } catch (err) {
+      state.assemblingFilm = false;
+      renderWorkspace();
+      showToast(err.message, true);
+    }
+  }
+
   const filmstrip = el("div", { className: "filmstrip" });
   for (const sc of scenes) {
+    const scSt = getSceneMediaStatus(sc);
     const thumb = el("div", { className: "filmstrip-thumb" });
     if (sc.video_media_id) {
       thumb.appendChild(el("video", { src: `/api/media/${sc.video_media_id}`, muted: "true", preload: "metadata" }));
+      if (scSt.isVideoBusy) {
+        thumb.appendChild(
+          buildMediaBusyOverlay({
+            state: scSt.videoState,
+            label: scSt.videoState === "queued" ? "Queued…" : "Rendering…",
+          })
+        );
+      }
+    } else if (scSt.videoState === "running") {
+      thumb.appendChild(
+        buildMediaStatusBlock({ state: "running", pillText: "Rendering…", compact: true })
+      );
+    } else if (scSt.videoState === "queued") {
+      thumb.appendChild(
+        buildMediaStatusBlock({
+          state: "queued",
+          pillText: scSt.queuePos ? `Queue #${scSt.queuePos}` : "Queued",
+          compact: true,
+        })
+      );
+    } else if (scSt.videoState === "failed") {
+      thumb.appendChild(
+        buildMediaStatusBlock({ state: "failed", pillText: "! Failed", compact: true })
+      );
     } else {
-      thumb.appendChild(el("span", { text: "Not rendered" }));
+      thumb.appendChild(
+        buildMediaStatusBlock({ state: "action_needed", pillText: "Needs Render", compact: true })
+      );
     }
+    const tileCls = sc.video_media_id ? "filmstrip-tile" : "filmstrip-tile filmstrip-tile-clickable";
     filmstrip.appendChild(
       el(
         "div",
-        { className: "filmstrip-tile" },
+        {
+          className: tileCls,
+          title: sc.video_media_id ? `Scene ${sc.scene_index}: ${sc.title}` : "Click to open in Step 4 and render",
+          onClick: sc.video_media_id
+            ? null
+            : () => {
+                state.activeSceneId = sc.id;
+                state.activeStage = "stage4";
+                renderAll();
+              },
+        },
         thumb,
         el("div", { className: "tile-title", text: `${sc.scene_index}. ${sc.title}` }),
-        el("div", { className: "project-item-meta", text: `${sc.duration_sec}s` })
+        el("div", {
+          className: "project-item-meta",
+          text: sc.video_media_id
+            ? `${sc.duration_sec}s • Ready`
+            : scSt.videoState === "running"
+            ? `${sc.duration_sec}s • Rendering…`
+            : scSt.videoState === "queued"
+            ? `${sc.duration_sec}s • Queued`
+            : `${sc.duration_sec}s • Step 4 Action Needed`,
+        })
       )
     );
   }
@@ -4253,22 +6146,30 @@ function buildStage5FinalFilmView() {
   const assembleBtn = el("button", {
     type: "button",
     className: "btn btn-primary",
-    disabled: rendered.length === 0,
-    text: project.final_video_media_id ? "Re-Assemble Film" : "Assemble Final Film",
-    onClick: async () => {
-      try {
-        await apiPost(`/api/projects/${project.id}/assemble`, {
-          ambient_duck_db: Number(duckInput.value) || -14,
-          crossfade_sec: Number(xfadeSel.value) || 0,
-          include_subtitles: srtChk.checked,
-        });
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    },
+    disabled: rendered.length === 0 || assembleSt.isBusy,
+    text: assembleSt.isBusy
+      ? assembleSt.state === "queued"
+        ? "Queued…"
+        : `Assembling${assembleSt.pct ? ` (${assembleSt.pct}%)` : "…"}`
+      : project.final_video_media_id
+      ? "Re-Assemble Film"
+      : "Assemble Final Film",
+    onClick: triggerAssembleFilm,
   });
 
-  const screeningFrame = el("div", { className: "cinema-frame" });
+  const screeningFrameCls = [
+    "cinema-frame",
+    assembleSt.state === "running"
+      ? "media-state-running"
+      : assembleSt.state === "queued"
+      ? "media-state-queued"
+      : assembleSt.state === "failed"
+      ? "media-state-failed"
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const screeningFrame = el("div", { className: screeningFrameCls });
   screeningFrame.appendChild(
     infoIcon(() => {
       const m = activeModels();
@@ -4303,13 +6204,58 @@ function buildStage5FinalFilmView() {
     screeningFrame.appendChild(
       el("video", { src: `/api/media/${project.final_video_media_id}`, controls: "true" })
     );
+    if (assembleSt.isBusy) {
+      screeningFrame.appendChild(
+        buildMediaBusyOverlay({
+          state: assembleSt.state,
+          label: assembleSt.state === "queued" ? "Queued for Re-Assembly…" : `Assembling Film (${assembleSt.pct || 20}%)…`,
+          sublabel: "In progress — no action needed",
+        })
+      );
+    }
+  } else if (assembleSt.isBusy) {
+    screeningFrame.appendChild(
+      buildMediaStatusBlock({
+        state: assembleSt.state,
+        pillText: assembleSt.state === "queued" ? "Queued" : `Assembling Now • ${assembleSt.pct || 20}%`,
+        title: "Mastering your final cut…",
+        subtitle: `${assembleSt.message || "Stitching rendered clips & mixing narrator audio"} — no action needed.`,
+      })
+    );
+  } else if (assembleSt.state === "failed") {
+    screeningFrame.appendChild(
+      buildMediaStatusBlock({
+        state: "failed",
+        pillText: "! Assembly Failed — Action Needed",
+        title: "Final cut could not be assembled",
+        subtitle: assembleSt.error || "Click below to try assembling again.",
+        actionLabel: "Retry Assemble Film",
+        onAction: triggerAssembleFilm,
+      })
+    );
+  } else if (rendered.length > 0) {
+    screeningFrame.appendChild(
+      buildMediaStatusBlock({
+        state: "action_needed",
+        pillText: "Action Needed • Ready to Assemble",
+        title: `${rendered.length} of ${scenes.length} scene clips ready`,
+        subtitle: `Not queued — click Assemble Final Film to stitch clips with your '${project.narrator_voice}' narration.`,
+        actionLabel: "Assemble Final Film",
+        onAction: triggerAssembleFilm,
+      })
+    );
   } else {
     screeningFrame.appendChild(
-      el("div", {
-        text:
-          rendered.length > 0
-            ? `${rendered.length} of ${scenes.length} scene clips ready to stitch with your '${project.narrator_voice}' narration.`
-            : "Render at least one scene in Step 4 to assemble your film.",
+      buildMediaStatusBlock({
+        state: "blocked",
+        pillText: "Action Needed • Scenes Not Rendered",
+        title: "No rendered scene clips yet",
+        subtitle: "Render at least one scene in Step 4 before assembling your final film.",
+        actionLabel: "Go to Step 4 Scenes →",
+        onAction: () => {
+          state.activeStage = "stage4";
+          renderAll();
+        },
       })
     );
   }
@@ -4360,11 +6306,18 @@ function buildStage5FinalFilmView() {
   );
 
   const backups = state.workspace.backups || [];
+  const isSavingStage5 = isSaveFilmRunning();
+  const isSavedStage5 = !isSavingStage5 && isFilmSavedCurrent();
+  const saveWhereStage5 = getSavedVaultLabel();
   const saveStage5Btn = el("button", {
     type: "button",
-    className: "btn btn-secondary",
-    text: "Save Film",
-    onClick: () => triggerSaveFilmBackup(project.id, saveStage5Btn),
+    className: isSavedStage5 ? "btn btn-saved" : "btn btn-secondary",
+    text: isSavingStage5 ? "Saving…" : isSavedStage5 ? "✓ Saved" : "Save Film",
+    disabled: isSavingStage5 || isSavedStage5,
+    title: isSavedStage5
+      ? `All current film changes are saved in ${saveWhereStage5}. Changes back to Save Film automatically when you edit or generate new content.`
+      : "Save complete recoverable backup (all styles, cast, clips, voiceover & final MP4)",
+    onClick: () => triggerSaveFilmBackup(project.id),
   });
 
   const backupListRows = backups.length
@@ -4391,11 +6344,12 @@ function buildStage5FinalFilmView() {
             el(
               "div",
               { className: "btn-row" },
-              el("a", {
-                className: "btn btn-ghost btn-sm",
-                href: `/api/projects/backups/${b.id}/download`,
-                text: "Download .zip",
-              }),
+              makeAuthenticatedDownloadLink(
+                `/api/projects/backups/${b.id}/download`,
+                "Download .zip",
+                "btn btn-ghost btn-sm",
+                "Downloading saved film backup (.zip)…"
+              ),
               el("button", {
                 type: "button",
                 className: "btn btn-secondary btn-sm",
@@ -4472,15 +6426,50 @@ function buildStage5FinalFilmView() {
           className: "card-subtitle",
           text: "Saved backups persist even if a film is edited or deleted.",
         }),
-        el("a", {
-          className: "btn btn-ghost btn-sm",
-          href: `/api/projects/${project.id}/export-backup`,
-          text: "Download Full Backup (.zip)",
-        })
+        makeAuthenticatedDownloadLink(
+          `/api/projects/${project.id}/export-backup`,
+          "Download Full Backup (.zip)",
+          "btn btn-ghost btn-sm",
+          "Packaging full film .zip backup for download…"
+        )
       ),
       ...backupListRows
     )
   );
+
+  const stage5StyleCfg = state.workspace.style_config || project.style_config || {};
+  const stage5NarrationMode = (stage5StyleCfg.audio && stage5StyleCfg.audio.narration_mode) || "separate_tts";
+  const overflowScenes =
+    stage5NarrationMode === "separate_tts"
+      ? rendered.filter((s) => s.audio_fit && s.audio_fit.status === "overflow")
+      : [];
+  const stage5OverflowNotice = overflowScenes.length
+    ? el(
+        "div",
+        { className: "audio-overflow-banner" },
+        el("span", {
+          text: `Voiceover exceeds rendered clip length on ${overflowScenes
+            .map((s) => `Scene ${s.scene_index}`)
+            .join(", ")}. Assembly will hold the closing frame so speech is never cut off, or jump to Step 4 to tighten narration:`,
+        }),
+        el(
+          "div",
+          { className: "btn-row" },
+          ...overflowScenes.map((s) =>
+            el("button", {
+              type: "button",
+              className: "btn btn-secondary btn-xs",
+              text: `Fix Scene ${s.scene_index}`,
+              onClick: () => {
+                state.activeSceneId = s.id;
+                state.activeStage = "stage4";
+                renderAll();
+              },
+            })
+          )
+        )
+      )
+    : null;
 
   return el(
     "div",
@@ -4531,18 +6520,20 @@ function buildStage5FinalFilmView() {
         { className: "btn-row" },
         saveStage5Btn,
         project.final_video_media_id
-          ? el("a", {
-              className: "btn btn-teal",
-              href: `/api/media/${project.final_video_media_id}?download=1`,
-              text: "Download MP4",
-            })
+          ? makeAuthenticatedDownloadLink(
+              `/api/media/${project.final_video_media_id}?download=1`,
+              "Download MP4",
+              "btn btn-teal",
+              "Starting MP4 download…"
+            )
           : null,
         project.final_srt_media_id
-          ? el("a", {
-              className: "btn btn-secondary",
-              href: `/api/media/${project.final_srt_media_id}?download=1`,
-              text: "Download .SRT",
-            })
+          ? makeAuthenticatedDownloadLink(
+              `/api/media/${project.final_srt_media_id}?download=1`,
+              "Download .SRT",
+              "btn btn-secondary",
+              "Downloading .SRT subtitles…"
+            )
           : null,
         rendered.length >= 2
           ? el("button", {
@@ -4596,7 +6587,7 @@ function buildStage5FinalFilmView() {
         assembleBtn
       )
     ),
-    el("div", { className: "panel stack-col-18" }, screeningFrame, filmstrip, mixDrawer, backupsDrawer)
+    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5OverflowNotice, filmstrip, mixDrawer, backupsDrawer)
   );
 }
 
@@ -4618,28 +6609,120 @@ function formatBackupTimestamp(epochSec) {
   }
 }
 
-async function triggerSaveFilmBackup(projectId, btnEl) {
-  const origText = btnEl ? btnEl.textContent : "Save Film";
-  if (btnEl) {
-    btnEl.disabled = true;
-    btnEl.textContent = "Saving...";
+function isSaveFilmRunning() {
+  return Boolean(state.savingFilm || getActiveJobs().some((j) => j.job_type === "save_backup"));
+}
+
+function isFilmSavedCurrent() {
+  const ws = state.workspace;
+  if (!ws) return false;
+  if (ws.save_status && typeof ws.save_status.is_saved_current === "boolean") {
+    return ws.save_status.is_saved_current;
   }
+  const activeBackend =
+    (state.session && state.session.gcp && state.session.gcp.storage_backend) || "local";
+  const matching = (Array.isArray(ws.backups) ? ws.backups : []).filter(
+    (b) => activeBackend !== "gcs" || b.storage_backend === "gcs"
+  );
+  const latest = matching.length ? matching[0] : null;
+  if (!latest || !latest.created_at) return false;
+  const savedAt = Number(latest.created_at) || 0;
+  const timestamps = [Number((ws.project && (ws.project.updated_at || ws.project.created_at)) || 0)];
+  for (const a of ws.assets || []) timestamps.push(Number(a.updated_at || a.created_at || 0));
+  for (const s of ws.scenes || []) timestamps.push(Number(s.updated_at || s.created_at || 0));
+  const latestMod = Math.max(...timestamps);
+  return savedAt + 0.05 >= latestMod;
+}
+
+function markWorkspaceUnsavedLocally() {
+  if (!state.workspace) return;
+  const nowSec = Date.now() / 1000;
+  if (state.workspace.project) {
+    state.workspace.project.updated_at = nowSec;
+  }
+  state.workspace.save_status = {
+    ...(state.workspace.save_status || {}),
+    is_saved_current: false,
+    has_unsaved_changes: true,
+    latest_modified_at: nowSec,
+  };
+  renderTopbar();
+}
+
+function getSavedVaultLabel() {
+  const ws = state.workspace;
+  const backend =
+    (ws && ws.save_status && ws.save_status.storage_backend) ||
+    (state.session && state.session.gcp && state.session.gcp.storage_backend) ||
+    "local";
+  return backend === "gcs" ? "Cloud Vault (GCS)" : "Local Vault";
+}
+
+function makeAuthenticatedDownloadLink(apiPath, label, className, noticeText = "") {
+  const safePath = typeof apiPath === "string" && apiPath.startsWith("/api/") ? apiPath : "/api/auth/session";
+  return el("a", {
+    className,
+    href: safePath,
+    text: label,
+    onClick: async (e) => {
+      e.preventDefault();
+      try {
+        const fresh = await apiGet("/api/auth/session");
+        state.session = fresh;
+        setCsrfToken(fresh.csrf_token);
+        if (!fresh.authenticated) {
+          showLockScreen("Your studio session expired. Enter your password to continue.");
+          return;
+        }
+        if (noticeText) {
+          showToast(noticeText);
+        }
+        window.location.assign(safePath);
+      } catch (err) {
+        showToast(err.message || "Could not start download — please refresh and try again.", true);
+      }
+    },
+  });
+}
+
+async function triggerSaveFilmBackup(projectId) {
+  if (isSaveFilmRunning()) {
+    showToast("A film backup save is already in progress.");
+    return;
+  }
+  if (isFilmSavedCurrent()) {
+    showToast(`Film is already saved in ${getSavedVaultLabel()}.`);
+    return;
+  }
+  state.savingFilm = true;
+  renderTopbar();
+  renderWorkspace();
   try {
-    const res = await apiPost(`/api/projects/${projectId}/save`, {});
-    if (state.workspace && res && res.backups) {
-      state.workspace.backups = res.backups;
+    ensureEventsConnected(projectId);
+    const res = await apiPost(`/api/projects/${projectId}/save?background=true`, {});
+    if (res && res.job) {
+      registerStartedJob(res.job);
+      renderTopbar();
+      if (res.already_running) {
+        showToast("Film backup save is already in progress.");
+      }
+      return;
+    }
+    state.savingFilm = false;
+    if (state.workspace && res) {
+      if (res.backups) state.workspace.backups = res.backups;
+      if (res.save_status) state.workspace.save_status = res.save_status;
     }
     const b = res && res.backup;
     const where = b && b.storage_backend === "gcs" ? "Cloud Vault (GCS)" : "Local Vault";
     showToast(`Film saved to ${where} (${formatByteSize(b && b.byte_size)})`);
+    renderTopbar();
     renderWorkspace();
   } catch (err) {
+    state.savingFilm = false;
+    renderTopbar();
+    renderWorkspace();
     showToast(err.message || "Failed to save film backup.", true);
-  } finally {
-    if (btnEl) {
-      btnEl.disabled = false;
-      btnEl.textContent = origText;
-    }
   }
 }
 
@@ -4699,11 +6782,12 @@ async function openRecoverFilmModal() {
               el(
                 "div",
                 { className: "btn-row" },
-                el("a", {
-                  className: "btn btn-ghost btn-sm",
-                  href: `/api/projects/backups/${b.id}/download`,
-                  text: "Download .zip",
-                }),
+                makeAuthenticatedDownloadLink(
+                  `/api/projects/backups/${b.id}/download`,
+                  "Download .zip",
+                  "btn btn-ghost btn-sm",
+                  "Downloading saved film backup (.zip)…"
+                ),
                 el("button", {
                   type: "button",
                   className: "btn btn-primary btn-sm",
@@ -4799,6 +6883,9 @@ async function openRulebookModal() {
                 text: r.enabled ? "Active" : "Paused",
                 onClick: async () => {
                   await apiPost(`/api/rules/${r.id}/toggle`, { enabled: !r.enabled });
+                  if (r.scope === "project" && r.project_id === state.activeProjectId) {
+                    markWorkspaceUnsavedLocally();
+                  }
                   await openRulebookModal();
                 },
               }),
@@ -4808,6 +6895,9 @@ async function openRulebookModal() {
                 text: "Remove",
                 onClick: async () => {
                   await apiPost(`/api/rules/${r.id}/delete`, {});
+                  if (r.scope === "project" && r.project_id === state.activeProjectId) {
+                    markWorkspaceUnsavedLocally();
+                  }
                   await openRulebookModal();
                 },
               })

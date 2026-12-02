@@ -117,6 +117,12 @@ CORE_SKILLS: dict[str, dict[str, str]] = {
         "stage": "Step 1, Step 3 & Step 4 — Character @Voice Dialogue & Off-Screen Narrator Overlay",
         "source": "StoryCraft Director Craft — Flow-Style @Voice Dialogue & Off-Screen Narration Direction",
     },
+    "rai-safe-prompt-craft": {
+        "file": "rai-safe-prompt-craft.md",
+        "title": "Responsible AI Prompt Craft & Rejection Prevention",
+        "stage": "Step 1, Step 2, Step 3 & Step 4 — Prominent-Individual, Safety & API Error Prevention",
+        "source": "StoryCraft Production RAI Failure Logs (Vertex AI gemini-omni-1.2-flash & gemini-3-pro-image)",
+    },
 }
 
 PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
@@ -301,6 +307,7 @@ def get_planner_skill_context(template_id: str) -> str:
         get_core_skill_text("narrator-voice-casting"),
         get_core_skill_text("character-acting-physicality"),
         get_core_skill_text("voice-dialogue-and-narration"),
+        get_core_skill_text("rai-safe-prompt-craft"),
     ]
     # Attach specialized craft skills selectively by playbook to keep planner prompts focused and crisp
     if template_id in {"anime_character_action"}:
@@ -335,9 +342,11 @@ def get_asset_kind_directive(kind: str) -> str:
         )
     if kind == "character":
         return (
-            "Render ONE single character from ONE single coherent perspective (front or slight 3/4 view) centered on a "
-            "clean plain neutral studio background with generous headroom above hair or hat showing distinctive facial "
-            "features, hair, costume proportions, and exclusive markers — never draw a multi-angle turnaround lineup, "
+            "Render ONE single original fictional character from ONE single coherent perspective (front or slight 3/4 view) "
+            "centered on a clean plain neutral studio background with generous headroom above hair or hat showing distinctive, "
+            "ordinary everyday non-celebrity facial proportions, hair, costume proportions, and exclusive markers — NEVER "
+            "resemble any real celebrity, actor, or public figure, NEVER depict blood, open wounds, or graphic injuries "
+            "(use soot smudges, rainwater, or scuffed fabric instead), and never draw a multi-angle turnaround lineup, "
             "split-screen, room/archway/candle background copied from a style key, duplicate figures, or extra people."
         )
     return ""
@@ -383,17 +392,23 @@ def get_voice_dialogue_skill_text() -> str:
     return get_core_skill_text("voice-dialogue-and-narration")
 
 
+def get_rai_safety_skill_text() -> str:
+    return get_core_skill_text("rai-safe-prompt-craft")
+
+
 STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
     "visual": [
         "story-style-inspiration",
         "nano-banana-assets",
         "reference-analyzer",
+        "rai-safe-prompt-craft",
     ],
     "temporal": [
         "story-style-inspiration",
         "omni-cinematic-direction",
         "camera-direction",
         "causal-physics-world-lock",
+        "rai-safe-prompt-craft",
     ],
     "audio": [
         "narrator-voice-casting",
@@ -407,6 +422,7 @@ STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
         "causal-physics-world-lock",
         "narrator-voice-casting",
         "music-lipsync-timing",
+        "rai-safe-prompt-craft",
     ],
 }
 
