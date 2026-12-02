@@ -2229,6 +2229,202 @@ def test_prop_dark_backdrop_skill_and_foundry_enforcement():
     )
 
 
+def test_continuity_audit_feedback_apply_rerender_and_reaudit(isolated_skills_studio: Path):
+    """Continuity audit persists findings, applies feedback to scenes + project rules, re-renders in order, and auto re-audits."""
+    import json
+    from app import db as db_module
+
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+        r_proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": "A watchmaker carries a glowing brass lantern across a rainy twilight bridge into a clocktower.",
+                "audience": "All ages",
+                "target_duration_sec": 30,
+                "pacing_template": "painted_oil_film",
+                "skip_intake_questions": True,
+            },
+        )
+        assert r_proj.status_code == 200
+        pid = r_proj.json()["project"]["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+
+        ws = client.get(f"/api/projects/{pid}").json()
+        s1, s2 = ws["scenes"][0], ws["scenes"][1]
+        for sc in (s1, s2):
+            assert client.post(f"/api/projects/{pid}/scenes/{sc['id']}/generate", headers=headers, json={}).status_code == 200
+        s1_rendered = _wait_for(
+            lambda: next((s for s in client.get(f"/api/projects/{pid}").json()["scenes"] if s["id"] == s1["id"] and s["video_media_id"]), None)
+        )
+        s2_rendered = _wait_for(
+            lambda: next((s for s in client.get(f"/api/projects/{pid}").json()["scenes"] if s["id"] == s2["id"] and s["video_media_id"]), None)
+        )
+        orig_s2_video_id = s2_rendered["video_media_id"]
+
+        # 1. Run Continuity Audit and confirm report is persisted on the project
+        r_audit = client.post(f"/api/projects/{pid}/continuity-audit", headers=headers, json={})
+        assert r_audit.status_code == 200
+        rep = r_audit.json()["continuity_report"]
+        assert rep["overall_status"] == "pass"
+        assert rep["audited_video_ids"][s1["id"]] == s1_rendered["video_media_id"]
+        assert rep["audited_video_ids"][s2["id"]] == orig_s2_video_id
+        ws_audited = client.get(f"/api/projects/{pid}").json()
+        assert ws_audited["project"]["continuity_report"]["overall_status"] == "pass"
+
+        # 2. Seed a flagged lighting & prop continuity issue on Scene 1 -> Scene 2
+        flagged_report = {
+            "overall_status": "warn",
+            "summary": "Scene 2 opens in cool daylight despite Scene 1 ending in warm amber twilight rain.",
+            "flagged_count": 1,
+            "audited_video_ids": {s1["id"]: s1_rendered["video_media_id"], s2["id"]: orig_s2_video_id},
+            "junctions": [
+                {
+                    "from_scene": 1,
+                    "to_scene": 2,
+                    "from_scene_id": s1["id"],
+                    "to_scene_id": s2["id"],
+                    "target_scene": "to_scene",
+                    "target_scene_id": s2["id"],
+                    "status": "warn",
+                    "issue_category": "lighting",
+                    "from_observed_end_state": "Warm amber twilight rain on cobblestone bridge; watchmaker holds brass lantern in left hand.",
+                    "summary": "Lighting jumped from warm amber twilight rain to cool midday light.",
+                    "bridge_suggestion": "Open Scene 2 in matching warm amber twilight rain with the brass lantern glowing in the watchmaker's left hand.",
+                    "recommended_rule": "Keep warm amber twilight rain lighting and the glowing brass lantern in left hand across Scenes 1-2.",
+                    "applied": False,
+                    "applied_summary": "",
+                }
+            ],
+        }
+        db_module.db.update_project_fields(pid, continuity_report_json=json.dumps(flagged_report))
+
+        # 3. Verify CSRF protection on /continuity-audit/apply
+        assert client.post(f"/api/projects/{pid}/continuity-audit/apply", json={"regenerate": False}).status_code == 403
+
+        # 4. Apply prompt patch + project continuity rule WITHOUT re-rendering yet
+        r_patch = client.post(
+            f"/api/projects/{pid}/continuity-audit/apply",
+            headers=headers,
+            json={"regenerate": False, "save_project_rule": True},
+        )
+        assert r_patch.status_code == 200
+        patch_data = r_patch.json()
+        assert patch_data["job"] is None
+        assert len(patch_data["patched_scenes"]) == 1
+        assert patch_data["patched_scenes"][0]["scene_index"] == 2
+        assert len(patch_data["saved_rules"]) == 1
+        assert patch_data["saved_rules"][0]["scope"] == "project"
+        assert patch_data["continuity_report"]["junctions"][0]["applied"] is True
+        assert patch_data["continuity_report"]["junctions"][0]["applied_summary"]
+
+        ws_patched = client.get(f"/api/projects/{pid}").json()
+        s2_patched = next(s for s in ws_patched["scenes"] if s["id"] == s2["id"])
+        assert "warm amber twilight rain" in s2_patched["action_prompt"].lower()
+        assert "warm amber twilight rain" in s2_patched["compiled_prompt"].lower()
+        assert "Continuity handoff from Scene 1:" in s2_patched["compiled_prompt"]
+
+        # 5. Apply WITH sequential re-render + auto re-audit (and verify no duplicate project rule is added)
+        r_regen = client.post(
+            f"/api/projects/{pid}/continuity-audit/apply",
+            headers=headers,
+            json={"from_scene": 1, "to_scene": 2, "regenerate": True, "save_project_rule": True, "re_audit_after_render": True},
+        )
+        assert r_regen.status_code == 200
+        regen_data = r_regen.json()
+        assert regen_data["job"] is not None
+        assert regen_data["job"]["job_type"] == "continuity_fix"
+        assert len(regen_data["saved_rules"]) == 0  # Deduplicated!
+
+        # Wait for continuity_fix job to complete + re-audit
+        def _cont_done():
+            w = client.get(f"/api/projects/{pid}").json()
+            jobs = [j for j in w["jobs"] if j["id"] == regen_data["job"]["id"]]
+            return w if (jobs and jobs[0]["status"] == "completed") else None
+
+        ws_final = _wait_for(_cont_done)
+        s2_final = next(s for s in ws_final["scenes"] if s["id"] == s2["id"])
+        assert s2_final["video_media_id"] is not None
+        assert s2_final["video_media_id"] != orig_s2_video_id
+        assert ws_final["project"]["continuity_report"]["overall_status"] == "pass"
+        assert ws_final["project"]["continuity_report"]["audited_video_ids"][s2["id"]] == s2_final["video_media_id"]
+
+
+def test_step4_clip_qa_feedback_apply_and_csrf(isolated_skills_studio: Path):
+    """Step 4 Clip QA suggested_fix can be applied directly to patch the scene prompt, save a rule, and re-render."""
+    import json
+    from app import db as db_module
+
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+        r_proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": "A quiet espresso cafe where a barista slides a ceramic mug across an oak counter.",
+                "audience": "All ages",
+                "target_duration_sec": 20,
+                "pacing_template": "craft_storybook",
+                "skip_intake_questions": True,
+            },
+        )
+        assert r_proj.status_code == 200
+        pid = r_proj.json()["project"]["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+        ws = client.get(f"/api/projects/{pid}").json()
+        s1 = ws["scenes"][0]
+
+        assert client.post(f"/api/projects/{pid}/scenes/{s1['id']}/generate", headers=headers, json={}).status_code == 200
+        s1_rendered = _wait_for(
+            lambda: next((s for s in client.get(f"/api/projects/{pid}").json()["scenes"] if s["id"] == s1["id"] and s["video_media_id"]), None)
+        )
+        orig_vid = s1_rendered["video_media_id"]
+
+        db_module.db.update_scene(
+            s1["id"],
+            qa_report_json=json.dumps(
+                {
+                    "status": "fail",
+                    "identity_status": "pass",
+                    "style_status": "pass",
+                    "physics_status": "fail",
+                    "staging_status": "pass",
+                    "summary": "Ceramic mug drifted away on the counter without physical contact.",
+                    "issues": ["Uncaused ceramic mug drift on oak counter"],
+                    "observed_end_state": "Barista stands behind oak counter.",
+                    "fix_block": "each_shot",
+                    "suggested_fix": "Pin the ceramic mug rigidly on the oak counter until the barista's hand touches it.",
+                }
+            ),
+        )
+
+        # Verify CSRF enforcement on /qa/apply
+        assert client.post(f"/api/projects/{pid}/scenes/{s1['id']}/qa/apply", json={"regenerate": False}).status_code == 403
+
+        r_apply = client.post(
+            f"/api/projects/{pid}/scenes/{s1['id']}/qa/apply",
+            headers=headers,
+            json={"regenerate": True, "save_project_rule": True},
+        )
+        assert r_apply.status_code == 200
+        data = r_apply.json()
+        assert "ceramic mug" in data["scene"]["action_prompt"].lower()
+        assert data["saved_rule"] is not None
+        assert data["saved_rule"]["scope"] == "project"
+        assert data["job"] is not None
+
+        s1_rerendered = _wait_for(
+            lambda: next(
+                (s for s in client.get(f"/api/projects/{pid}").json()["scenes"] if s["id"] == s1["id"] and s["video_media_id"] and s["video_media_id"] != orig_vid),
+                None,
+            )
+        )
+        assert s1_rerendered["video_media_id"] != orig_vid
+
+
 
 
 

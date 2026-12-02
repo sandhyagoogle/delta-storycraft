@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
+import time
 import wave
 from typing import Any, Literal, Optional
 
@@ -24,7 +26,12 @@ from app.services.prompt_compiler import (
     evaluate_scene_dialogue,
     sanitize_rai_visual_hazards,
 )
-from app.services.skill_registry import get_rai_safety_skill_text, get_video_qa_skill_text
+from app.services.skill_registry import (
+    get_character_acting_skill_text,
+    get_rai_safety_skill_text,
+    get_video_qa_skill_text,
+    get_voice_dialogue_skill_text,
+)
 from app.services.storage import get_media_storage
 from app.services.style_studio import extract_video_sample_frames, get_normalized_style_config
 
@@ -51,14 +58,70 @@ class ContinuityJunctionItem(BaseModel):
     from_scene: int
     to_scene: int
     status: Literal["pass", "warn", "fail"]
+    issue_category: Literal["none", "wardrobe", "prop", "lighting", "spatial", "style", "pacing"] = "none"
+    target_scene: Literal["to_scene", "from_scene", "both"] = "to_scene"
+    from_observed_end_state: str = Field(
+        default="",
+        description="Observed visual end state of from_scene's final frame (wardrobe, held props, lighting, spatial side) so to_scene bridges seamlessly.",
+    )
     summary: str
     bridge_suggestion: str = ""
+    recommended_rule: str = Field(
+        default="",
+        description="Optional concise project-scoped continuity rule if warn/fail (e.g. locked lighting, wardrobe, or prop state).",
+    )
 
 
 class ContinuityAuditResponse(BaseModel):
     overall_status: Literal["pass", "warn", "fail"]
     summary: str
     junctions: list[ContinuityJunctionItem] = Field(default_factory=list)
+
+
+class ContinuityPatchResponse(BaseModel):
+    applied_summary: str = Field(
+        description="Concise 1-sentence description of what was updated in the scene prompt to fix the continuity/QA issue."
+    )
+    patched_action_prompt: str = Field(
+        description=(
+            "Improved structured shot plan starting with 'SEQUENCE: ...' followed by numbered "
+            "'Shot N [a-bs]: Start frame: ... Action: ... Ends on: ...' beats covering 0s to duration_sec "
+            "that resolves the continuity/QA issue while preserving story intent and spoken @Voice dialogue."
+        )
+    )
+    patched_audio_prompt: str = Field(
+        default="",
+        description="Optional updated chronological SOUND timeline (e.g. smoothing an audio bridge), or empty string to keep existing.",
+    )
+    project_rule_symptom: str = Field(
+        default="",
+        description="Optional short symptom label (<=120 chars) for a project-scoped continuity guardrail rule.",
+    )
+    project_rule_instruction: str = Field(
+        default="",
+        description="Optional concise project-scoped continuity guardrail rule instruction (<=300 chars).",
+    )
+
+
+def extract_clip_start_frame_png(video_bytes: bytes) -> Optional[bytes]:
+    """Extract the opening rendered frame of an MP4 clip as PNG bytes for cross-scene continuity."""
+    try:
+        first_img = None
+        with av.open(io.BytesIO(video_bytes)) as container:
+            vstream = container.streams.video[0]
+            for frame in container.decode(vstream):
+                first_img = frame
+                break
+        if first_img is None:
+            return None
+        pil_img = first_img.to_image().convert("RGB")
+        pil_img.thumbnail((640, 640))
+        buf = io.BytesIO()
+        pil_img.save(buf, format="PNG", optimize=True)
+        return buf.getvalue()
+    except Exception as exc:
+        logger.warning("Could not extract continuity start frame: %s", exc)
+        return None
 
 
 def extract_clip_end_frame_png(video_bytes: bytes) -> Optional[bytes]:
@@ -866,18 +929,149 @@ Audit strictly by axis (`identity_status`, `style_status`, `physics_status`, `st
     }
 
 
+def _map_continuity_category_to_rule_category(cat: str) -> str:
+    low = (cat or "").strip().lower()
+    if low == "wardrobe":
+        return "character"
+    if low == "prop":
+        return "prop"
+    if low in ("lighting", "spatial", "style"):
+        return "composition"
+    if low == "audio":
+        return "audio"
+    return "action"
+
+
+def _create_project_rule_if_new(
+    project_id: str,
+    *,
+    category: str,
+    symptom: str,
+    instruction: str,
+) -> Optional[dict[str, Any]]:
+    """Save a project-scoped guardrail rule unless an equivalent project rule already exists."""
+    clean_symptom = re.sub(r"\s+", " ", (symptom or "")).strip()[:240]
+    clean_instruction = re.sub(r"\s+", " ", (instruction or "")).strip()[:1000]
+    if len(clean_symptom) < 3 or len(clean_instruction) < 8:
+        return None
+    valid_cat = category if category in ("character", "prop", "action", "composition", "audio", "text") else "composition"
+    existing = [r for r in db.list_rules(project_id=project_id) if r.get("scope") == "project"]
+    sym_low = clean_symptom.lower()
+    inst_low = clean_instruction.lower()
+    for r in existing:
+        if (r.get("symptom") or "").strip().lower() == sym_low or (r.get("rule_instruction") or "").strip().lower() == inst_low:
+            return None
+    return db.create_rule(
+        category=valid_cat,
+        symptom=clean_symptom,
+        rule_instruction=clean_instruction,
+        scope="project",
+        project_id=project_id,
+    )
+
+
+def _build_character_direction_context(project_id: str, scene: dict[str, Any]) -> str:
+    scene_asset_ids = set(scene.get("asset_ids") or [])
+    char_acting_lines: list[str] = []
+    char_voice_lines: list[str] = []
+    for a in db.list_assets(project_id):
+        if a.get("kind") == "character" and (not scene_asset_ids or a["id"] in scene_asset_ids):
+            cprof = a.get("character_profile") if isinstance(a.get("character_profile"), dict) else {}
+            acting = str(cprof.get("acting_style") or "").strip()
+            if acting:
+                char_acting_lines.append(f"- {a['name']}: {acting}")
+            vname = str(cprof.get("voice_name") or "").strip() or f"{a['name']} {cprof.get('base_voice') or 'Achird'}"
+            vperf = str(cprof.get("performance_style") or "").strip()
+            char_voice_lines.append(f"- {a['name']}: @{vname}" + (f" ({vperf})" if vperf else ""))
+    parts: list[str] = []
+    if char_acting_lines:
+        parts.append("Linked character acting styles (preserve physical characterization):\n" + "\n".join(char_acting_lines))
+    if char_voice_lines:
+        parts.append("Linked character voices (preserve any spoken dialogue verbatim with `using @<Voice Name>`):\n" + "\n".join(char_voice_lines))
+    return ("\n\n" + "\n\n".join(parts)) if parts else ""
+
+
+def _ensure_scene_end_frame_bytes(project_id: str, scene: dict[str, Any]) -> Optional[tuple[bytes, str]]:
+    """Load (or extract and store) a rendered scene's final PNG frame for visual continuity inspection."""
+    storage = get_media_storage()
+    if scene.get("continuity_frame_media_id"):
+        ef = db.get_media_file(scene["continuity_frame_media_id"])
+        if ef:
+            try:
+                return (storage.get_bytes(ef["stored_filename"]), ef.get("mime_type") or "image/png")
+            except FileNotFoundError:
+                pass
+    if scene.get("video_media_id"):
+        vm = db.get_media_file(scene["video_media_id"])
+        if vm and storage.exists(vm["stored_filename"]):
+            try:
+                end_png = extract_clip_end_frame_png(storage.get_bytes(vm["stored_filename"]))
+                if end_png:
+                    ef_name = storage.put_bytes(end_png, ".png", mime_type="image/png")
+                    ef_media = db.create_media_file(project_id, ef_name, "image/png", len(end_png))
+                    db.update_scene(scene["id"], continuity_frame_media_id=ef_media["id"])
+                    return (end_png, "image/png")
+            except Exception as exc:
+                logger.warning("Could not load/extract end frame for scene %s: %s", scene.get("scene_index"), exc)
+    return None
+
+
+def _load_scene_start_frame_bytes(scene: dict[str, Any]) -> Optional[tuple[bytes, str]]:
+    """Decode the opening frame of a rendered scene clip as PNG bytes for junction comparison."""
+    if not scene.get("video_media_id"):
+        return None
+    storage = get_media_storage()
+    vm = db.get_media_file(scene["video_media_id"])
+    if not vm or not storage.exists(vm["stored_filename"]):
+        return None
+    try:
+        start_png = extract_clip_start_frame_png(storage.get_bytes(vm["stored_filename"]))
+        if start_png:
+            return (start_png, "image/png")
+    except Exception as exc:
+        logger.warning("Could not extract start frame for scene %s: %s", scene.get("scene_index"), exc)
+    return None
+
+
+def _backfill_scene_observed_end_state(project_id: str, from_scene: dict[str, Any], observed_end_state: str, to_scene: Optional[dict[str, Any]] = None) -> None:
+    """Persist an observed end state onto from_scene's QA report if missing, and refresh to_scene's compiled handoff."""
+    clean_obs = re.sub(r"\s+", " ", (observed_end_state or "")).strip()[:400]
+    if not clean_obs:
+        return
+    qa = dict(from_scene.get("qa_report") or {})
+    if (qa.get("observed_end_state") or "").strip():
+        return
+    qa["observed_end_state"] = clean_obs
+    db.update_scene(from_scene["id"], qa_report_json=json.dumps(qa))
+    if to_scene:
+        try:
+            recompile_scene(project_id, to_scene["id"])
+        except Exception as exc:
+            logger.warning("Failed recompiling next scene %s after continuity end-state backfill: %s", to_scene.get("scene_index"), exc)
+
+
 def run_project_continuity_audit(project_id: str) -> dict[str, Any]:
-    """Pre-assembly continuity audit checking Scene N's end state against Scene N+1's opening across the film."""
+    """Pre-assembly continuity audit checking Scene N's rendered end frame against Scene N+1's opening frame, persisted on the project."""
     project = db.get_project(project_id)
     if not project:
         raise ValueError("Project not found.")
-    rendered = [s for s in db.list_scenes(project_id) if s.get("video_media_id")]
+    rendered = sorted(
+        [s for s in db.list_scenes(project_id) if s.get("video_media_id")],
+        key=lambda s: int(s.get("scene_index") or 0),
+    )
     if len(rendered) < 2:
-        return ContinuityAuditResponse(
+        report = ContinuityAuditResponse(
             overall_status="pass",
             summary="Need at least 2 rendered scenes to audit cross-scene junctions.",
             junctions=[],
         ).model_dump()
+        report["audited_at"] = time.time()
+        report["audited_video_ids"] = {sc["id"]: sc.get("video_media_id") for sc in rendered}
+        report["flagged_count"] = 0
+        db.update_project_fields(project_id, continuity_report_json=json.dumps(report))
+        return report
+
+    by_index = {int(sc["scene_index"]): sc for sc in rendered}
 
     if get_settings().is_mock_mode:
         junctions = [
@@ -885,53 +1079,547 @@ def run_project_continuity_audit(project_id: str) -> dict[str, Any]:
                 from_scene=rendered[i]["scene_index"],
                 to_scene=rendered[i + 1]["scene_index"],
                 status="pass",
+                issue_category="none",
+                target_scene="to_scene",
+                from_observed_end_state=(
+                    f"Scene {rendered[i]['scene_index']} concludes on '{rendered[i]['title']}' with grounded lighting and wardrobe."
+                ),
                 summary=(
                     f"Scene {rendered[i]['scene_index']} -> Scene {rendered[i + 1]['scene_index']}: "
                     "Lighting, wardrobe, and spatial flow align cleanly."
                 ),
                 bridge_suggestion="",
+                recommended_rule="",
             )
             for i in range(len(rendered) - 1)
         ]
-        return ContinuityAuditResponse(
+        raw_report = ContinuityAuditResponse(
             overall_status="pass",
             summary=f"All {len(junctions)} scene junction(s) passed continuity review.",
             junctions=junctions,
         ).model_dump()
+    else:
+        junction_summaries: list[str] = []
+        for sc in rendered:
+            qa = sc.get("qa_report") or {}
+            end_obs = qa.get("observed_end_state") or sc.get("beat_summary") or sc.get("title")
+            junction_summaries.append(
+                f"Scene {sc['scene_index']} ('{sc['title']}', {sc.get('duration_sec', 10)}s): "
+                f"beat='{sc.get('beat_summary', '')[:160]}' | "
+                f"action='{(sc.get('action_prompt') or '')[:220]}' | "
+                f"end_state='{end_obs[:160]}'"
+            )
 
-    storage = get_media_storage()
-    junction_summaries: list[str] = []
-    attached_frames: list[tuple[bytes, str]] = []
-    for idx, sc in enumerate(rendered):
-        qa = sc.get("qa_report") or {}
-        end_obs = qa.get("observed_end_state") or sc.get("beat_summary") or sc.get("title")
-        junction_summaries.append(
-            f"Scene {sc['scene_index']} ('{sc['title']}'): beat='{sc.get('beat_summary', '')[:160]}' | end_state='{end_obs[:160]}'"
+        # Attach actual rendered (Scene N END frame, Scene N+1 START frame) pairs for up to 6 junctions (12 images max)
+        attached_frames: list[tuple[bytes, str]] = []
+        frame_labels: list[str] = []
+        for i in range(len(rendered) - 1):
+            if len(attached_frames) >= 12:
+                break
+            sc_a = rendered[i]
+            sc_b = rendered[i + 1]
+            end_a = _ensure_scene_end_frame_bytes(project_id, sc_a)
+            start_b = _load_scene_start_frame_bytes(sc_b)
+            if end_a:
+                attached_frames.append(end_a)
+                frame_labels.append(f"Image {len(attached_frames)}: Scene {sc_a['scene_index']} END frame")
+            if start_b and len(attached_frames) < 12:
+                attached_frames.append(start_b)
+                frame_labels.append(f"Image {len(attached_frames)}: Scene {sc_b['scene_index']} START frame")
+
+        frame_guide = (
+            "Attached rendered keyframe pairs in exact image order:\n" + "\n".join(f"- {lbl}" for lbl in frame_labels)
+            if frame_labels
+            else "(No frames decoded — inspect text beat & end-state continuity.)"
         )
-        # Attach up to 6 continuity end-frames for direct visual comparison
-        if len(attached_frames) < 6 and sc.get("continuity_frame_media_id"):
-            ef = db.get_media_file(sc["continuity_frame_media_id"])
-            if ef:
-                try:
-                    attached_frames.append((storage.get_bytes(ef["stored_filename"]), ef["mime_type"]))
-                except FileNotFoundError:
-                    pass
-
-    qa_skill = get_video_qa_skill_text()
-    prompt = f"""You are StoryCraft's Pre-Assembly Continuity Supervisor checking every adjacent scene junction before final film stitching.
+        qa_skill = get_video_qa_skill_text()
+        prompt = f"""You are StoryCraft's Pre-Assembly Continuity Supervisor checking every adjacent scene junction before final film stitching.
 {qa_skill}
 
 Rendered scenes in timeline order:
 {chr(10).join(junction_summaries)}
 
-Inspect the attached scene ending frames (in scene order) and scene descriptions. For each adjacent pair (Scene N -> Scene N+1), verify wardrobe/prop state, lighting/time-of-day progression, and spatial geography. Flag any jarring unmotivated jump with a concise `bridge_suggestion`."""
+{frame_guide}
+
+Inspect the attached Scene N END frames against Scene N+1 START frames (and scene descriptions).
+For EVERY adjacent pair (Scene N -> Scene N+1):
+1. Record `from_observed_end_state`: what Scene N's final rendered frame ACTUALLY shows (character costume/wardrobe, held props, lighting/time-of-day, spatial orientation).
+2. Check wardrobe/character appearance, held/resting prop persistence, lighting/weather/time-of-day progression, spatial geography/eyeline, and rendering style match.
+3. Set `status` to `pass`, `warn`, or `fail`, choose the dominant `issue_category` (`wardrobe`, `prop`, `lighting`, `spatial`, `style`, `pacing`, or `none`), and identify `target_scene` (default `to_scene` because Scene N's rendered end frame is truth and Scene N+1 should bridge cleanly from it; only pick `from_scene` or `both` if Scene N's ending itself breaks the story setup).
+4. For any `warn` or `fail`, write a concrete, actionable `bridge_suggestion` specifying EXACT visual adjustments for the target scene's prompt, plus an optional concise `recommended_rule` to lock that continuity detail across the project."""
+
+        res = gemini_service.generate_structured(
+            prompt,
+            ContinuityAuditResponse,
+            model=MODEL_VISION_QA,
+            images=attached_frames or None,
+            fast=True,
+            thinking_level="LOW",
+        )
+        raw_report = res.model_dump()
+
+    # Enrich each junction with scene IDs & application tracking, and backfill observed_end_state
+    enriched_junctions: list[dict[str, Any]] = []
+    flagged_count = 0
+    for j in raw_report.get("junctions") or []:
+        f_idx = int(j.get("from_scene") or 0)
+        t_idx = int(j.get("to_scene") or 0)
+        from_sc = by_index.get(f_idx)
+        to_sc = by_index.get(t_idx)
+        tgt = j.get("target_scene") or "to_scene"
+        target_sc = from_sc if tgt == "from_scene" else to_sc
+        item = {
+            **j,
+            "from_scene_id": from_sc["id"] if from_sc else None,
+            "to_scene_id": to_sc["id"] if to_sc else None,
+            "target_scene_id": target_sc["id"] if target_sc else None,
+            "applied": False,
+            "applied_summary": "",
+        }
+        if item.get("status") in ("warn", "fail"):
+            flagged_count += 1
+        enriched_junctions.append(item)
+        if from_sc and item.get("from_observed_end_state"):
+            _backfill_scene_observed_end_state(project_id, from_sc, item["from_observed_end_state"], to_sc)
+
+    raw_report["junctions"] = enriched_junctions
+    raw_report["audited_at"] = time.time()
+    raw_report["audited_video_ids"] = {sc["id"]: sc.get("video_media_id") for sc in rendered}
+    raw_report["flagged_count"] = flagged_count
+
+    db.update_project_fields(project_id, continuity_report_json=json.dumps(raw_report))
+    return raw_report
+
+
+def _patch_scene_with_continuity_feedback(
+    project: dict[str, Any],
+    scene: dict[str, Any],
+    junction_directives: list[dict[str, Any]],
+    *,
+    prev_scene: Optional[dict[str, Any]] = None,
+    next_scene: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Rewrite a single scene's action_prompt (and optional audio_prompt) to apply continuity audit feedback."""
+    dur = int(scene.get("duration_sec") or 10)
+    mid = max(3, dur // 2)
+    project_id = project["id"]
+
+    if get_settings().is_mock_mode:
+        tips = [
+            (d.get("bridge_suggestion") or d.get("summary") or "Match adjacent scene lighting and wardrobe").strip()
+            for d in junction_directives
+        ]
+        combined_tip = "; ".join(tips)[:220]
+        prev_obs = ""
+        for d in junction_directives:
+            if d.get("role") == "incoming" and d.get("from_observed_end_state"):
+                prev_obs = str(d["from_observed_end_state"]).strip()[:160]
+                break
+        handoff_clause = f" Matching prior scene end state ({prev_obs})." if prev_obs else ""
+        patched_action = (
+            f"SEQUENCE: {dur}s continuous cinematic take maintaining strict cross-scene continuity ({combined_tip[:120]}); "
+            f"camera stays grounded while background world stays locked.\n"
+            f"Shot 1 [0-{mid}s]: Start frame: Open seamlessly bridged from the previous scene — {combined_tip}.{handoff_clause} "
+            f"Action: Execute the opening beat smoothly while preserving exact wardrobe, held props, and lighting continuity. "
+            f"Ends on: Subject completes the bridged transition cleanly.\n"
+            f"Shot 2 [{mid}-{dur}s]: Start frame: Continue directly without unintended cuts. "
+            f"Action: Complete the scene's core beat cleanly ({(scene.get('beat_summary') or scene.get('title') or '')[:140]}). "
+            f"Ends on: Camera settles on the resolved closing beat ready for the next scene."
+        )
+        first_dir = junction_directives[0]
+        rec_rule = (first_dir.get("recommended_rule") or "").strip() or (
+            f"Maintain cross-scene continuity across Scene {first_dir['from_scene']} -> Scene {first_dir['to_scene']}: {combined_tip[:180]}"
+        )
+        return {
+            "applied_summary": f"Bridged Scene {scene['scene_index']} opening & lighting/prop state ({combined_tip[:110]}).",
+            "patched_action_prompt": patched_action,
+            "patched_audio_prompt": "",
+            "project_rule_symptom": f"Continuity jump at Scene {first_dir['from_scene']} -> Scene {first_dir['to_scene']} ({first_dir.get('issue_category', 'continuity')})",
+            "project_rule_instruction": rec_rule[:280],
+        }
+
+    # Live Gemini structured patching with Scene N's actual rendered end frame attached!
+    ref_images: list[tuple[bytes, str]] = []
+    img_notes: list[str] = []
+    has_incoming = any(d.get("role") == "incoming" for d in junction_directives)
+    if has_incoming and prev_scene:
+        end_prev = _ensure_scene_end_frame_bytes(project_id, prev_scene)
+        if end_prev:
+            ref_images.append(end_prev)
+            img_notes.append(
+                f"Image {len(ref_images)}: ACTUAL rendered final frame of Scene {prev_scene['scene_index']} "
+                f"(treat this rendered frame as ground truth for Scene {scene['scene_index']}'s opening Start frame)."
+            )
+    if next_scene and any(d.get("role") == "outgoing" for d in junction_directives):
+        start_next = _load_scene_start_frame_bytes(next_scene)
+        if start_next:
+            ref_images.append(start_next)
+            img_notes.append(
+                f"Image {len(ref_images)}: ACTUAL rendered opening frame of Scene {next_scene['scene_index']} "
+                f"(Scene {scene['scene_index']}'s closing beat should lead cleanly into this state)."
+            )
+
+    directives_lines: list[str] = []
+    for d in junction_directives:
+        role_lbl = "INCOMING junction (adjust this scene's OPENING Start frame & visual state)" if d.get("role") == "incoming" else "OUTGOING junction (adjust this scene's CLOSING beat & exit state)"
+        directives_lines.append(
+            f"- {role_lbl} — Scene {d['from_scene']} -> Scene {d['to_scene']} [{str(d.get('status', 'warn')).upper()} | {d.get('issue_category', 'continuity')}]:\n"
+            f"  Audit finding: {d.get('summary', '')}\n"
+            f"  Bridge suggestion to apply: {d.get('bridge_suggestion', '')}\n"
+            + (f"  Observed prior end state: {d.get('from_observed_end_state', '')}\n" if d.get("from_observed_end_state") else "")
+            + (f"  Suggested project rule: {d.get('recommended_rule', '')}" if d.get("recommended_rule") else "")
+        )
+
+    char_ctx = _build_character_direction_context(project_id, scene)
+    qa_skill = get_video_qa_skill_text()
+    acting_skill = get_character_acting_skill_text()
+    voice_skill = get_voice_dialogue_skill_text()
+    rai_skill = get_rai_safety_skill_text()
+    image_block = ("\nAttached visual continuity reference frames:\n" + "\n".join(f"- {n}" for n in img_notes)) if img_notes else ""
+
+    prompt = f"""You are StoryCraft's Continuity Director applying verified Cross-Scene Continuity Audit feedback to improve Scene {scene['scene_index']} ('{scene['title']}').
+
+Scene duration: {dur}s
+Beat summary (MUST preserve the story beat): {scene.get('beat_summary', '')}
+Off-screen narration overlay (VOICE ONLY — never put a narrator visually in frame): {scene.get('narration_text') or '(none)'}
+
+Current Action Prompt:
+{scene.get('action_prompt', '')}
+
+Current Audio Prompt:
+{scene.get('audio_prompt', '')}
+{char_ctx}
+{image_block}
+
+Continuity Audit Feedback to Apply (APPLY EVERY ITEM CONCRETELLY):
+{chr(10).join(directives_lines)}
+
+Style Guide: {json.dumps(project.get('style_guide') or {})}
+
+Apply these StoryCraft standards strictly:
+{qa_skill[:1600]}
+
+{acting_skill[:900]}
+
+{voice_skill[:900]}
+
+{rai_skill[:900]}
+
+REQUIREMENTS:
+1. Rewrite `patched_action_prompt` strictly in StoryCraft's multiline structure:
+   Line 1: `SEQUENCE: ...` (continuous real time, what moves vs. rigid world-lock).
+   Line 2+: `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` (and `Shot 2 [X-{dur}s]: ...` if appropriate) covering 0s to {dur}s.
+2. Embed the exact continuity fixes into the relevant `Start frame:` (for incoming junctions) and/or closing `Ends on:` (for outgoing junctions) — explicitly locking lighting/time-of-day, wardrobe, held/resting prop positions, spatial side/eyeline, and motivated transitions so Gemini Omni renders a seamless match.
+3. Preserve all story beats and ANY spoken on-screen character dialogue verbatim (including `using @<Voice Name>: "..."` syntax).
+4. Keep the rewrite PG-13 Responsible AI safe (zero blood, wounds, celebrity lookalikes).
+5. Write a concise 1-sentence `applied_summary`, plus optional `project_rule_symptom` and `project_rule_instruction` if a project-wide continuity constraint should stay locked."""
 
     res = gemini_service.generate_structured(
         prompt,
-        ContinuityAuditResponse,
-        model=MODEL_VISION_QA,
-        images=attached_frames or None,
+        ContinuityPatchResponse,
+        model=MODEL_PLANNER,
+        images=ref_images or None,
         fast=True,
         thinking_level="LOW",
     )
     return res.model_dump()
+
+
+def apply_continuity_feedback(
+    project_id: str,
+    *,
+    junction_indices: Optional[list[int]] = None,
+    from_scene: Optional[int] = None,
+    to_scene: Optional[int] = None,
+    save_project_rule: bool = True,
+) -> dict[str, Any]:
+    """Apply persisted Cross-Scene Continuity Audit feedback to affected scenes, recompile them, and optionally save project rules."""
+    project = db.get_project(project_id)
+    if not project:
+        raise ValueError("Project not found.")
+
+    report = dict(project.get("continuity_report") or {})
+    junctions = list(report.get("junctions") or [])
+    if not junctions:
+        raise ValueError("Run Check Continuity first before applying continuity feedback.")
+
+    scenes = db.list_scenes(project_id)
+    scene_by_index = {int(s["scene_index"]): s for s in scenes}
+
+    # Select junctions to apply
+    selected_indices: list[int] = []
+    if from_scene is not None and to_scene is not None:
+        for idx, j in enumerate(junctions):
+            if int(j.get("from_scene") or 0) == int(from_scene) and int(j.get("to_scene") or 0) == int(to_scene):
+                selected_indices.append(idx)
+        if not selected_indices:
+            raise ValueError(f"Junction Scene {from_scene} -> Scene {to_scene} not found in the latest Continuity Audit.")
+    elif junction_indices is not None:
+        for idx in junction_indices:
+            if 0 <= int(idx) < len(junctions) and int(idx) not in selected_indices:
+                selected_indices.append(int(idx))
+    else:
+        unapplied_flagged = [
+            idx for idx, j in enumerate(junctions)
+            if j.get("status") in ("warn", "fail") and not j.get("applied")
+        ]
+        selected_indices = unapplied_flagged or [
+            idx for idx, j in enumerate(junctions) if j.get("status") in ("warn", "fail")
+        ]
+
+    if not selected_indices:
+        return {
+            "patched_scenes": [],
+            "saved_rules": [],
+            "continuity_report": report,
+            "message": "All audited junctions already passed — no continuity patches needed.",
+        }
+
+    # Group directives by target scene ID so a scene with both incoming & outgoing feedback is patched once cleanly
+    target_map: dict[str, dict[str, Any]] = {}
+    for j_idx in selected_indices:
+        j = junctions[j_idx]
+        f_idx = int(j.get("from_scene") or 0)
+        t_idx = int(j.get("to_scene") or 0)
+        from_sc = scene_by_index.get(f_idx)
+        to_sc = scene_by_index.get(t_idx)
+        if from_sc and j.get("from_observed_end_state"):
+            _backfill_scene_observed_end_state(project_id, from_sc, j["from_observed_end_state"], to_sc)
+            from_sc = db.get_scene(from_sc["id"]) or from_sc
+
+        tgt_mode = j.get("target_scene") or "to_scene"
+        targets: list[tuple[Optional[dict[str, Any]], str]] = []
+        if tgt_mode == "from_scene":
+            targets.append((from_sc, "outgoing"))
+        elif tgt_mode == "both":
+            targets.append((from_sc, "outgoing"))
+            targets.append((to_sc, "incoming"))
+        else:
+            targets.append((to_sc, "incoming"))
+
+        for sc_obj, role in targets:
+            if not sc_obj:
+                continue
+            sid = sc_obj["id"]
+            if sid not in target_map:
+                target_map[sid] = {
+                    "scene": sc_obj,
+                    "directives": [],
+                    "junction_indices": [],
+                }
+            target_map[sid]["directives"].append({**j, "role": role})
+            if j_idx not in target_map[sid]["junction_indices"]:
+                target_map[sid]["junction_indices"].append(j_idx)
+
+    ordered_targets = sorted(target_map.values(), key=lambda item: int(item["scene"]["scene_index"]))
+    patched_scenes: list[dict[str, Any]] = []
+    saved_rules: list[dict[str, Any]] = []
+    junction_summaries: dict[int, list[str]] = {}
+    junction_patched_indices: dict[int, list[int]] = {}
+
+    for entry in ordered_targets:
+        sc = db.get_scene(entry["scene"]["id"]) or entry["scene"]
+        sc_idx = int(sc["scene_index"])
+        prev_sc = scene_by_index.get(sc_idx - 1)
+        next_sc = scene_by_index.get(sc_idx + 1)
+
+        patch = _patch_scene_with_continuity_feedback(
+            project,
+            sc,
+            entry["directives"],
+            prev_scene=prev_sc,
+            next_scene=next_sc,
+        )
+        patched_action = sanitize_rai_visual_hazards((patch.get("patched_action_prompt") or "").strip() or (sc.get("action_prompt") or ""))
+        patched_audio = (patch.get("patched_audio_prompt") or "").strip()
+        applied_summary = (patch.get("applied_summary") or "").strip() or f"Applied continuity feedback to Scene {sc_idx}."
+
+        # Save optional project-scoped continuity guardrail rule BEFORE recompiling so compiled_prompt includes it!
+        if save_project_rule:
+            rule_inst = (patch.get("project_rule_instruction") or "").strip() or (
+                entry["directives"][0].get("recommended_rule") or ""
+            ).strip()
+            rule_sym = (patch.get("project_rule_symptom") or "").strip() or (
+                f"Continuity seam at Scene {entry['directives'][0]['from_scene']} -> Scene {entry['directives'][0]['to_scene']}"
+            )
+            rule_cat = _map_continuity_category_to_rule_category(entry["directives"][0].get("issue_category") or "")
+            if rule_inst:
+                created_rule = _create_project_rule_if_new(
+                    project_id,
+                    category=rule_cat,
+                    symptom=rule_sym,
+                    instruction=rule_inst,
+                )
+                if created_rule:
+                    saved_rules.append(created_rule)
+
+        update_kwargs: dict[str, Any] = {
+            "action_prompt": patched_action,
+            "qa_notes": f"Applied continuity audit fix: {applied_summary[:280]}",
+            "status": "draft",
+        }
+        if patched_audio:
+            update_kwargs["audio_prompt"] = patched_audio
+
+        db.update_scene(sc["id"], **update_kwargs)
+        _invalidate_stale_final_cut(project_id)
+        bundle = recompile_scene(project_id, sc["id"])
+        updated_sc = attach_scene_audio_fit(bundle["scene"])
+        scene_by_index[sc_idx] = updated_sc
+
+        patched_scenes.append(
+            {
+                "scene_id": updated_sc["id"],
+                "scene_index": sc_idx,
+                "title": updated_sc.get("title", f"Scene {sc_idx}"),
+                "applied_summary": applied_summary,
+                "action_prompt": updated_sc.get("action_prompt", ""),
+                "warnings": bundle["compiled"].warnings,
+            }
+        )
+        for j_idx in entry["junction_indices"]:
+            junction_summaries.setdefault(j_idx, []).append(f"Scene {sc_idx}: {applied_summary}")
+            junction_patched_indices.setdefault(j_idx, []).append(sc_idx)
+
+    # Mark applied junctions on the persisted project continuity_report
+    now = time.time()
+    for j_idx in selected_indices:
+        if 0 <= j_idx < len(junctions):
+            j_copy = dict(junctions[j_idx])
+            j_copy["applied"] = True
+            j_copy["applied_at"] = now
+            j_copy["applied_summary"] = " ".join(junction_summaries.get(j_idx, []))[:400]
+            j_copy["patched_scene_indices"] = sorted(set(junction_patched_indices.get(j_idx, [])))
+            junctions[j_idx] = j_copy
+
+    report["junctions"] = junctions
+    report["last_applied_at"] = now
+    db.update_project_fields(project_id, continuity_report_json=json.dumps(report))
+
+    scene_nums = ", ".join(f"Scene {p['scene_index']}" for p in patched_scenes)
+    rule_suffix = f" (+{len(saved_rules)} project rule)" if len(saved_rules) == 1 else (f" (+{len(saved_rules)} project rules)" if saved_rules else "")
+    return {
+        "patched_scenes": patched_scenes,
+        "saved_rules": saved_rules,
+        "continuity_report": report,
+        "message": f"Applied continuity feedback to {scene_nums}{rule_suffix}.",
+    }
+
+
+def apply_scene_qa_feedback(
+    project_id: str,
+    scene_id: str,
+    *,
+    save_project_rule: bool = False,
+) -> dict[str, Any]:
+    """Apply Step 4 4-axis Clip QA suggested_fix & issues directly to the scene prompt and recompile."""
+    project = db.get_project(project_id)
+    scene = db.get_scene(scene_id)
+    if not project or not scene or scene["project_id"] != project_id:
+        raise ValueError("Project or scene not found.")
+
+    qa = dict(scene.get("qa_report") or {})
+    suggested_fix = (qa.get("suggested_fix") or "").strip()
+    issues = [str(i).strip() for i in (qa.get("issues") or []) if str(i).strip()]
+    fix_block = (qa.get("fix_block") or "each_shot").strip()
+    if not suggested_fix and not issues:
+        raise ValueError("Run Audit Clip first — no actionable QA fix is recorded on this scene.")
+
+    dur = int(scene.get("duration_sec") or 10)
+    mid = max(3, dur // 2)
+    issue_text = "; ".join(issues) if issues else (qa.get("summary") or suggested_fix)
+
+    if get_settings().is_mock_mode:
+        fix_snippet = (suggested_fix or issue_text)[:160]
+        patched_action = (
+            f"SEQUENCE: {dur}s continuous take applying Clip QA fix ({fix_block}: {fix_snippet[:100]}); background stays locked.\n"
+            f"Shot 1 [0-{mid}s]: Start frame: Open clearly framed fixing {fix_snippet}. "
+            f"Action: Execute grounded physical action with consistent character identity, style, and stable props. "
+            f"Ends on: Subject completes the corrected onset cleanly.\n"
+            f"Shot 2 [{mid}-{dur}s]: Start frame: Continue directly with no unintended cuts. "
+            f"Action: Finish the beat smoothly ({(scene.get('beat_summary') or scene.get('title') or '')[:140]}). "
+            f"Ends on: Camera settles cleanly on the closing beat."
+        )
+        patch = {
+            "applied_summary": f"Applied Clip QA fix ({fix_block}): {fix_snippet[:120]}.",
+            "patched_action_prompt": patched_action,
+            "patched_audio_prompt": "",
+            "project_rule_symptom": f"Clip QA ({fix_block}): {issue_text[:110]}",
+            "project_rule_instruction": f"Prevent {issue_text[:100]}: {fix_snippet[:180]}",
+        }
+    else:
+        char_ctx = _build_character_direction_context(project_id, scene)
+        qa_skill = get_video_qa_skill_text()
+        rai_skill = get_rai_safety_skill_text()
+        prompt = f"""You are StoryCraft's Clip QA Director applying a verified 4-axis Clip QA diagnosis to Scene {scene['scene_index']} ('{scene['title']}').
+
+Scene duration: {dur}s
+Beat summary: {scene.get('beat_summary', '')}
+Off-screen narration overlay (VOICE ONLY — never put a narrator on screen): {scene.get('narration_text') or '(none)'}
+
+Current Action Prompt:
+{scene.get('action_prompt', '')}
+
+Current Audio Prompt:
+{scene.get('audio_prompt', '')}
+{char_ctx}
+
+Clip QA Findings to Fix:
+- Overall verdict: {qa.get('status', 'warn')} (Identity: {qa.get('identity_status')}, Style: {qa.get('style_status')}, Physics: {qa.get('physics_status')}, Staging: {qa.get('staging_status')})
+- Summary: {qa.get('summary', '')}
+- Observed defects: {issue_text}
+- Target prompt block: {fix_block}
+- Suggested fix: {suggested_fix}
+
+{qa_skill[:1400]}
+{rai_skill[:900]}
+
+Rewrite `patched_action_prompt` strictly as `SEQUENCE: ...` followed by `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` covering 0s to {dur}s, applying the targeted fix cleanly while preserving all story beats, spoken `@<Voice Name>` dialogue, and PG-13 safety. If `fix_block == "sound"`, also update `patched_audio_prompt`."""
+
+        res = gemini_service.generate_structured(
+            prompt,
+            ContinuityPatchResponse,
+            model=MODEL_PLANNER,
+            fast=True,
+            thinking_level="LOW",
+        )
+        patch = res.model_dump()
+
+    patched_action = sanitize_rai_visual_hazards((patch.get("patched_action_prompt") or "").strip() or (scene.get("action_prompt") or ""))
+    patched_audio = (patch.get("patched_audio_prompt") or "").strip()
+    applied_summary = (patch.get("applied_summary") or "").strip() or f"Applied Clip QA fix ({fix_block})."
+
+    saved_rule = None
+    if save_project_rule and (patch.get("project_rule_instruction") or "").strip():
+        cat = "audio" if fix_block == "sound" else ("character" if qa.get("identity_status") != "pass" else "action")
+        saved_rule = _create_project_rule_if_new(
+            project_id,
+            category=cat,
+            symptom=(patch.get("project_rule_symptom") or f"Clip QA fix ({fix_block})"),
+            instruction=patch["project_rule_instruction"],
+        )
+
+    qa["applied"] = True
+    qa["applied_at"] = time.time()
+    qa["applied_summary"] = applied_summary
+
+    update_kwargs: dict[str, Any] = {
+        "action_prompt": patched_action,
+        "qa_notes": f"Applied Clip QA fix: {applied_summary[:280]}",
+        "qa_report_json": json.dumps(qa),
+        "status": "draft",
+    }
+    if patched_audio:
+        update_kwargs["audio_prompt"] = patched_audio
+
+    db.update_scene(scene_id, **update_kwargs)
+    _invalidate_stale_final_cut(project_id)
+    bundle = recompile_scene(project_id, scene_id)
+    updated_scene = attach_scene_audio_fit(bundle["scene"])
+    return {
+        "scene": updated_scene,
+        "applied_summary": applied_summary,
+        "saved_rule": saved_rule,
+        "warnings": bundle["compiled"].warnings,
+        "message": f"Applied Clip QA fix to Scene {scene['scene_index']}.",
+    }

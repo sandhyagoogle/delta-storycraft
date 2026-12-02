@@ -52,6 +52,7 @@ class Database:
                     style_key_asset_id TEXT,
                     final_video_media_id TEXT,
                     final_srt_media_id TEXT,
+                    continuity_report_json TEXT NOT NULL DEFAULT '{}',
                     source_script TEXT NOT NULL DEFAULT '',
                     script_filename TEXT NOT NULL DEFAULT '',
                     created_at REAL NOT NULL,
@@ -175,6 +176,8 @@ class Database:
                 conn.execute("ALTER TABLE projects ADD COLUMN source_script TEXT NOT NULL DEFAULT ''")
             if "script_filename" not in existing_cols:
                 conn.execute("ALTER TABLE projects ADD COLUMN script_filename TEXT NOT NULL DEFAULT ''")
+            if "continuity_report_json" not in existing_cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN continuity_report_json TEXT NOT NULL DEFAULT '{}'")
 
             scene_cols = {
                 row["name"] for row in conn.execute("PRAGMA table_info(scenes)").fetchall()
@@ -335,6 +338,7 @@ class Database:
             "style_key_asset_id",
             "final_video_media_id",
             "final_srt_media_id",
+            "continuity_report_json",
             "source_script",
             "script_filename",
         }
@@ -362,6 +366,7 @@ class Database:
         d["intake_answers"] = json.loads(d.pop("intake_answers_json", "{}") or "{}")
         d["style_guide"] = json.loads(d.pop("style_guide_json", "{}") or "{}")
         d["style_config"] = json.loads(d.pop("style_config_json", "{}") or "{}")
+        d["continuity_report"] = json.loads(d.pop("continuity_report_json", "{}") or "{}")
         return d
 
     # ---------- Media Files ----------

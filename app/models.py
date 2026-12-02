@@ -224,6 +224,20 @@ class AssembleFilmRequest(BaseModel):
     include_subtitles: bool = True
 
 
+class ApplyContinuityFeedbackRequest(BaseModel):
+    junction_indices: Optional[list[int]] = Field(default=None, max_length=30)
+    from_scene: Optional[int] = Field(default=None, ge=1, le=50)
+    to_scene: Optional[int] = Field(default=None, ge=1, le=50)
+    regenerate: bool = True
+    save_project_rule: bool = True
+    re_audit_after_render: bool = True
+
+
+class ApplySceneQAFeedbackRequest(BaseModel):
+    regenerate: bool = True
+    save_project_rule: bool = False
+
+
 class UpdateStyleSetupRequest(BaseModel):
     visual_prompt: Optional[str] = Field(default=None, max_length=2500)
     temporal_prompt: Optional[str] = Field(default=None, max_length=2500)

@@ -66,6 +66,7 @@ const state = {
   voicingSceneBatch: false,
   tighteningSceneBatch: false,
   assemblingFilm: false,
+  applyingContinuity: false,
   savingFilm: false,
   imageQuality: "fast",
   editingDirection: false,
@@ -424,6 +425,9 @@ function syncJobStateFromWorkspace() {
   if (!runningJobs.some((j) => j.job_type === "assemble_film")) {
     state.assemblingFilm = false;
   }
+  if (!runningJobs.some((j) => j.job_type === "continuity_fix")) {
+    state.applyingContinuity = false;
+  }
   if (!runningJobs.some((j) => j.job_type === "save_backup")) {
     state.savingFilm = false;
   }
@@ -663,9 +667,16 @@ function getSceneMediaStatus(scene) {
   const sbFailed = Array.isArray(sbMeta.failed_ids) ? sbMeta.failed_ids : [];
   const sbTotal = Number(sbMeta.total || (sbQueued.length + sbRunning.length) || 0);
 
+  const contFixJob = activeJobs.find((j) => j.job_type === "continuity_fix");
+  const cfMeta = (contFixJob && contFixJob.meta && typeof contFixJob.meta === "object") ? contFixJob.meta : {};
+  const cfRunning = Array.isArray(cfMeta.running_ids) ? cfMeta.running_ids : [];
+  const cfQueued = Array.isArray(cfMeta.queued_ids) ? cfMeta.queued_ids : [];
+  const cfFailed = Array.isArray(cfMeta.failed_ids) ? cfMeta.failed_ids : [];
+  const cfTotal = Number(cfMeta.total || (cfQueued.length + cfRunning.length) || 0);
+
   let videoState = "ready";
   let queuePos = 0;
-  let queueTotal = sbTotal;
+  let queueTotal = sbTotal || cfTotal;
   let message = "";
   let error = "";
   let pct = 0;
@@ -678,17 +689,26 @@ function getSceneMediaStatus(scene) {
     videoState = "running";
     message = (sceneBatch && sceneBatch.message) || `Rendering Scene ${scene.scene_index}...`;
     pct = Number((sceneBatch && sceneBatch.progress_pct) || 25);
+  } else if (cfRunning.includes(scene.id)) {
+    videoState = "running";
+    message = (contFixJob && contFixJob.message) || `Re-rendering Scene ${scene.scene_index} with continuity fix...`;
+    pct = Number((contFixJob && contFixJob.progress_pct) || 30);
   } else if (sbQueued.includes(scene.id)) {
     videoState = "queued";
     queuePos = sbQueued.indexOf(scene.id) + 1;
     message = `Queued in Render All (#${queuePos} of ${sbTotal || sbQueued.length})`;
+  } else if (cfQueued.includes(scene.id)) {
+    videoState = "queued";
+    queuePos = cfQueued.indexOf(scene.id) + 1;
+    queueTotal = cfTotal || cfQueued.length;
+    message = `Queued in Continuity Fix (#${queuePos} of ${queueTotal})`;
   } else if (scene.status === "generating" || state.renderingSceneIds.has(scene.id)) {
     videoState = "running";
     message = `Rendering Scene ${scene.scene_index} with Gemini Omni...`;
   } else if (state.renderingSceneBatch && scene.status !== "approved") {
     videoState = "queued";
     message = "Queued in Render All batch";
-  } else if (scene.status === "failed" || sbFailed.includes(scene.id)) {
+  } else if (scene.status === "failed" || sbFailed.includes(scene.id) || cfFailed.includes(scene.id)) {
     videoState = "failed";
     const lastFailed = findLatestJob(
       (j) => j.job_type === "scene_video" && j.target_id === scene.id && j.status === "failed"
@@ -950,6 +970,8 @@ function connectEvents(projectId) {
             state.tighteningSceneBatch = false;
           } else if (job.job_type === "assemble_film") {
             state.assemblingFilm = false;
+          } else if (job.job_type === "continuity_fix") {
+            state.applyingContinuity = false;
           } else if (job.job_type === "save_backup") {
             state.savingFilm = false;
             if (job.status === "completed" && job.meta && job.meta.save_status && state.workspace) {
@@ -5902,6 +5924,66 @@ function buildStage4ScenesDirectorView() {
       sceneQa.summary ? el("div", { className: "scene-qa-summary", text: sceneQa.summary }) : null,
       sceneQa.suggested_fix
         ? el("div", { className: "scene-qa-fix", text: `Suggested fix (${sceneQa.fix_block || "shot"}): ${sceneQa.suggested_fix}` })
+        : null,
+      sceneQa.applied && sceneQa.applied_summary
+        ? el("div", { className: "continuity-applied-note", text: `✓ Applied: ${sceneQa.applied_summary}` })
+        : null,
+      (sceneQa.status !== "pass" && (sceneQa.suggested_fix || (Array.isArray(sceneQa.issues) && sceneQa.issues.length > 0)))
+        ? el(
+            "div",
+            { className: "btn-row mt-8" },
+            el("button", {
+              type: "button",
+              className: "btn btn-primary btn-xs",
+              disabled: activeSt.isVideoBusy,
+              text: sceneQa.applied ? "Re-apply Fix & Re-render" : "Apply Fix & Re-render",
+              onClick: async (e) => {
+                const btn = e.currentTarget;
+                btn.disabled = true;
+                btn.textContent = "Applying fix…";
+                try {
+                  ensureEventsConnected(project.id);
+                  const res = await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/qa/apply`, {
+                    regenerate: true,
+                    save_project_rule: true,
+                  });
+                  if (res && res.job) {
+                    state.renderingSceneIds.add(scene.id);
+                    registerStartedJob(res.job);
+                  }
+                  await refreshWorkspace();
+                  showToast((res && res.message) || `Applied Clip QA fix and queued Scene ${scene.scene_index} re-render.`);
+                } catch (err) {
+                  showToast(err.message || "Could not apply Clip QA fix.", true);
+                  btn.disabled = false;
+                  btn.textContent = "Apply Fix & Re-render";
+                }
+              },
+            }),
+            el("button", {
+              type: "button",
+              className: "btn btn-secondary btn-xs",
+              disabled: activeSt.isVideoBusy,
+              text: "Apply Prompt Only",
+              onClick: async (e) => {
+                const btn = e.currentTarget;
+                btn.disabled = true;
+                btn.textContent = "Patching…";
+                try {
+                  const res = await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/qa/apply`, {
+                    regenerate: false,
+                    save_project_rule: false,
+                  });
+                  await refreshWorkspace();
+                  showToast((res && res.message) || `Patched Scene ${scene.scene_index} prompt — inspect or click Re-render.`);
+                } catch (err) {
+                  showToast(err.message || "Could not patch scene prompt.", true);
+                  btn.disabled = false;
+                  btn.textContent = "Apply Prompt Only";
+                }
+              },
+            })
+          )
         : null
     );
   }
@@ -6519,6 +6601,143 @@ function buildStage5FinalFilmView() {
       )
     : null;
 
+  const contReport =
+    project.continuity_report && typeof project.continuity_report === "object"
+      ? project.continuity_report
+      : {};
+  const contJunctions = Array.isArray(contReport.junctions) ? contReport.junctions : [];
+  const flaggedJunctions = contJunctions.filter((j) => j && (j.status === "warn" || j.status === "fail"));
+  const flaggedCount = flaggedJunctions.length;
+  const contFixActive = isContinuityFixRunning();
+  const contFixJob = getActiveJobs().find((j) => j.job_type === "continuity_fix") || null;
+  const contReportStale = isContinuityReportStale(contReport, rendered);
+
+  const runCheckContinuity = async (triggerBtn = null, { openDialog = true } = {}) => {
+    const prevLabel = triggerBtn ? triggerBtn.textContent : "";
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = "Checking…";
+    }
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/continuity-audit`, {});
+      const rep = (res && res.continuity_report) || {};
+      await refreshWorkspace();
+      const freshProj = (state.workspace && state.workspace.project) || project;
+      const freshScenes = (state.workspace && state.workspace.scenes) || scenes;
+      if (openDialog) {
+        openContinuityAuditModal(freshProj, freshScenes, rep);
+      } else {
+        const rem = (rep.junctions || []).filter((j) => j.status === "warn" || j.status === "fail").length;
+        showToast(
+          rem === 0
+            ? "Continuity Audit complete — all scene junctions PASS."
+            : `Continuity Audit found ${rem} junction flag${rem === 1 ? "" : "s"} — apply fixes below.`,
+          rem > 0
+        );
+      }
+    } catch (err) {
+      showToast(err.message || "Continuity audit failed.", true);
+    } finally {
+      if (triggerBtn && document.body.contains(triggerBtn)) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = prevLabel;
+      }
+    }
+  };
+
+  let continuityPanel = null;
+  if (contJunctions.length > 0 || contFixActive) {
+    const overallStatus = String(contReport.overall_status || (flaggedCount > 0 ? "warn" : "pass"));
+    const overallBadgeCls =
+      overallStatus === "fail"
+        ? "badge badge-fail"
+        : overallStatus === "warn"
+        ? "badge badge-warn"
+        : "badge badge-pass";
+    const panelCls = [
+      "continuity-audit-panel",
+      flaggedCount > 0 ? "has-issues" : "all-pass",
+    ].join(" ");
+
+    continuityPanel = el(
+      "div",
+      { className: panelCls },
+      el(
+        "div",
+        { className: "row-between continuity-panel-header" },
+        el(
+          "div",
+          { className: "btn-row" },
+          el("strong", { text: "Cross-Scene Continuity Audit" }),
+          el("span", { className: overallBadgeCls, text: overallStatus.toUpperCase() }),
+          contReportStale
+            ? el("span", { className: "badge badge-warn", text: "Clips changed — Re-check" })
+            : null
+        ),
+        el(
+          "div",
+          { className: "btn-row" },
+          flaggedCount > 0
+            ? el("button", {
+                type: "button",
+                className: "btn btn-primary btn-sm",
+                disabled: contFixActive || assembleSt.isBusy,
+                text: contFixActive
+                  ? "Applying & Re-rendering…"
+                  : `Apply All Fixes & Re-render (${flaggedCount})`,
+                onClick: () =>
+                  triggerApplyContinuityFeedback(project, {
+                    regenerate: true,
+                    save_project_rule: true,
+                    re_audit_after_render: true,
+                  }),
+              })
+            : null,
+          flaggedCount > 0
+            ? el("button", {
+                type: "button",
+                className: "btn btn-secondary btn-sm",
+                disabled: contFixActive || assembleSt.isBusy,
+                text: "Apply Prompts Only",
+                onClick: () =>
+                  triggerApplyContinuityFeedback(project, {
+                    regenerate: false,
+                    save_project_rule: true,
+                    re_audit_after_render: false,
+                  }),
+              })
+            : null,
+          el("button", {
+            type: "button",
+            className: "btn btn-ghost btn-sm",
+            disabled: contFixActive || rendered.length < 2,
+            text: "Re-check",
+            onClick: (e) => runCheckContinuity(e.currentTarget, { openDialog: false }),
+          })
+        )
+      ),
+      contFixActive
+        ? el("div", {
+            className: "continuity-busy-strip",
+            text: (contFixJob && contFixJob.message) || "Applying continuity feedback, re-rendering affected scenes in timeline order, and re-auditing…",
+          })
+        : null,
+      contReport.summary
+        ? el("p", { className: "card-subtitle", text: contReport.summary })
+        : null,
+      el(
+        "div",
+        { className: "stack-col-10" },
+        ...contJunctions.map((j) =>
+          buildContinuityJunctionRow(project, scenes, j, {
+            isBusy: contFixActive || assembleSt.isBusy,
+            inModal: false,
+          })
+        )
+      )
+    );
+  }
+
   return el(
     "div",
     { className: "centered-wide" },
@@ -6539,20 +6758,23 @@ function buildStage5FinalFilmView() {
               title: "Step 5 • Screening Room & Continuity Audit",
               stageLabel: "Step 5 of 5 • Final Cut",
               summary:
-                "Verifies cross-scene visual continuity across every junction before mastering your final H.264/AAC film, synchronized .srt subtitles, and recoverable Vault archive.",
+                "Verifies cross-scene visual continuity across every junction and applies continuity feedback directly to scene prompts + project rules before mastering your final H.264/AAC film.",
               models: [
                 { role: "Cross-Scene Continuity Audit", model: m.vision_qa, detail: "Compares Scene N end-frame against Scene N+1 opening frame across every junction." },
+                { role: "Continuity Feedback Patcher", model: m.planner, detail: "Rewrites flagged scene prompts with rendered end-state handoffs, saves project continuity rules, re-renders in timeline order, and auto re-audits." },
                 { role: "Final Cut Mastering", model: "PyAV (H.264 + AAC)", detail: "Stitches scene clips, mixes voiceover with ambient ducking, and writes .srt captions." },
               ],
               skillIds: ["video-qa-continuity", "music-lipsync-timing"],
               playbookId: project.pacing_template,
               steps: [
-                "Run 'Check Continuity' (when 2+ scenes are rendered) to inspect every transition seam for costume, lighting, or spatial jumps.",
+                "Run 'Check Continuity' (when 2+ scenes are rendered) to inspect every Scene N end frame against Scene N+1's opening frame.",
+                "Click 'Apply All Fixes & Re-render' (or fix a single junction) to patch scene prompts, lock project continuity rules, re-render in timeline order, and auto re-audit.",
                 "Click 'Assemble Final Film' to stitch clips, mix locked narrator audio, duck ambient SFX, and export .srt subtitles.",
                 "Use 'Save Film' to archive a recoverable full-project .zip snapshot to your private media vault.",
               ],
               facts: [
                 ["Rendered Scenes", `${rendered.length} / ${scenes.length}`],
+                ["Continuity Status", contJunctions.length ? `${String(contReport.overall_status || "pass").toUpperCase()} (${flaggedCount} flag${flaggedCount === 1 ? "" : "s"})` : "Not checked yet"],
                 ["Saved Backups", String(backups.length)],
               ],
             };
@@ -6586,56 +6808,228 @@ function buildStage5FinalFilmView() {
         rendered.length >= 2
           ? el("button", {
               type: "button",
-              className: "btn btn-secondary btn-sm",
-              text: "Check Continuity",
-              onClick: async (e) => {
-                const btn = e.currentTarget;
-                btn.disabled = true;
-                btn.textContent = "Checking...";
-                try {
-                  const res = await apiPost(`/api/projects/${project.id}/continuity-audit`, {});
-                  const rep = res.continuity_report || {};
-                  const rows = (rep.junctions || []).map((j) =>
-                    el(
-                      "div",
-                      { className: "rule-row" },
-                      el(
-                        "div",
-                        { className: "row-between" },
-                        el("strong", { text: `Scene ${j.from_scene} → Scene ${j.to_scene}` }),
-                        el("span", {
-                          className:
-                            j.status === "fail"
-                              ? "badge badge-fail"
-                              : j.status === "warn"
-                              ? "badge badge-warn"
-                              : "badge badge-pass",
-                          text: (j.status || "pass").toUpperCase(),
-                        })
-                      ),
-                      el("div", { className: "card-subtitle mt-12", text: j.summary || "" }),
-                      j.bridge_suggestion
-                        ? el("div", { className: "scene-qa-fix", text: `Bridge tip: ${j.bridge_suggestion}` })
-                        : null
-                    )
-                  );
-                  openModal("Cross-Scene Continuity Audit", [
-                    el("p", { className: "card-subtitle", text: rep.summary || "Continuity audit complete." }),
-                    el("div", { className: "stack-col-12 mt-12" }, ...rows),
-                  ]);
-                } catch (err) {
-                  showToast(err.message, true);
-                } finally {
-                  btn.disabled = false;
-                  btn.textContent = "Check Continuity";
-                }
-              },
+              className: flaggedCount > 0 ? "btn btn-secondary btn-sm" : "btn btn-secondary btn-sm",
+              disabled: contFixActive,
+              text: flaggedCount > 0 ? `Check Continuity (${flaggedCount})` : "Check Continuity",
+              onClick: (e) => runCheckContinuity(e.currentTarget, { openDialog: true }),
             })
           : null,
         assembleBtn
       )
     ),
-    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5OverflowNotice, filmstrip, mixDrawer, backupsDrawer)
+    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5OverflowNotice, continuityPanel, filmstrip, mixDrawer, backupsDrawer)
+  );
+}
+
+// ==================== CONTINUITY AUDIT FEEDBACK APPLICATION ====================
+
+function isContinuityFixRunning() {
+  return Boolean(state.applyingContinuity || getActiveJobs().some((j) => j.job_type === "continuity_fix"));
+}
+
+function isContinuityReportStale(report, renderedScenes) {
+  if (!report || !report.audited_video_ids || typeof report.audited_video_ids !== "object") return false;
+  const audited = report.audited_video_ids;
+  if (Object.keys(audited).length !== renderedScenes.length) return true;
+  for (const sc of renderedScenes) {
+    if (!audited[sc.id] || audited[sc.id] !== sc.video_media_id) return true;
+  }
+  return false;
+}
+
+async function triggerApplyContinuityFeedback(project, payload, { closeOnStart = false } = {}) {
+  if (isContinuityFixRunning()) {
+    showToast("A continuity improvement pass is already running.");
+    return;
+  }
+  const willRegen = Boolean(payload && payload.regenerate);
+  state.applyingContinuity = true;
+  if (closeOnStart) {
+    closeModal();
+  }
+  renderWorkspace();
+  try {
+    ensureEventsConnected(project.id);
+    const res = await apiPost(`/api/projects/${project.id}/continuity-audit/apply`, payload || {});
+    if (res && res.job) {
+      registerStartedJob(res.job);
+    } else {
+      state.applyingContinuity = false;
+    }
+    await refreshWorkspace();
+    showToast(
+      (res && res.message) ||
+        (willRegen
+          ? "Continuity feedback applied — re-rendering affected scenes in timeline order…"
+          : "Continuity feedback applied to scene prompts.")
+    );
+  } catch (err) {
+    state.applyingContinuity = false;
+    renderWorkspace();
+    showToast(err.message || "Could not apply continuity feedback.", true);
+  }
+}
+
+function buildContinuityJunctionRow(project, scenes, j, { isBusy = false, inModal = false } = {}) {
+  const status = String(j.status || "pass");
+  const badgeCls =
+    status === "fail" ? "badge badge-fail" : status === "warn" ? "badge badge-warn" : "badge badge-pass";
+  const isFlagged = status === "warn" || status === "fail";
+  const cat = String(j.issue_category || "none");
+  const targetMode = String(j.target_scene || "to_scene");
+  const targetNum = targetMode === "from_scene" ? j.from_scene : j.to_scene;
+  const targetLabel =
+    targetMode === "both" ? `Scenes ${j.from_scene} & ${j.to_scene}` : `Scene ${targetNum}`;
+  const targetSceneObj =
+    scenes.find((s) => s.id === j.target_scene_id) ||
+    scenes.find((s) => Number(s.scene_index) === Number(targetNum)) ||
+    null;
+
+  return el(
+    "div",
+    { className: isFlagged ? "rule-row continuity-junction-flagged" : "rule-row" },
+    el(
+      "div",
+      { className: "row-between" },
+      el(
+        "div",
+        { className: "btn-row" },
+        el("strong", { text: `Scene ${j.from_scene} → Scene ${j.to_scene}` }),
+        cat && cat !== "none"
+          ? el("span", { className: "badge badge-muted", text: cat.toUpperCase() })
+          : null,
+        j.applied
+          ? el("span", { className: "badge badge-pass", text: "✓ Applied" })
+          : null
+      ),
+      el("span", { className: badgeCls, text: status.toUpperCase() })
+    ),
+    el("div", { className: "card-subtitle mt-8", text: j.summary || "" }),
+    j.bridge_suggestion
+      ? el("div", { className: "scene-qa-fix mt-6", text: `Bridge fix (${targetLabel}): ${j.bridge_suggestion}` })
+      : null,
+    j.applied && j.applied_summary
+      ? el("div", { className: "continuity-applied-note mt-6", text: `Applied: ${j.applied_summary}` })
+      : null,
+    isFlagged
+      ? el(
+          "div",
+          { className: "btn-row mt-10" },
+          el("button", {
+            type: "button",
+            className: "btn btn-primary btn-xs",
+            disabled: isBusy,
+            text: j.applied ? `Re-apply & Re-render ${targetLabel}` : `Apply & Re-render ${targetLabel}`,
+            onClick: () =>
+              triggerApplyContinuityFeedback(
+                project,
+                {
+                  from_scene: j.from_scene,
+                  to_scene: j.to_scene,
+                  regenerate: true,
+                  save_project_rule: true,
+                  re_audit_after_render: true,
+                },
+                { closeOnStart: inModal }
+              ),
+          }),
+          el("button", {
+            type: "button",
+            className: "btn btn-secondary btn-xs",
+            disabled: isBusy,
+            text: "Apply Prompt",
+            onClick: () =>
+              triggerApplyContinuityFeedback(
+                project,
+                {
+                  from_scene: j.from_scene,
+                  to_scene: j.to_scene,
+                  regenerate: false,
+                  save_project_rule: true,
+                  re_audit_after_render: false,
+                },
+                { closeOnStart: inModal }
+              ),
+          }),
+          targetSceneObj
+            ? el("button", {
+                type: "button",
+                className: "btn btn-ghost btn-xs",
+                text: `Open Scene ${targetSceneObj.scene_index}`,
+                onClick: () => {
+                  if (inModal) closeModal();
+                  state.activeSceneId = targetSceneObj.id;
+                  state.activeStage = "stage4";
+                  renderAll();
+                },
+              })
+            : null
+        )
+      : null
+  );
+}
+
+function openContinuityAuditModal(project, scenes, rep) {
+  const junctions = Array.isArray(rep && rep.junctions) ? rep.junctions : [];
+  const flagged = junctions.filter((j) => j && (j.status === "warn" || j.status === "fail"));
+  const busy = isContinuityFixRunning();
+
+  const rows = junctions.map((j) =>
+    buildContinuityJunctionRow(project, scenes, j, { isBusy: busy, inModal: true })
+  );
+
+  const footerBtns = [];
+  if (flagged.length > 0) {
+    footerBtns.push(
+      el("button", {
+        type: "button",
+        className: "btn btn-primary",
+        disabled: busy,
+        text: `Apply All Fixes & Re-render (${flagged.length})`,
+        onClick: () =>
+          triggerApplyContinuityFeedback(
+            project,
+            {
+              regenerate: true,
+              save_project_rule: true,
+              re_audit_after_render: true,
+            },
+            { closeOnStart: true }
+          ),
+      }),
+      el("button", {
+        type: "button",
+        className: "btn btn-secondary",
+        disabled: busy,
+        text: "Apply Prompts Only",
+        onClick: () =>
+          triggerApplyContinuityFeedback(
+            project,
+            {
+              regenerate: false,
+              save_project_rule: true,
+              re_audit_after_render: false,
+            },
+            { closeOnStart: true }
+          ),
+      })
+    );
+  }
+
+  openModal(
+    "Cross-Scene Continuity Audit",
+    [
+      el("p", {
+        className: "card-subtitle",
+        text:
+          (rep && rep.summary) ||
+          (flagged.length
+            ? `Found ${flagged.length} junction flag(s). Apply fixes below to patch scene prompts, lock project continuity rules, re-render in timeline order, and auto re-audit.`
+            : "All audited scene junctions passed continuity review."),
+      }),
+      el("div", { className: "stack-col-12 mt-12" }, ...rows),
+    ],
+    footerBtns
   );
 }
 

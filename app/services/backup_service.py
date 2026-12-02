@@ -549,6 +549,7 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
                     p_cfg["keyframe_media_id"] = _remap_mid(p_cfg.get("keyframe_media_id"))
 
         # 4. Restore scenes with remapped asset & media IDs
+        scene_id_map: dict[str, str] = {}
         for idx, sc in enumerate(manifest.scenes, start=1):
             remapped_aids = [
                 asset_id_map[str(aid)]
@@ -567,6 +568,8 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
                 asset_ids=remapped_aids,
                 duration_sec=max(3, min(15, int(sc.get("duration_sec") or 10))),
             )
+            if sc.get("id"):
+                scene_id_map[str(sc["id"])] = created_sc["id"]
             db.update_scene(
                 created_sc["id"],
                 narration_delivery=str(sc.get("narration_delivery") or "")[:280],
@@ -599,6 +602,20 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
         final_vid = _remap_mid(proj.get("final_video_media_id"))
         final_srt = _remap_mid(proj.get("final_srt_media_id"))
         status_val = str(proj.get("status") or ("assembled" if final_vid else "scenes"))[:30]
+        cont_rep = json.loads(json.dumps(proj.get("continuity_report") or {}))
+        if isinstance(cont_rep, dict) and cont_rep:
+            if isinstance(cont_rep.get("audited_video_ids"), dict):
+                cont_rep["audited_video_ids"] = {
+                    scene_id_map.get(str(sid), str(sid)): _remap_mid(vid)
+                    for sid, vid in cont_rep["audited_video_ids"].items()
+                    if str(sid) in scene_id_map
+                }
+            if isinstance(cont_rep.get("junctions"), list):
+                for j in cont_rep["junctions"]:
+                    if isinstance(j, dict):
+                        for sk in ("from_scene_id", "to_scene_id", "target_scene_id"):
+                            if j.get(sk) and str(j[sk]) in scene_id_map:
+                                j[sk] = scene_id_map[str(j[sk])]
         restored_project = db.update_project_fields(
             new_pid,
             intake_answers_json=json.dumps(proj.get("intake_answers") or {}),
@@ -607,6 +624,7 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
             style_key_asset_id=asset_id_map.get(old_sk),
             final_video_media_id=final_vid,
             final_srt_media_id=final_srt,
+            continuity_report_json=json.dumps(cont_rep if isinstance(cont_rep, dict) else {}),
             status=status_val,
         )
 

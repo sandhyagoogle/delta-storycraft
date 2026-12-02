@@ -10,12 +10,19 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.db import db
-from app.models import FixRenderErrorRequest, ReportSceneIssueRequest, TightenNarrationRequest, UpdateSceneRequest
+from app.models import (
+    ApplySceneQAFeedbackRequest,
+    FixRenderErrorRequest,
+    ReportSceneIssueRequest,
+    TightenNarrationRequest,
+    UpdateSceneRequest,
+)
 from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
 from app.services.jobs import job_manager
 from app.services.planner import diagnose_and_patch_scene_failure
 from app.services.prompt_compiler import compute_recommended_duration, evaluate_narration_fit
 from app.services.scene_studio import (
+    apply_scene_qa_feedback,
     attach_scene_audio_fit,
     fix_scene_from_render_error,
     generate_scene_tts,
@@ -588,3 +595,52 @@ async def trigger_scene_video_qa(
 
     result = await asyncio.to_thread(run_scene_video_qa, project_id, scene_id)
     return result
+
+
+@router.post("/{scene_id}/qa/apply")
+async def trigger_apply_scene_qa_feedback(
+    project_id: str,
+    scene_id: str,
+    request: Request,
+    body: Optional[ApplySceneQAFeedbackRequest] = None,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Apply Step 4 Clip QA suggested_fix directly to the scene prompt, recompile, and optionally re-render."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(scene_id, "scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    scene = db.get_scene(scene_id)
+    if not scene or scene["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+
+    req = body or ApplySceneQAFeedbackRequest()
+    try:
+        res = await asyncio.to_thread(
+            apply_scene_qa_feedback,
+            project_id,
+            scene_id,
+            save_project_rule=req.save_project_rule,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    job = None
+    if req.regenerate:
+        async def _regen(job_id: str):
+            u = db.update_job(
+                job_id,
+                progress_pct=25,
+                message=f"Re-rendering Scene {scene['scene_index']} with applied Clip QA fix...",
+            )
+            if u:
+                await job_manager.publish(project_id, "job_update", u)
+            return await asyncio.to_thread(generate_scene_video, project_id, scene_id)
+
+        job = job_manager.spawn(
+            project_id=project_id,
+            job_type="scene_video",
+            target_id=scene_id,
+            initial_message=f"Queued Scene {scene['scene_index']} re-render with Clip QA fix",
+            coro_factory=_regen,
+        )
+    return {**res, "job": job}

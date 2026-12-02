@@ -1518,6 +1518,65 @@ html, body {
   color: var(--accent);
 }
 
+.continuity-audit-panel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.continuity-audit-panel.has-issues {
+  border-color: rgba(240, 180, 90, 0.45);
+}
+
+.continuity-audit-panel.all-pass {
+  border-color: rgba(68, 211, 178, 0.35);
+}
+
+.continuity-panel-header {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.continuity-busy-strip {
+  font-size: 12.5px;
+  color: var(--accent);
+  background: rgba(240, 180, 90, 0.08);
+  border: 1px solid rgba(240, 180, 90, 0.28);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+
+.continuity-junction-flagged {
+  border-color: rgba(240, 180, 90, 0.32);
+}
+
+.continuity-applied-note {
+  font-size: 12px;
+  color: var(--teal);
+}
+
+.stack-col-10 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mt-6 {
+  margin-top: 6px;
+}
+
+.mt-8 {
+  margin-top: 8px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
 .style-source-row {
   display: flex;
   align-items: center;
