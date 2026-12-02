@@ -13,3 +13,7 @@ data/
 
 # macOS
 .DS_Store
+
+# Raw third-party source skill archives (converted Gemini skills live in skills/)
+Skills_Original/
+skills_original/

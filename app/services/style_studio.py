@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
 from typing import Any, Literal, Optional
 
+import av
 from fastapi import HTTPException
+from pydantic import BaseModel, Field
 
-from app.config import get_settings
+from app.config import (
+    ALLOWED_NARRATOR_VOICES,
+    MODEL_PLANNER,
+    MODEL_VISION_QA,
+    VoiceName,
+    get_settings,
+)
 from app.db import db
+from app.seed_rules import PACING_TEMPLATES
 from app.security import (
     validate_and_store_audio_upload,
     validate_and_store_image_upload,
@@ -18,7 +28,20 @@ from app.security import (
 )
 from app.services.assembler import render_mock_temporal_style_mp4
 from app.services.gemini_client import gemini_service
-from app.services.mock_provider import render_mock_image, render_mock_tts_wav
+from app.services.mock_provider import (
+    infer_story_style_variation,
+    render_mock_image,
+    render_mock_tts_wav,
+)
+from app.services.prompt_compiler import (
+    compile_temporal_style_video_prompt,
+    sanitize_continuous_temporal_style,
+)
+from app.services.skill_registry import (
+    get_reference_analyzer_skill_text,
+    get_style_suggestion_skill_context,
+    get_style_suggestion_skill_ids,
+)
 from app.services.storage import get_media_storage
 
 logger = logging.getLogger("storycraft.style_studio")
@@ -42,7 +65,7 @@ def get_normalized_style_config(
 ) -> dict[str, Any]:
     """Return a canonical Visual + Temporal style_config dictionary, seamlessly upgrading older projects."""
     raw_cfg = project.get("style_config") if isinstance(project.get("style_config"), dict) else {}
-    bible = project.get("style_bible") if isinstance(project.get("style_bible"), dict) else {}
+    guide = project.get("style_guide") if isinstance(project.get("style_guide"), dict) else {}
 
     if style_asset is None and project.get("style_key_asset_id"):
         style_asset = db.get_asset(project["style_key_asset_id"])
@@ -53,18 +76,17 @@ def get_normalized_style_config(
 
     fallback_visual_prompt = (
         (style_asset or {}).get("visual_prompt")
-        or bible.get("style_key_prompt")
-        or bible.get("visual_style")
+        or guide.get("style_key_prompt")
+        or guide.get("visual_style")
         or DEFAULT_VISUAL_PROMPT
     )
     fallback_temporal_prompt = (
-        bible.get("temporal_style")
-        or bible.get("camera_language")
+        guide.get("temporal_style")
+        or guide.get("camera_language")
         or DEFAULT_TEMPORAL_PROMPT
     )
     fallback_audio_prompt = (
-        bible.get("audio_style")
-        or bible.get("narrator_tone")
+        guide.get("narrator_tone")
         or project.get("narrator_style")
         or DEFAULT_AUDIO_PROMPT
     )
@@ -110,31 +132,66 @@ def get_normalized_style_config(
     audio_voice = raw_audio.get("voice") or project.get("narrator_voice") or "Charon"
     audio_media_id = raw_audio.get("media_id")
 
+    template_id = project.get("pacing_template") or "historical_mini_doc"
+
+    def _default_prompt_meta(kind: str, raw_meta: Any) -> dict[str, Any]:
+        if isinstance(raw_meta, dict) and raw_meta.get("skills_applied"):
+            return raw_meta
+        return {
+            "model": MODEL_PLANNER,
+            "skills_applied": get_style_suggestion_skill_ids(kind),
+            "playbook": template_id,
+            "source": "blueprint",
+        }
+
+    resolved_visual_prompt = (raw_visual.get("prompt") or fallback_visual_prompt).strip()
+    resolved_temporal_prompt = (raw_temporal.get("prompt") or fallback_temporal_prompt).strip()
+    resolved_soundscape = (raw_audio.get("soundscape_hint") or guide.get("audio_style") or "").strip()
+    resolved_temporal_compiled = (raw_temporal.get("compiled_prompt") or "").strip() or compile_temporal_style_video_prompt(
+        resolved_temporal_prompt,
+        duration_sec=int(raw_temporal.get("duration_sec") or 4),
+        has_visual_reference_image=bool(visual_keyframe_id),
+        visual_prompt=resolved_visual_prompt if visual_source == "prompt" else "",
+        audio_prompt=resolved_soundscape,
+    )
+
     return {
         "visual": {
             "source_type": visual_source,
-            "prompt": (raw_visual.get("prompt") or fallback_visual_prompt).strip(),
+            "prompt": resolved_visual_prompt,
+            "generated_from_prompt": (raw_visual.get("generated_from_prompt") or "").strip(),
             "media_id": visual_media_id,
             "media_kind": "video" if (visual_source == "video" and visual_media_id) else ("image" if visual_media_id else None),
             "keyframe_media_id": visual_keyframe_id,
+            "analysis": raw_visual.get("analysis") if isinstance(raw_visual.get("analysis"), dict) else None,
+            "suggestion_note": (raw_visual.get("suggestion_note") or guide.get("visual_rationale") or "").strip(),
+            "prompt_meta": _default_prompt_meta("visual", raw_visual.get("prompt_meta")),
             "version": visual_version,
             "approved": visual_approved,
         },
         "temporal": {
             "source_type": temporal_source,
-            "prompt": (raw_temporal.get("prompt") or fallback_temporal_prompt).strip(),
+            "prompt": resolved_temporal_prompt,
+            "compiled_prompt": resolved_temporal_compiled,
             "media_id": temporal_media_id,
             "media_kind": "video" if temporal_media_id else None,
             "use_video_reference": temporal_use_video_ref,
             "shared_with_visual": temporal_shared,
             "duration_sec": raw_temporal.get("duration_sec"),
+            "analysis": raw_temporal.get("analysis") if isinstance(raw_temporal.get("analysis"), dict) else None,
+            "suggestion_note": (raw_temporal.get("suggestion_note") or guide.get("temporal_rationale") or "").strip(),
+            "prompt_meta": _default_prompt_meta("temporal", raw_temporal.get("prompt_meta")),
             "version": int(raw_temporal.get("version") or 0),
             "approved": bool(raw_temporal.get("approved") or locked),
         },
         "audio": {
             "source_type": audio_source,
             "voice": audio_voice,
+            "suggested_voice": (raw_audio.get("suggested_voice") or guide.get("suggested_narrator_voice") or "").strip(),
             "prompt": (raw_audio.get("prompt") or fallback_audio_prompt).strip(),
+            "soundscape_hint": resolved_soundscape,
+            "suggestion_note": (raw_audio.get("suggestion_note") or guide.get("audio_rationale") or "").strip(),
+            "prompt_meta": _default_prompt_meta("audio", raw_audio.get("prompt_meta")),
             "media_id": audio_media_id,
             "duration_sec": raw_audio.get("duration_sec"),
             "version": int(raw_audio.get("version") or 0),
@@ -160,13 +217,13 @@ def ensure_style_key_asset(project_id: str) -> dict[str, Any]:
             db.update_project_fields(project_id, style_key_asset_id=a["id"])
             return a
 
-    bible = project.get("style_bible") or {}
+    guide = project.get("style_guide") or {}
     created = db.create_asset(
         project_id=project_id,
         kind="style_key",
         name="Master Style Key",
-        description=bible.get("visual_style") or "Visual style reference for this film",
-        visual_prompt=bible.get("style_key_prompt") or bible.get("visual_style") or DEFAULT_VISUAL_PROMPT,
+        description=guide.get("visual_style") or "Visual style reference for this film",
+        visual_prompt=guide.get("style_key_prompt") or guide.get("visual_style") or DEFAULT_VISUAL_PROMPT,
     )
     db.update_project_fields(project_id, style_key_asset_id=created["id"])
     return created
@@ -178,7 +235,7 @@ def _persist_style_config(
     *,
     advance_to_assets: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Persist style_config onto projects, sync style_bible fields, and keep style_key asset synchronized."""
+    """Persist style_config onto projects, sync style_guide fields, and keep style_key asset synchronized."""
     project = db.get_project(project_id)
     if not project:
         raise ValueError("Project not found.")
@@ -189,17 +246,26 @@ def _persist_style_config(
     audio = cfg.get("audio") or {}
     locked = bool(cfg.get("locked", False))
 
-    bible = dict(project.get("style_bible") or {})
+    guide = dict(project.get("style_guide") or {})
     if visual.get("prompt"):
-        bible["style_key_prompt"] = visual["prompt"]
-        if not bible.get("visual_style"):
-            bible["visual_style"] = visual["prompt"][:240]
+        guide["style_key_prompt"] = visual["prompt"]
+        if visual.get("source_type") == "prompt" or not guide.get("visual_style"):
+            guide["visual_style"] = visual["prompt"][:240]
+    if visual.get("suggestion_note"):
+        guide["visual_rationale"] = visual["suggestion_note"]
     if temporal.get("prompt"):
-        bible["temporal_style"] = temporal["prompt"]
-        bible["camera_language"] = temporal["prompt"]
+        guide["temporal_style"] = temporal["prompt"]
+        guide["camera_language"] = temporal["prompt"]
+    if temporal.get("suggestion_note"):
+        guide["temporal_rationale"] = temporal["suggestion_note"]
     if audio.get("prompt"):
-        bible["audio_style"] = audio["prompt"]
-        bible["narrator_tone"] = audio["prompt"][:240]
+        guide["narrator_tone"] = audio["prompt"][:240]
+    if audio.get("soundscape_hint"):
+        guide["audio_style"] = audio["soundscape_hint"]
+    if audio.get("suggested_voice"):
+        guide["suggested_narrator_voice"] = audio["suggested_voice"]
+    if audio.get("suggestion_note"):
+        guide["audio_rationale"] = audio["suggestion_note"]
 
     # Keep style_key asset synced with visual keyframe (so Stage 3 Cast & Sets and Vision QA always work)
     keyframe_id = visual.get("keyframe_media_id") or (
@@ -215,7 +281,7 @@ def _persist_style_config(
     )
 
     update_kwargs: dict[str, Any] = {
-        "style_bible_json": json.dumps(bible),
+        "style_guide_json": json.dumps(guide),
         "style_config_json": json.dumps(cfg),
         "style_key_asset_id": style_asset["id"],
     }
@@ -243,6 +309,7 @@ def sync_style_key_asset_to_config(
         raise ValueError("Project not found.")
     cfg = get_normalized_style_config(project, style_asset=style_asset)
     visual = cfg["visual"]
+    prev_kf = visual.get("keyframe_media_id")
 
     if source_type in ("prompt", "image", "video"):
         visual["source_type"] = source_type
@@ -259,6 +326,8 @@ def sync_style_key_asset_to_config(
         cfg["temporal"]["approved"] = True
 
     _, normalized = _persist_style_config(project_id, cfg)
+    if style_asset.get("media_id") and style_asset["media_id"] != prev_kf:
+        _mark_cast_assets_for_restyle(project_id)
     return normalized
 
 
@@ -282,11 +351,24 @@ def update_project_styles(
     if not project:
         raise ValueError("Project not found.")
     cfg = get_normalized_style_config(project)
+    prev_visual_prompt = (cfg["visual"].get("prompt") or "").strip()
+    visual_changed = clear_visual_media or (
+        visual_prompt is not None
+        and bool(visual_prompt.strip())
+        and visual_prompt.strip() != prev_visual_prompt
+    )
 
     if visual_prompt is not None and visual_prompt.strip():
         cfg["visual"]["prompt"] = visual_prompt.strip()
     if temporal_prompt is not None and temporal_prompt.strip():
         cfg["temporal"]["prompt"] = temporal_prompt.strip()
+        cfg["temporal"]["compiled_prompt"] = compile_temporal_style_video_prompt(
+            cfg["temporal"]["prompt"],
+            duration_sec=int(cfg["temporal"].get("duration_sec") or 4),
+            has_visual_reference_image=bool(cfg["visual"].get("keyframe_media_id")),
+            visual_prompt=(cfg["visual"].get("prompt") or "") if cfg["visual"].get("source_type") == "prompt" else "",
+            audio_prompt=(cfg.get("audio") or {}).get("soundscape_hint") or (project.get("style_guide") or {}).get("audio_style") or "",
+        )
     if audio_prompt is not None and audio_prompt.strip():
         cfg["audio"]["prompt"] = audio_prompt.strip()
     if narrator_voice is not None and narrator_voice.strip():
@@ -297,6 +379,7 @@ def update_project_styles(
         cfg["visual"]["media_id"] = None
         cfg["visual"]["media_kind"] = None
         cfg["visual"]["keyframe_media_id"] = None
+        cfg["visual"]["analysis"] = None
         if cfg["temporal"].get("shared_with_visual"):
             cfg["temporal"]["shared_with_visual"] = False
         cfg["locked"] = False
@@ -309,6 +392,7 @@ def update_project_styles(
         cfg["temporal"]["use_video_reference"] = False
         cfg["temporal"]["shared_with_visual"] = False
         cfg["temporal"]["duration_sec"] = None
+        cfg["temporal"]["analysis"] = None
 
     if clear_audio_media:
         cfg["audio"]["source_type"] = "prompt"
@@ -342,6 +426,8 @@ def update_project_styles(
         cfg["audio"]["approved"] = False
 
     updated_project, normalized = _persist_style_config(project_id, cfg, advance_to_assets=advance)
+    if visual_changed:
+        _mark_cast_assets_for_restyle(project_id)
 
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
@@ -350,6 +436,140 @@ def update_project_styles(
         "project": updated_project,
         "style_config": normalized,
     }
+
+
+class VisualStyleAnalysis(BaseModel):
+    medium_and_texture: str = Field(description="Exact rendering medium, surface texture, grain, and line treatment.")
+    dominant_palette: str = Field(description="3-5 concrete color names and warmth/saturation register.")
+    lighting_setup: str = Field(description="Light source type, direction, shadow quality, and atmosphere.")
+    camera_and_depth: str = Field(description="Lens feel, framing, and depth of field.")
+    style_summary: str = Field(description="Concise 1-2 sentence transferable visual style DNA (no subject copying).")
+
+
+class TemporalStyleAnalysis(BaseModel):
+    camera_movement: str = Field(description="Camera motion type (static, dolly, tracking, handheld, crane, etc.).")
+    pacing_cadence: str = Field(description="Motion cadence and rhythm (smooth 24fps vs snappy 12fps, shot energy).")
+    transition_style: str = Field(description="Continuity/cut grammar (unbroken take, hard cuts, dissolves, craft transitions).")
+    motion_summary: str = Field(description="Concise 1-2 sentence transferable temporal style DNA for video prompts.")
+
+
+def extract_video_sample_frames(video_bytes: bytes, max_frames: int = 4) -> list[tuple[bytes, str]]:
+    """Decode up to `max_frames` evenly spaced JPEG frames from an MP4/MOV/WebM clip via PyAV."""
+    frames_pil = []
+    try:
+        with av.open(io.BytesIO(video_bytes)) as container:
+            vstream = container.streams.video[0]
+            total = int(vstream.frames or 0)
+            decoded = []
+            for idx, frame in enumerate(container.decode(vstream)):
+                if idx > 450:
+                    break
+                if total > max_frames:
+                    step = max(1, total // max_frames)
+                    if idx % step == 0 or len(decoded) == 0:
+                        decoded.append(frame.to_image().convert("RGB"))
+                else:
+                    decoded.append(frame.to_image().convert("RGB"))
+            if decoded:
+                if len(decoded) <= max_frames:
+                    frames_pil = decoded
+                else:
+                    idxs = [round(i * (len(decoded) - 1) / (max_frames - 1)) for i in range(max_frames)]
+                    frames_pil = [decoded[i] for i in idxs]
+    except Exception as exc:
+        logger.warning("Could not extract sample frames for temporal analysis: %s", exc)
+        return []
+
+    out: list[tuple[bytes, str]] = []
+    for img in frames_pil:
+        img.thumbnail((720, 720))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=82)
+        out.append((buf.getvalue(), "image/jpeg"))
+    return out
+
+
+def analyze_visual_style_reference(image_bytes: bytes, mime_type: str = "image/png") -> dict[str, Any]:
+    """Extract transferable Visual Style DNA from an uploaded reference image or video keyframe."""
+    if get_settings().is_mock_mode:
+        return VisualStyleAnalysis(
+            medium_and_texture="Tactile painterly storybook texture with soft dry-brush edges",
+            dominant_palette="Deep coastal slate, warm ochre amber, soft cream highlights",
+            lighting_setup="Soft diffused directional key light with gentle warm rim glow",
+            camera_and_depth="35mm cinematic framing with gentle shallow depth of field",
+            style_summary="Extracted Visual DNA: tactile painterly brushwork in slate and warm amber under soft directional lighting.",
+        ).model_dump()
+
+    try:
+        skill = get_reference_analyzer_skill_text()
+        prompt = (
+            f"{skill}\n\n"
+            "Analyze the attached reference image strictly for transferable Visual Style DNA "
+            "(medium/texture, palette, lighting, camera/depth). Never copy its foreground objects or characters."
+        )
+        res = gemini_service.generate_structured(
+            prompt,
+            VisualStyleAnalysis,
+            model=MODEL_VISION_QA,
+            images=[(image_bytes, mime_type)],
+        )
+        return res.model_dump()
+    except Exception as exc:
+        logger.warning("Visual style analysis skipped: %s", exc)
+        return {}
+
+
+def analyze_temporal_style_reference(video_bytes: bytes) -> dict[str, Any]:
+    """Extract transferable Temporal/Motion Style DNA from evenly spaced frames of an uploaded video."""
+    if get_settings().is_mock_mode:
+        return TemporalStyleAnalysis(
+            camera_movement="Steady slow dolly push-in with grounded subject framing",
+            pacing_cadence="Unhurried 24fps cinematic rhythm with deliberate visual holds",
+            transition_style="Continuous unbroken take with clean stopping cues",
+            motion_summary="Extracted Temporal DNA: steady unhurried dolly motion in continuous real time with crisp stopping cues.",
+        ).model_dump()
+
+    frames = extract_video_sample_frames(video_bytes, max_frames=4)
+    if not frames:
+        return {}
+    try:
+        skill = get_reference_analyzer_skill_text()
+        prompt = (
+            f"{skill}\n\n"
+            f"These {len(frames)} sequential frames come from an uploaded Temporal Style reference video. "
+            "Analyze strictly the transferable camera movement, motion cadence, pacing, and transition grammar — "
+            "do not copy its story or subjects."
+        )
+        res = gemini_service.generate_structured(
+            prompt,
+            TemporalStyleAnalysis,
+            model=MODEL_VISION_QA,
+            images=frames,
+        )
+        return res.model_dump()
+    except Exception as exc:
+        logger.warning("Temporal style analysis skipped: %s", exc)
+        return {}
+
+
+def _mark_cast_assets_for_restyle(project_id: str) -> None:
+    """When Step 2 Visual Style changes, mark existing Cast & Sets unapproved so they restyle cleanly."""
+    for asset in db.list_assets(project_id):
+        if asset["kind"] == "style_key":
+            continue
+        if asset.get("approved") or asset.get("media_id"):
+            upd_kwargs: dict[str, Any] = {
+                "approved": 0,
+                "qa_status": "pending",
+                "qa_report_json": "{}",
+            }
+            if asset["kind"] == "character" and isinstance(asset.get("character_profile"), dict):
+                cp = dict(asset["character_profile"])
+                if cp.get("full_body_media_id") or cp.get("full_body_qa_status") != "pending":
+                    cp["full_body_qa_status"] = "pending"
+                    cp["full_body_qa_report"] = {}
+                    upd_kwargs["character_profile_json"] = json.dumps(cp)
+            db.update_asset(asset["id"], **upd_kwargs)
 
 
 def generate_visual_style_from_prompt(project_id: str, prompt: str) -> dict[str, Any]:
@@ -365,6 +585,7 @@ def generate_visual_style_from_prompt(project_id: str, prompt: str) -> dict[str,
     next_version = int(cfg["visual"].get("version") or 0) + 1
     aspect_ratio = project.get("aspect_ratio") or "16:9"
 
+    visual_analysis: dict[str, Any] | None = None
     if get_settings().is_mock_mode:
         img_bytes = render_mock_image(
             kind="style_key",
@@ -382,15 +603,20 @@ def generate_visual_style_from_prompt(project_id: str, prompt: str) -> dict[str,
             image_size="1K",
         )
         ext = ".jpg" if "jpeg" in mime else (".webp" if "webp" in mime else ".png")
+        # Extract pure, subject-free Visual Style DNA directly from the rendered Master Style Key
+        # so Step 3 Cast/Props/Sets inherit the exact medium, palette & lighting with ZERO scene bleed!
+        visual_analysis = analyze_visual_style_reference(img_bytes, mime) or None
 
     stored_name = get_media_storage().put_bytes(img_bytes, ext, mime_type=mime)
     media = db.create_media_file(project_id, stored_name, mime, len(img_bytes))
 
     cfg["visual"]["source_type"] = "prompt"
     cfg["visual"]["prompt"] = clean_prompt
+    cfg["visual"]["generated_from_prompt"] = clean_prompt
     cfg["visual"]["media_id"] = media["id"]
     cfg["visual"]["media_kind"] = "image"
     cfg["visual"]["keyframe_media_id"] = media["id"]
+    cfg["visual"]["analysis"] = visual_analysis
     cfg["visual"]["version"] = next_version
     cfg["visual"]["approved"] = False
     cfg["locked"] = False
@@ -398,6 +624,7 @@ def generate_visual_style_from_prompt(project_id: str, prompt: str) -> dict[str,
         cfg["temporal"]["shared_with_visual"] = False
 
     updated_project, normalized = _persist_style_config(project_id, cfg)
+    _mark_cast_assets_for_restyle(project_id)
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
 
@@ -435,6 +662,21 @@ def generate_temporal_style_from_prompt(
         if kf_media and storage.exists(kf_media["stored_filename"]):
             visual_keyframe_bytes = storage.get_bytes(kf_media["stored_filename"])
 
+    visual_prompt_txt = cfg["visual"].get("prompt") or ""
+    audio_prompt_txt = (
+        (cfg.get("audio") or {}).get("soundscape_hint")
+        or (project.get("style_guide") or {}).get("audio_style")
+        or ""
+    )
+    ref_images = [visual_keyframe_id] if visual_keyframe_id else []
+    motion_study_prompt = compile_temporal_style_video_prompt(
+        clean_prompt,
+        duration_sec=dur,
+        has_visual_reference_image=bool(ref_images),
+        visual_prompt=visual_prompt_txt if cfg["visual"].get("source_type") == "prompt" else "",
+        audio_prompt=audio_prompt_txt,
+    )
+
     if get_settings().is_mock_mode:
         video_bytes, mime, ext = render_mock_temporal_style_mp4(
             clean_prompt,
@@ -444,20 +686,6 @@ def generate_temporal_style_from_prompt(
             base_image_bytes=visual_keyframe_bytes,
         )
     else:
-        visual_prompt_txt = cfg["visual"].get("prompt") or ""
-        ref_images = [visual_keyframe_id] if visual_keyframe_id else []
-        motion_study_prompt = (
-            f"Create a {dur}s atmospheric temporal style study showcasing exact camera movement, "
-            f"motion cadence, and pacing: {clean_prompt}. "
-        )
-        if ref_images:
-            motion_study_prompt += (
-                "Match the visual aesthetic, texture, lighting, and color palette of the reference image. "
-            )
-        elif visual_prompt_txt:
-            motion_study_prompt += f"Visual aesthetic: {visual_prompt_txt}. "
-        motion_study_prompt += "Single continuous motion showcase with subtle ambient sound only. No spoken dialogue."
-
         video_bytes, _interaction_id = gemini_service.generate_scene_video(
             compiled_prompt=motion_study_prompt,
             reference_media_ids=ref_images,
@@ -473,11 +701,13 @@ def generate_temporal_style_from_prompt(
 
     cfg["temporal"]["source_type"] = "prompt"
     cfg["temporal"]["prompt"] = clean_prompt
+    cfg["temporal"]["compiled_prompt"] = motion_study_prompt
     cfg["temporal"]["media_id"] = media["id"]
     cfg["temporal"]["media_kind"] = "video"
     cfg["temporal"]["use_video_reference"] = True
     cfg["temporal"]["shared_with_visual"] = False
     cfg["temporal"]["duration_sec"] = dur
+    cfg["temporal"]["analysis"] = None
     cfg["temporal"]["version"] = next_version
     cfg["temporal"]["approved"] = False
     cfg["locked"] = False
@@ -616,16 +846,19 @@ def upload_style_reference(
     if is_image_ext:
         stored_name, mime, byte_size, _ = validate_and_store_image_upload(raw_bytes, safe_name)
         media = db.create_media_file(project_id, stored_name, mime, byte_size)
+        clean_img_bytes = get_media_storage().get_bytes(stored_name)
+        vis_analysis = analyze_visual_style_reference(clean_img_bytes, mime)
         cfg["visual"]["source_type"] = "image"
         cfg["visual"]["media_id"] = media["id"]
         cfg["visual"]["media_kind"] = "image"
         cfg["visual"]["keyframe_media_id"] = media["id"]
+        cfg["visual"]["analysis"] = vis_analysis or None
         cfg["visual"]["version"] = int(cfg["visual"].get("version") or 0) + 1
         cfg["visual"]["approved"] = False
         cfg["locked"] = False
         if cfg["temporal"].get("shared_with_visual"):
             cfg["temporal"]["shared_with_visual"] = False
-        message = "Uploaded Visual Style reference image."
+        message = "Uploaded & analyzed Visual Style reference image."
     else:
         (
             vid_name,
@@ -637,20 +870,30 @@ def upload_style_reference(
             duration_sec,
         ) = validate_and_store_video_upload(raw_bytes, safe_name)
         vid_media = db.create_media_file(project_id, vid_name, vid_mime, vid_size)
+        storage = get_media_storage()
         kf_media = None
+        vis_analysis = None
         if target in ("visual", "both"):
             kf_media = db.create_media_file(project_id, kf_name, kf_mime, kf_size)
+            kf_bytes = storage.get_bytes(kf_name)
+            vis_analysis = analyze_visual_style_reference(kf_bytes, kf_mime) or None
         else:
             try:
-                get_media_storage().delete(kf_name)
+                storage.delete(kf_name)
             except Exception:
                 pass
+
+        tmp_analysis = None
+        if target in ("temporal", "both"):
+            vid_bytes = storage.get_bytes(vid_name)
+            tmp_analysis = analyze_temporal_style_reference(vid_bytes) or None
 
         if target in ("visual", "both"):
             cfg["visual"]["source_type"] = "video"
             cfg["visual"]["media_id"] = vid_media["id"]
             cfg["visual"]["media_kind"] = "video"
             cfg["visual"]["keyframe_media_id"] = kf_media["id"] if kf_media else None
+            cfg["visual"]["analysis"] = vis_analysis
             cfg["visual"]["version"] = int(cfg["visual"].get("version") or 0) + 1
             cfg["visual"]["approved"] = False
 
@@ -661,6 +904,7 @@ def upload_style_reference(
             cfg["temporal"]["use_video_reference"] = True
             cfg["temporal"]["shared_with_visual"] = target == "both"
             cfg["temporal"]["duration_sec"] = duration_sec
+            cfg["temporal"]["analysis"] = tmp_analysis
             cfg["temporal"]["version"] = int(cfg["temporal"].get("version") or 0) + 1
             cfg["temporal"]["approved"] = False
         elif target == "visual" and cfg["temporal"].get("shared_with_visual"):
@@ -675,6 +919,8 @@ def upload_style_reference(
             message = f"Uploaded Temporal Style reference video ({duration_sec:.1f}s)."
 
     updated_project, normalized = _persist_style_config(project_id, cfg)
+    if target in ("visual", "both"):
+        _mark_cast_assets_for_restyle(project_id)
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
 
@@ -682,4 +928,325 @@ def upload_style_reference(
         "project": updated_project,
         "style_config": normalized,
         "message": message,
+    }
+
+
+class StoryStyleSuggestionsResponse(BaseModel):
+    visual_style: str = Field(
+        description="Story-matched rendering medium, atmosphere, and production design (authentic or inspired by popular franchise/genre craft when applicable)."
+    )
+    color_palette: str = Field(
+        description="3-5 concrete named colors with warmth/saturation register tailored to this story."
+    )
+    lighting: str = Field(
+        description="Key light, fill/rim lighting, shadow character, and atmospheric light cues for this world."
+    )
+    style_key_prompt: str = Field(
+        description="Complete text-to-image prompt for the Step 2 Visual Style keyframe (zero text or watermarks, authentic to the story world)."
+    )
+    temporal_style: str = Field(
+        description="Story-matched camera movement grammar, pacing cadence, shot rhythm, and motion feel for Step 2 Temporal Style."
+    )
+    suggested_narrator_voice: VoiceName = Field(
+        description="Best-fit Gemini 3.8 Flash TTS studio narrator voice (from all 30 official voices) for this exact story and audience."
+    )
+    narrator_tone: str = Field(
+        description="Story-specific vocal delivery direction for Step 2 Audio (pacing, warmth, cadence, emotion — passed via SpeechMetadata, never read aloud)."
+    )
+    audio_style: str = Field(
+        description="Non-vocal musical instrumentation, score mood, and environmental soundscape ambience tailored to this story (zero narrator/voice words)."
+    )
+    visual_rationale: str = Field(
+        description="One concise sentence explaining why this visual style fits this exact story (referencing iconic craft lineage if popular)."
+    )
+    temporal_rationale: str = Field(
+        description="One concise sentence explaining why this camera/motion cadence matches this story's tempo."
+    )
+    audio_rationale: str = Field(
+        description="One concise sentence explaining why the recommended narrator voice, vocal delivery, and score fit this story."
+    )
+
+
+class VisualStylePromptSuggestion(BaseModel):
+    visual_style: str = Field(
+        description="Story-matched rendering medium, atmosphere, and production design."
+    )
+    color_palette: str = Field(
+        description="3-5 concrete named colors with warmth/saturation register tailored to this story."
+    )
+    lighting: str = Field(
+        description="Key light, fill/rim lighting, shadow character, and atmospheric light cues."
+    )
+    style_key_prompt: str = Field(
+        description="Complete text-to-image prompt for the Step 2 Visual Style keyframe (zero text or watermarks)."
+    )
+    visual_rationale: str = Field(
+        description="One concise sentence explaining why this visual style fits the story and creator direction."
+    )
+
+
+class TemporalStylePromptSuggestion(BaseModel):
+    temporal_style: str = Field(
+        description="Story-matched camera movement grammar, pacing cadence, shot rhythm, and motion feel."
+    )
+    temporal_rationale: str = Field(
+        description="One concise sentence explaining why this motion cadence fits the story and creator direction."
+    )
+
+
+class AudioStylePromptSuggestion(BaseModel):
+    suggested_narrator_voice: VoiceName = Field(
+        description="Best-fit Gemini 3.8 Flash TTS studio narrator voice (from all 30 official voices) for this exact story and direction."
+    )
+    narrator_tone: str = Field(
+        description="Story-specific vocal delivery direction for Step 2 Audio (pacing, warmth, cadence — sent via SpeechMetadata, never read aloud)."
+    )
+    audio_style: str = Field(
+        description="Non-vocal musical instrumentation, score mood, and environmental soundscape ambience (zero narrator/voice words)."
+    )
+    audio_rationale: str = Field(
+        description="One concise sentence explaining why this narrator voice, delivery, and score fit the story and direction."
+    )
+
+
+def suggest_styles_from_story(
+    project_id: str,
+    *,
+    target: Literal["all", "visual", "temporal", "audio"] = "all",
+    feedback: str = "",
+    different_angle: bool = False,
+) -> dict[str, Any]:
+    """Study the story (plus optional creator steering) to generate or regenerate Visual, Temporal, and/or Audio prompts."""
+    from app.services.scene_studio import recompile_scene
+
+    project = db.get_project(project_id)
+    if not project:
+        raise ValueError("Project not found.")
+
+    cfg = get_normalized_style_config(project)
+    scenes = db.list_scenes(project_id)
+    template_id = project.get("pacing_template") or "historical_mini_doc"
+    template = PACING_TEMPLATES.get(template_id, PACING_TEMPLATES["historical_mini_doc"])
+    source_script = (project.get("source_script") or "").strip()
+    clean_feedback = (feedback or "").strip()[:600]
+
+    if get_settings().is_mock_mode:
+        suggestion = infer_story_style_variation(
+            project,
+            target=target,
+            current_cfg=cfg,
+            feedback=clean_feedback,
+            different_angle=different_angle,
+        )
+    else:
+        skills_context = get_style_suggestion_skill_context(template_id, target=target)
+        scene_lines = []
+        for sc in scenes[:6]:
+            scene_lines.append(
+                f"- Scene {sc['scene_index']} ({sc['title']}): {sc.get('beat_summary') or sc.get('narration_text', '')[:140]}"
+            )
+        scenes_summary = "\n".join(scene_lines) if scene_lines else "(No scenes generated yet.)"
+        script_excerpt = (
+            f"\nUploaded Script Excerpt:\n\"\"\"\n{source_script[:10000]}\n\"\"\"\n"
+            if source_script
+            else ""
+        )
+
+        steering_lines: list[str] = []
+        if clean_feedback:
+            steering_lines.append(
+                f"CREATOR STEERING DIRECTION (HIGHEST PRIORITY): \"{clean_feedback}\". "
+                "Honor this creative adjustment directly while keeping the result cohesive, vivid, and authentic to the story."
+            )
+        if different_angle:
+            steering_lines.append(
+                "FRESH ALTERNATIVE REQUIRED: The creator was not satisfied with the previous auto-generated prompt below "
+                "and wants a genuinely NEW, noticeably distinct creative direction that still fits this story world. "
+                "Do NOT repeat or slightly rephrase the rejected prompt — pick a fresh artistic lens, lighting/medium feel, "
+                "camera cadence, or narrator casting angle."
+            )
+            if target in ("all", "visual") and cfg["visual"].get("prompt"):
+                steering_lines.append(f"- Rejected Visual prompt to move away from: {cfg['visual']['prompt']}")
+            if target in ("all", "temporal") and cfg["temporal"].get("prompt"):
+                steering_lines.append(f"- Rejected Temporal prompt to move away from: {cfg['temporal']['prompt']}")
+            if target in ("all", "audio"):
+                if cfg["audio"].get("voice"):
+                    steering_lines.append(
+                        f"- Previous narrator voice: {cfg['audio']['voice']} (consider an alternative fitting voice from the 8 studio voices unless the story strictly demands this one)"
+                    )
+                if cfg["audio"].get("prompt"):
+                    steering_lines.append(f"- Rejected Audio delivery prompt to move away from: {cfg['audio']['prompt']}")
+        steering_block = ("\n\n" + "\n".join(steering_lines) + "\n") if steering_lines else ""
+
+        base_context = f"""Project Title: {project.get('title', 'Untitled Film')}
+Premise: {project.get('premise', '')}
+Target Audience: {project.get('audience', 'All ages')}
+Aspect Ratio: {project.get('aspect_ratio', '16:9')}
+Pacing Playbook: {template['name']} — {template['rhythm']}
+Existing Story Beats:
+{scenes_summary}
+{script_excerpt}{steering_block}
+Mandatory Skills & Casting Rules (apply strictly when writing the prompt):
+{skills_context}"""
+
+        zero_cut_temporal_rule = (
+            "STRICT ZERO JUMP-CUT TEMPORAL RULE: The Temporal Style prompt is rendered as a 4-second single continuous "
+            "unbroken take in Gemini Omni 1.2 Flash and compiled into every scene. Describe ONLY continuous IN-SHOT camera "
+            "movement, motion cadence, rigid world-lock for stationary scenery/props, and a deliberate camera stopping cue. "
+            "NEVER mention 'cut transitions', 'clean cuts', 'hard cuts', 'eyeline cuts', 'rhythmic cuts', 'quick cuts', "
+            "'montage', or 'transitions' — edit-cut wording causes abrupt mid-clip jump cuts."
+        )
+
+        if target == "visual":
+            prompt = f"""You are StoryCraft's Visual Style Director. Regenerate ONLY the Step 2 Visual Style prompt for this story.
+
+{base_context}
+
+Keep your output cohesive with the story world (or iconic franchise/genre craft when applicable), concrete in medium, materials, palette, lighting, and lens depth, single coherent framing, with zero text or watermarks."""
+            res = gemini_service.generate_structured(
+                prompt,
+                VisualStylePromptSuggestion,
+                model=MODEL_PLANNER,
+            )
+            suggestion = res.model_dump()
+        elif target == "temporal":
+            prompt = f"""You are StoryCraft's Cinematography & Motion Director. Regenerate ONLY the Step 2 Temporal Style (in-shot camera movement, motion cadence, pacing rhythm) for this story.
+
+Current Visual Style context (stay visually compatible): {cfg['visual'].get('prompt', '')}
+
+{base_context}
+
+{zero_cut_temporal_rule}"""
+            res = gemini_service.generate_structured(
+                prompt,
+                TemporalStylePromptSuggestion,
+                model=MODEL_PLANNER,
+            )
+            suggestion = res.model_dump()
+        elif target == "audio":
+            prompt = f"""You are StoryCraft's Voice Casting & Soundscape Director. Regenerate ONLY the Step 2 Narrator Voice, vocal delivery direction (`narrator_tone`), and non-vocal musical/soundscape cue (`audio_style`) for this story.
+
+{base_context}
+
+Cast strictly from all 30 official Gemini studio voices in the skill roster above. Keep `narrator_tone` purely vocal delivery guidance (sent via `SpeechMetadata`, never spoken aloud) and `audio_style` strictly non-vocal score & ambience."""
+            res = gemini_service.generate_structured(
+                prompt,
+                AudioStylePromptSuggestion,
+                model=MODEL_PLANNER,
+            )
+            suggestion = res.model_dump()
+        else:
+            prompt = f"""You are StoryCraft's Style & Voice Casting Director. Study the creator's story deeply and design a cohesive, authentic Step 2 Style Trio (Visual Style, Temporal Style, and Narrator Voice + Audio Direction).
+
+{base_context}
+
+Execution Checklist:
+1. Identify the story's world, genre, historical era, cultural mood, and emotional stakes.
+2. If the story belongs to or references a popular story, franchise, classic book/film, or distinctive genre (such as Harry Potter / wizarding cinema, Star Wars, Studio Ghibli, classic detective noir, Pixar/Laika, or Google Cloud / developer explainer), craft `visual_style`, `style_key_prompt`, and `temporal_style` directly authentic to or inspired by that world's signature look and camera/motion language (do NOT fall back to generic felt/clay unless it truly fits).
+3. {zero_cut_temporal_rule}
+4. Cast `suggested_narrator_voice` strictly from all 30 official Gemini studio voices listed in the voice-casting skill above.
+5. Write `narrator_tone` as story-tailored vocal delivery guidance for Step 2 Audio (sent via `SpeechMetadata`, never spoken aloud), and write `audio_style` strictly as non-vocal musical instrumentation and environmental soundscape cues.
+6. Keep `visual_rationale`, `temporal_rationale`, and `audio_rationale` to one crisp, helpful sentence each so the creator immediately understands why each choice matches their story."""
+            res = gemini_service.generate_structured(
+                prompt,
+                StoryStyleSuggestionsResponse,
+                model=MODEL_PLANNER,
+            )
+            suggestion = res.model_dump()
+
+    guide = dict(project.get("style_guide") or {})
+    visual_changed = False
+
+    if target in ("all", "visual"):
+        new_visual_prompt = (suggestion.get("style_key_prompt") or suggestion.get("visual_style") or "").strip()
+        prev_visual_prompt = (cfg["visual"].get("prompt") or "").strip()
+        visual_changed = bool(new_visual_prompt) and new_visual_prompt != prev_visual_prompt
+        if new_visual_prompt:
+            cfg["visual"]["prompt"] = new_visual_prompt
+        if suggestion.get("visual_rationale"):
+            cfg["visual"]["suggestion_note"] = suggestion["visual_rationale"].strip()
+        cfg["visual"]["prompt_meta"] = {
+            "model": MODEL_PLANNER,
+            "skills_applied": get_style_suggestion_skill_ids("visual"),
+            "playbook": template_id,
+            "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
+            "feedback": clean_feedback,
+        }
+        cfg["visual"]["approved"] = False
+        for key in ("visual_style", "color_palette", "lighting"):
+            if suggestion.get(key):
+                guide[key] = suggestion[key]
+
+    if target in ("all", "temporal"):
+        if suggestion.get("temporal_style"):
+            clean_tmp = sanitize_continuous_temporal_style(suggestion["temporal_style"])
+            cfg["temporal"]["prompt"] = clean_tmp
+            suggestion["temporal_style"] = clean_tmp
+            # Pre-compile the 4-part motion study prompt so the UI info popup can inspect it right away
+            cfg["temporal"]["compiled_prompt"] = compile_temporal_style_video_prompt(
+                clean_tmp,
+                duration_sec=int(cfg["temporal"].get("duration_sec") or 4),
+                has_visual_reference_image=bool(cfg["visual"].get("keyframe_media_id")),
+                visual_prompt=(cfg["visual"].get("prompt") or "") if cfg["visual"].get("source_type") == "prompt" else "",
+                audio_prompt=(cfg.get("audio") or {}).get("soundscape_hint") or guide.get("audio_style") or "",
+            )
+        if suggestion.get("temporal_rationale"):
+            cfg["temporal"]["suggestion_note"] = suggestion["temporal_rationale"].strip()
+        cfg["temporal"]["prompt_meta"] = {
+            "model": MODEL_PLANNER,
+            "skills_applied": get_style_suggestion_skill_ids("temporal"),
+            "playbook": template_id,
+            "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
+            "feedback": clean_feedback,
+            "zero_cut_guard": True,
+        }
+        cfg["temporal"]["approved"] = False
+
+    voice = cfg["audio"].get("voice") or project.get("narrator_voice") or "Charon"
+    if target in ("all", "audio"):
+        cand_voice = suggestion.get("suggested_narrator_voice") or voice
+        voice = cand_voice if cand_voice in ALLOWED_NARRATOR_VOICES else "Charon"
+        cfg["audio"]["voice"] = voice
+        cfg["audio"]["suggested_voice"] = voice
+        if suggestion.get("narrator_tone"):
+            cfg["audio"]["prompt"] = suggestion["narrator_tone"].strip()
+        if suggestion.get("audio_style"):
+            cfg["audio"]["soundscape_hint"] = suggestion["audio_style"].strip()
+            guide["audio_style"] = suggestion["audio_style"].strip()
+        if suggestion.get("audio_rationale"):
+            cfg["audio"]["suggestion_note"] = suggestion["audio_rationale"].strip()
+        cfg["audio"]["prompt_meta"] = {
+            "model": MODEL_PLANNER,
+            "skills_applied": get_style_suggestion_skill_ids("audio"),
+            "playbook": template_id,
+            "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
+            "feedback": clean_feedback,
+        }
+        cfg["audio"]["approved"] = False
+        guide["voice_user_locked"] = False
+
+    cfg["locked"] = False
+    db.update_project_fields(project_id, style_guide_json=json.dumps(guide))
+
+    updated_project, normalized = _persist_style_config(project_id, cfg)
+    if visual_changed:
+        _mark_cast_assets_for_restyle(project_id)
+    for sc in db.list_scenes(project_id):
+        recompile_scene(project_id, sc["id"])
+
+    if target == "visual":
+        msg = "Refreshed Visual style prompt — click Generate/Regenerate to preview."
+    elif target == "temporal":
+        msg = "Refreshed Temporal motion prompt — click Generate/Regenerate to preview."
+    elif target == "audio":
+        msg = f"Refreshed Audio direction • Suggested narrator voice: {voice}"
+    else:
+        msg = f"Story-matched Visual, Temporal & Audio styles suggested • Recommended voice: {voice}"
+
+    return {
+        "project": updated_project,
+        "style_config": normalized,
+        "suggestions": suggestion,
+        "target": target,
+        "message": msg,
     }

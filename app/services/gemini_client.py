@@ -19,6 +19,7 @@ from app.config import (
     MAX_OMNI_REFERENCE_VIDEOS_LONG,
     MAX_OMNI_REFERENCE_VIDEOS_SHORT,
     MODEL_IMAGE,
+    MODEL_IMAGE_FALLBACK,
     MODEL_PLANNER,
     MODEL_TTS,
     MODEL_VIDEO,
@@ -181,10 +182,13 @@ class GeminiService:
         image_size: str = "1K",
         reference_images: Optional[list[tuple[bytes, str]]] = None,
     ) -> tuple[bytes, str]:
-        """Generate a Visual Style image or Style-conditioned asset via Nano Banana 2.1."""
+        """Generate a Visual Style image or Style-conditioned asset via Nano Banana Pro (gemini-3-pro-image)."""
         settings = get_settings()
+        model_candidates = [MODEL_IMAGE]
+        if MODEL_IMAGE_FALLBACK and MODEL_IMAGE_FALLBACK != MODEL_IMAGE:
+            model_candidates.append(MODEL_IMAGE_FALLBACK)
 
-        # On GCP Vertex AI, Nano Banana 2.1 runs on models.generate_content (vertexai=True)
+        # On GCP Vertex AI, Nano Banana Pro (gemini-3-pro-image) runs on models.generate_content (vertexai=True)
         if settings.resolved_auth_mode == "vertex":
             client = self._vertex_models_client(timeout_sec=240)
             contents: Any
@@ -195,31 +199,44 @@ class GeminiService:
             else:
                 contents = prompt
 
-            try:
-                resp = client.models.generate_content(
-                    model=MODEL_IMAGE,
-                    contents=contents,
-                    config=types.GenerateContentConfig(
-                        response_modalities=["IMAGE"],
-                        image_config=types.ImageConfig(
-                            aspect_ratio=aspect_ratio,
-                            image_size=image_size,
+            last_exc: Exception | None = None
+            for idx, model_id in enumerate(model_candidates):
+                try:
+                    resp = client.models.generate_content(
+                        model=model_id,
+                        contents=contents,
+                        config=types.GenerateContentConfig(
+                            response_modalities=["IMAGE"],
+                            image_config=types.ImageConfig(
+                                aspect_ratio=aspect_ratio,
+                                image_size=image_size,
+                            ),
                         ),
-                    ),
-                )
-                candidates = getattr(resp, "candidates", None) or []
-                for cand in candidates:
-                    content = getattr(cand, "content", None)
-                    for part in getattr(content, "parts", None) or []:
-                        inline = getattr(part, "inline_data", None)
-                        if inline and inline.data:
-                            raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
-                            mime = getattr(inline, "mime_type", None) or "image/png"
-                            return raw, mime
-                raise RuntimeError("No image returned by Nano Banana 2.1 on Vertex AI.")
-            except Exception as exc:
-                logger.error("Nano Banana 2.1 (Vertex) generation failed: %s", sanitize_error(exc))
-                raise RuntimeError(f"Image generation failed: {sanitize_error(exc)}") from exc
+                    )
+                    candidates = getattr(resp, "candidates", None) or []
+                    for cand in candidates:
+                        content = getattr(cand, "content", None)
+                        for part in getattr(content, "parts", None) or []:
+                            inline = getattr(part, "inline_data", None)
+                            if inline and inline.data:
+                                raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
+                                mime = getattr(inline, "mime_type", None) or "image/png"
+                                return raw, mime
+                    raise RuntimeError(f"No image returned by {model_id} on Vertex AI.")
+                except Exception as exc:
+                    last_exc = exc
+                    err_str = str(exc)
+                    if idx + 1 < len(model_candidates) and ("404" in err_str or "NOT_FOUND" in err_str):
+                        logger.warning(
+                            "Image model %s unavailable on endpoint; falling back to %s: %s",
+                            model_id,
+                            model_candidates[idx + 1],
+                            sanitize_error(exc),
+                        )
+                        continue
+                    logger.error("Nano Banana Pro (%s, Vertex) generation failed: %s", model_id, sanitize_error(exc))
+                    raise RuntimeError(f"Image generation failed: {sanitize_error(exc)}") from exc
+            raise RuntimeError(f"Image generation failed: {sanitize_error(last_exc or RuntimeError('unknown'))}")
 
         # Gemini Developer API (API Key) via Interactions API
         client = self._client(timeout_sec=240)
@@ -236,26 +253,39 @@ class GeminiService:
         else:
             input_payload = prompt
 
-        try:
-            interaction = client.interactions.create(
-                model=MODEL_IMAGE,
-                input=input_payload,
-                response_format={
-                    "type": "image",
-                    "mime_type": "image/jpeg",
-                    "aspect_ratio": aspect_ratio,
-                    "image_size": image_size,
-                },
-            )
-            out_img = interaction.output_image
-            if not out_img or not out_img.data:
-                raise RuntimeError("No image returned by Nano Banana 2.1.")
-            raw = out_img.data if isinstance(out_img.data, bytes) else base64.b64decode(out_img.data)
-            mime = getattr(out_img, "mime_type", None) or "image/jpeg"
-            return raw, mime
-        except Exception as exc:
-            logger.error("Nano Banana 2.1 generation failed: %s", sanitize_error(exc))
-            raise RuntimeError(f"Image generation failed: {sanitize_error(exc)}") from exc
+        last_exc = None
+        for idx, model_id in enumerate(model_candidates):
+            try:
+                interaction = client.interactions.create(
+                    model=model_id,
+                    input=input_payload,
+                    response_format={
+                        "type": "image",
+                        "mime_type": "image/jpeg",
+                        "aspect_ratio": aspect_ratio,
+                        "image_size": image_size,
+                    },
+                )
+                out_img = interaction.output_image
+                if not out_img or not out_img.data:
+                    raise RuntimeError(f"No image returned by {model_id}.")
+                raw = out_img.data if isinstance(out_img.data, bytes) else base64.b64decode(out_img.data)
+                mime = getattr(out_img, "mime_type", None) or "image/jpeg"
+                return raw, mime
+            except Exception as exc:
+                last_exc = exc
+                err_str = str(exc)
+                if idx + 1 < len(model_candidates) and ("404" in err_str or "NOT_FOUND" in err_str):
+                    logger.warning(
+                        "Image model %s unavailable on Developer API; falling back to %s: %s",
+                        model_id,
+                        model_candidates[idx + 1],
+                        sanitize_error(exc),
+                    )
+                    continue
+                logger.error("Nano Banana Pro (%s) generation failed: %s", model_id, sanitize_error(exc))
+                raise RuntimeError(f"Image generation failed: {sanitize_error(exc)}") from exc
+        raise RuntimeError(f"Image generation failed: {sanitize_error(last_exc or RuntimeError('unknown'))}")
 
     def generate_tts(
         self,
@@ -268,13 +298,20 @@ class GeminiService:
         settings = get_settings()
 
         # On GCP Vertex AI, Gemini 3.8 Flash TTS runs on models.generate_content (vertexai=True)
+        # Pass style via Part.speech_metadata (NOT concatenated into Part.text!) so the style
+        # direction is never spoken aloud before the narration.
         if settings.resolved_auth_mode == "vertex":
             client = self._vertex_models_client(timeout_sec=180)
-            styled_prompt = f"{style.strip()}: {narration_text.strip()}" if style and style.strip() else narration_text.strip()
+            clean_narration = narration_text.strip()
+            clean_style = (style or "").strip()
+            part_kwargs: dict[str, Any] = {"text": clean_narration}
+            if clean_style:
+                part_kwargs["speech_metadata"] = types.SpeechMetadata(style=clean_style)
+            tts_content = types.Content(role="user", parts=[types.Part(**part_kwargs)])
             try:
                 resp = client.models.generate_content(
                     model=MODEL_TTS,
-                    contents=styled_prompt,
+                    contents=tts_content,
                     config=types.GenerateContentConfig(
                         response_modalities=["AUDIO"],
                         speech_config=types.SpeechConfig(

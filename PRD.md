@@ -3,261 +3,194 @@
 | Field | Detail |
 |---|---|
 | **Product Name** | **StoryCraft** |
-| **Document Status** | v1.0 — Approved for MVP Build |
-| **Target Release** | Local-First Interactive Studio MVP (Designed for Cloud SaaS Scale) |
-| **Core AI Platform** | Google Gemini Interactions API (`gemini-4-hydrogen`, `gemini-nano-banana-2.1`, `gemini-omni-1.2-flash`, `gemini-3.8-flash-tts`) |
+| **Document Version** | v2.3 — Continuity-First AI Film Studio with 26-Skill Gemini Director Engine |
+| **Deployment Target** | Local Studio + Private Google Cloud Run (Vertex AI ADC + Private GCS Media Vault) |
+| **Core AI Stack** | `gemini-4-hydrogen` (Planner, Reference Analyzer, Vision & Clip QA), `gemini-3-pro-image` / Nano Banana Pro (Style & Asset Images), `gemini-omni-1.2-flash` (3s–15s Reference-to-Video), `gemini-3.8-flash-tts` (Locked Narrator Audio) |
+| **Skills Library** | **26 Uniform Gemini Skills**: 16 Core Craft Skills (`skills/core/`) + 10 Genre/Format Playbooks (`skills/playbooks/`) |
 
 ---
 
-## 1. Strategic Context
+## 1. Product Overview
 
-### 1.1 Market Inflection Point
-Modern generative video models (`gemini-omni-1.2-flash`) and reference-conditioned image models (`gemini-nano-banana-2.1`) have crossed the visual quality threshold required to produce broadcast-grade stylized short films—felt stop-motion fables, illustrated historical mini-docs, animated explainers, and brand stories—without a traditional animation studio.
+### 1.1 Vision & Mission
+**StoryCraft** is a continuity-first, 5-stage AI film studio that turns a single-sentence story premise into a cohesive, narrated, publication-ready short film (30s–180s) — complete with locked visual, temporal, and audio direction, visually verified single-perspective cast/props/sets, structured video direction, stitched MP4 + SRT export, and portable film backup/recovery.
 
-Yet **cohesive multi-scene storytelling remains painfully broken**. Generating one impressive 10-second clip is easy; generating an 8-scene, 75-second story with one consistent art style, recognizable recurring characters, clean props, accurate physical actions, and a unified narrator voice requires an exhausting, brittle manual workflow.
+### 1.2 Strategic Context: The Continuity & Director's Intent Gap
+Modern generative video and image models (`gemini-omni-1.2-flash` and `gemini-3-pro-image` / Nano Banana Pro) have crossed the quality bar for stylized animation, historical mini-docs, claymation explainers, Vox-style motion essays, anime action sagas, and brand/app promos. Yet producing a **cohesive, emotionally engaging multi-scene film** remains painfully broken:
+- Generating one standalone 10-second clip is easy; directing an 8-scene, 60–90 second story with one consistent visual medium, recognizable recurring characters, subtle human acting, grounded motion physics, clean props, deliberate camera motion, and a single narrator voice currently requires duct-taping LLM chat windows, raw prompt libraries, image generators, video generators, and external video editors.
+- Workflow wrappers alone only reduce clicks — they still produce generic, melodramatic, clone-prone clips when prompts lack real film craft. Creators burn expensive video credits discovering defects that a real film crew would prevent before rolling camera.
 
-### 1.2 The Orchestration & Continuity Gap
-As demonstrated in *AI Madame's* King Arthur and Montgolfier Brothers films, creators today must manually duct-tape an LLM chat window (Claude) to a generative studio (Google Flow):
-- They maintain fragile prompt instructions in `.skill`/`.zip` files pasted into fresh chats.
-- They copy-paste 20–40 prompts by hand across two browser tabs.
-- They manually attach a master Style Key image to every character, prop, and location generation.
-- They manually download every generated asset and re-upload them back into an LLM to catch subtle defects before video generation.
-- They manually `@`-tag assets and re-select the narrator voice on every single scene.
-- They export isolated 10-second clips and stitch/mix the movie elsewhere.
-
-### 1.3 Strategic Thesis & Competitive Moat
-**Text-to-video generation is rapidly commoditizing; visual continuity, credit efficiency, and production orchestration are where durable product value lives.**
-
-StoryCraft does not compete with raw single-clip generators or heavy NLE timeline editors (Premiere/DaVinci). It owns the **AI Pre-Production & Continuity-First Production Studio** layer:
-1. **Left-Shifting Quality Assurance**: Catching story flaws, archetype drift, and asset defects *before* video generation reduces wasted video credits by an order of magnitude.
-2. **Compounding Failure Rulebook (Data Moat)**: Every generation failure caught by the creator or Vision QA is distilled into a structured, reusable guardrail rule that compiles automatically into future prompts—turning personal trial-and-error into institutional creative memory.
-3. **Asset Continuity Graph**: Treating the Style Key, Characters, Props, Locations, and Scenes as first-class linked objects (rather than ephemeral chat messages) enables deterministic asset-to-scene binding, automatic 6-reference budget validation, and 1-click surgical regeneration.
+### 1.3 Core Product Thesis & Differentiation
+Raw single-clip generation is rapidly commoditizing; **encoded Director's Intent, pre-production continuity, left-shifted QA, and credit efficiency** are where durable value lives. StoryCraft differentiates on four pillars:
+1. **Three-Pillar Style Lock (Step 2)**: Separates film direction into **Visual** (look, medium, palette), **Temporal** (camera movement, motion cadence, pacing), and **Audio** (narrator voice, delivery style via native `SpeechMetadata`, score, soundscape) — each definable via prompt, reference image, reference video, or shared video, with multimodal Style DNA auto-extraction.
+2. **Embedded 23-Skill Gemini Director Engine (`skills/core/` + `skills/playbooks/`)**: Operationalizes **13 Core Craft Skills** (mirroring real film crew departments — acting, two-character blocking, camera direction, virtual multicam, complex motion physics, causal physics & rigid world-lock, video edit/swap, single-perspective asset craft, storyboard planning, reference DNA extraction, music/lip-sync timing, Omni direction, and axis QA) plus **10 Selectable Genre/Format Playbooks** directly into software prompts instead of fragile copy-paste templates.
+3. **Deterministic 4-Part Video Prompt Compiler (`REFERENCES` → `SEQUENCE` → `EACH SHOT` → `SOUND`)**: Compiles every video prompt with ordinal natural-language reference binding, shot organization, per-shot start/action/end cues, chronological diegetic sound design, and persistent failure-prevention guardrails.
+4. **Left-Shifted Axis QA, Single-Perspective Enforcement & Cross-Scene Continuity**: Catches multi-view cutaways, stray figures, style drift, and archetype collapse at the cheap image stage (Step 3), audits rendered clips frame-by-frame (Step 4), hands observed end-frame truth from Scene N to Scene N+1, verifies scene junctions before final stitching (Step 5), and preserves complete project snapshots via **Save & Recover Film**.
 
 ### 1.4 North Star & Success Metrics
 
-| Metric | Baseline (Manual LLM + Flow) | StoryCraft MVP Target |
+| Metric | Manual Multi-Tool Baseline | StoryCraft Target |
 |---|---|---|
-| **First-Try Scene Acceptance Rate** | ~30–45% (frequent prompt/action retries) | **≥ 75%** via baked-in Failure Rulebook + Asset QA |
-| **Pre-Video Defect Catch Rate** | Manual (frequently missed until video renders) | **≥ 85%** of stray-subject / drift defects caught at Stage 3 Vision QA |
-| **Time to Produce a 60–90s Story Film** | 3–5 hours (30–50 copy-pastes + external stitch) | **< 25 minutes** end-to-end inside one studio |
-| **Narrator Voice Consistency** | Fragile (manual voice pick per clip; acoustic drift) | **100%** identical voice via locked `gemini-3.8-flash-tts` track |
-| **Manual Context Switches** | 30+ switches across Chat, Flow, and NLE | **0** (single unified studio) |
+| **First-Try Scene Acceptance Rate** | ~30–45% (frequent prompt/action retries) | **75%+** via 23 Gemini Skills + 4-Part Compiler + Rulebook |
+| **Pre-Video Asset Defect Catch Rate** | Manual (often missed until video renders) | **90%+** caught inline at Step 3 Axis Vision QA |
+| **End-to-End Time for a 60–90s Film** | 3–5 hours across 3–4 tools | **Under 25 minutes** inside one unified studio |
+| **Narrator Voice Consistency** | Fragile (timbre drift across independent clips) | **100%** identical voice via locked `gemini-3.8-flash-tts` + `SpeechMetadata` |
+| **Manual Context Switches** | 30+ switches across Chat, Flow, and NLE | **0** (single continuous 5-stage workspace with Save/Recover) |
 
 ---
 
 ## 2. User Personas
 
-### Persona A: Solo AI Storyteller & Visual Creator ("Nova") — **SELECTED PRIMARY PERSONA**
-- **Profile**: Independent YouTube, Instagram Reels, and TikTok creator producing 45s–3m stylized short films (fables, historical micro-docs, mythology, cozy felt/claymation/watercolor stories). Technically comfortable with AI prompts, not a traditional 3D/VFX animator.
-- **Goals**: Ship visually unforgettable, cohesive story films weekly; establish a signature aesthetic; minimize wasted API/generation credits; stay in creative director flow instead of fighting tooling.
-- **Frustrations**: Burning credits on bizarre prompt failures; tedious copy-pasting between chat and video UIs; noticing a ruined asset only after generating 3 scenes; choppy voice shifts between clips.
-- **Willingness to Adopt**: Very high; already hacks together multi-tool workflows and shares finished films publicly (built-in word-of-mouth loop).
+### 2.1 Primary Persona: Solo AI Storyteller & Visual Creator ("Nova")
+- **Profile**: Independent YouTube, Reels, and Shorts creator making 45s–3m stylized short films (fables, craft storybooks, anime sagas, comic sequences, historical micro-docs, visual essays, serialized microdramas). Fluent in creative direction and AI tools, not a traditional 3D/VFX studio.
+- **Goals**: Ship memorable, cohesive multi-scene films weekly; maintain a signature look across every character and set; protect API/generation budgets by getting usable clips on Take 1; iterate surgically when one beat misses.
+- **Frustrations**: Burning credits on bizarre prompt failures; style drifting between characters and props; moonwalking motion or identity swaps in two-character scenes; losing emotional subtlety to robotic AI acting; jarring cuts between scenes.
+- **Why Primary Beachhead**: Highest weekly production volume, acute credit sensitivity, exact workflow fit, and organic distribution through published films.
 
-### Persona B: Indie Brand & Growth Marketer ("Maya")
-- **Profile**: Founder or lean marketing producer creating stylized 60s founder stories, product origin narratives, and social ad campaigns without a \$25k animation agency budget.
-- **Goals**: Strict brand-palette adherence, clean product/prop depiction without hallucinated people, fast iteration on voiceover copy without re-rendering video.
-- **Frustrations**: Brand style inconsistency across shots; inability to tweak one narrator sentence without redoing the entire video clip.
+### 2.2 Secondary Persona: Indie Brand & Growth Marketer ("Maya")
+- **Profile**: Startup founder or lean creative marketer producing 15s–60s founder stories, tactile product showcases, app/UI launch trailers, and beat-synced social ads without a $25k animation agency budget.
+- **Goals**: Strict visual brand consistency; sharp flat-screen UI legibility and clean hero product renders without hallucinated people or duplicated props; fast narration copy edits without re-rendering video clips.
+- **Frustrations**: Brand palette drift; distorted product proportions or gibberish UI text; needing an external editor just to align voiceover and music ducking.
 
-### Persona C: Educator & Interactive Story Author ("David")
-- **Profile**: History/science educator, curriculum designer, or children's author turning lessons and illustrated tales into engaging short films.
-- **Goals**: Historical/factual costume accuracy (no "Santa Claus" kings), clear on-screen date/term cards (`"France, 1782"`), calm and consistent storytelling voice, kid-safe clean visuals.
-- **Frustrations**: Complex video software; unpredictable visual hallucinations that break educational credibility.
+### 2.3 Secondary Persona: Educator & Interactive Author ("David")
+- **Profile**: Science/history educator, curriculum designer, or children's author turning lessons and stories into claymation explainers, Vox-style paper-collage essays, faceless 2D infographic card explainers, or illustrated fables.
+- **Goals**: Factually accurate visual analogies; crisp, readable, correctly spelled short on-screen labels; calm, trustworthy voice continuity; zero unintended artifacts in kid-safe content.
+- **Frustrations**: Boring slideshow pacing; misspelled AI text; complex editing software; historical figures collapsing into cartoonish tropes (e.g., kings turning into Santa Claus).
 
-### Persona D: Agency Creative Director / Pitch Producer ("Elena")
-- **Profile**: Builds animated mood reels and concept storyboards for client pitches under 24-hour turnarounds.
-- **Goals**: Lock one art direction quickly, show consistent characters across 6–10 beats, swap a single beat on client feedback.
-- **Frustrations**: Reprompting from scratch when one scene changes; no structured storyboard-to-asset traceability.
-
-### Why Persona A ("Nova" — Solo AI Storyteller) Is the Beachhead
-1. **Highest Pain Intensity & Frequency**: Produces full multi-scene films every week and feels every wasted credit directly out of pocket.
-2. **Exact Workflow Match**: The transcript documents Nova's exact mental model (1-liner intake → roadmap → Style Key → character/prop/location assets → QA → scene generation → consistent narration → finished cut).
-3. **Natural Expansion Path**: Solving continuity, Vision QA, audio-first pacing, and failure guardrails for Persona A solves 90% of Personas B, C, and D simultaneously—while Persona A's public films create organic demand.
+### 2.4 Secondary Persona: Agency Creative Director / Pitch Producer ("Elena")
+- **Profile**: Builds animated mood reels, pitch animatics, and multi-variant concept proofs for clients under 24-hour deadlines.
+- **Goals**: Upload a client's reference image or mood video to lock visual and temporal direction immediately; inspect and tweak exact prompts; swap one scene beat or save/restore project snapshots on client feedback without rebuilding the whole reel.
+- **Frustrations**: Opaque black-box generation where prompts can't be inspected; redoing an entire pitch deck's visuals when art direction shifts.
 
 ---
 
-## 3. Pain Points Analysis (Grounded Directly in the Transcript)
+## 3. User Needs & Pain Points
 
-Every pain point below maps directly to concrete friction observed in the *AI Madame* transcript:
-
-| ID | Pain Point | Evidence from Transcript | Root Cause | Product Solution |
-|---|---|---|---|---|
-| **PP-01** | **Archetype Collapse & Visual Clichés** | *"My wise old king came out looking straight up like Santa Claus."* (1:31) | Vague semantic labels ("wise old king") bias image/video models toward dominant visual stereotypes. | **Anti-Archetype Specificity Rules** in Stage 1 Asset Bible & Prompt Compiler force concrete period garment, crown, silhouette, and palette details. |
-| **PP-02** | **Static End-States Instead of Physical Action** | *"Arthur was supposed to actually pull the sword from the stone, but instead, he's just casually standing there holding it in front of everyone."* (1:42) | Describing the narrative outcome instead of time-phased physical motion yields posed, static video clips. | **Action-Progression Compiler Rule** rewrites scene prompts into time-coded kinetic beats (`[0-3s]`, `[3-7s]`, `[7-10s]`) describing muscles, grip, tension, and movement. |
-| **PP-03** | **High Credit & Time Burn on Late Failures** | *"Every failure burns credits and time."* (1:51) | Failures are discovered only after paying for expensive video generation instead of at cheap planning/image stages. | **Left-Shifted Stage Gates**: Editable blueprint approval + locked Style Key + automated Image Vision QA *before* Stage 4 video generation, plus 720p preview vs 1080p/4K final render. |
-| **PP-04** | **Silent Asset Contamination ("Ghost Characters")** | *"The royal balloon had tiny passengers in the basket. If I kept them, they could show up in scenes where they don't belong."* (4:33) | Prop and location reference images occasionally hallucinate unwanted tiny people or background artifacts that bleed into every downstream scene referencing that asset. | **Automated Vision QA Inspector (`gemini-4-hydrogen`)** checks every generated prop/location/character image for unintended subjects, flags the exact defect, and provides a 1-click auto-patched regeneration prompt. |
-| **PP-05** | **Tedious Manual Asset QA Round-Trips** | *"Now I go back to Claude and upload all my assets so it can check them."* (4:33) | No integrated visual inspection inside the generation workspace; creator must export, switch apps, upload 10–15 files, and read text feedback manually. | Vision QA runs automatically inline on every Asset Card the moment `gemini-nano-banana-2.1` returns an image, showing `PASS` / `WARN` / `FAIL` badges directly in the UI. |
-| **PP-06** | **Style Drift Across Cast & Sets** | *"One key image locks in the look and colors for the whole film... Every character is generated the same way. The style image attached, one prompt per character."* (2:58, 3:41) | Forgetting to attach the Style Key or varying style phrasing causes characters and locations to clash visually. | **Locked Master Style Key** is automatically bound as Reference #1 in every Stage 3 `gemini-nano-banana-2.1` asset call and every Stage 4 `gemini-omni-1.2-flash` scene call. |
-| **PP-07** | **Manual Copy-Paste & `@`-Tagging Fatigue** | *"Paste it right in... tag the assets by typing `@` and picking each one from the list... I made every scene the exact same way."* (3:10, 5:03, 5:46) | Workflow is split across an LLM chat window and a separate video UI with no shared project state. | **Unified Project Graph**: Each scene stores its linked asset IDs (`max 5 + Style Key = 6`) and auto-uploads/binds them via Gemini Files API (cached for 48h) with natural-language order bindings. |
-| **PP-08** | **Fragile Narrator Voice Consistency** | *"Open the voice and pick one narrator voice from the list. Use the same voice for every scene so the narration sounds like one storyteller."* (5:16) | Remembering to re-pick voice settings per clip is error-prone, and independent video clips still drift in acoustic timbre/cadence; editing one word forces regenerating the whole video clip. | **Project-Locked `gemini-3.8-flash-tts` Narrator**: One locked voice + style metadata generates all narration WAVs; Omni Flash renders ambient SFX/music only (`No dialogue/narration`), mixed cleanly with ducking. |
-| **PP-09** | **Pacing & Spoken-Duration Mismatches** | *"Custom pacing templates... set the duration to 10 seconds... Every scene, the exact voiceover lines and the text on screen."* (2:05, 2:44, 4:55) | Hardcoding 10s clips without measuring actual voiceover duration causes rushed narration, awkward dead air, or clipped sentences. | **Audio-First Pacing Engine**: Generates TTS narration *first*, measures exact WAV duration `T_audio`, and auto-sets scene video length to `clamp(ceil(T_audio + 1.0), 3, 15)` seconds (editable by creator). |
-| **PP-10** | **Brittle Prompt-Skill Packaging & Setup** | *"Just rename `.skill` to `.zip`, unpack it, and paste those contents right into your prompt."* (2:19) | Creative workflow logic, pacing templates, and failure logs are trapped in static markdown files instead of structured software state. | **First-Class Failure Rulebook & Pacing Templates** stored in SQLite, editable in the UI, versioned per workspace, and automatically injected by the Prompt Compiler. |
-| **PP-11** | **No Compounding Learning Loop** | *"I documented each mistake, built the fixes into one skill, and now they work first try."* (1:51) | Most creators never systematically log failures back into reusable rules, repeating mistakes across projects. | **Reject-and-Learn Loop**: Rejecting any clip lets the user describe *"What went wrong?"*; Gemini patches that scene AND proposes a generalized rule to save into the global Failure Rulebook. |
-| **PP-12** | **Disconnected Final Film Assembly** | *"I made every scene the exact same way, checking each one before moving on. Now, let's sit back and watch the result together."* (5:46) | Generated clips are isolated files; creators still need an external editor to concatenate clips, level audio, add crossfades, and export subtitles. | **Built-In Stage 5 Film Assembler** concatenates approved clips, mixes locked narrator audio over ducked ambient SFX, generates `.srt` subtitles, and exports one finished MP4. |
-
----
-
-## 4. Critical User Journeys (CUJs)
-
-### CUJ 1: Idea to Approved Production Blueprint (Stage 1)
-- **Trigger**: Creator opens StoryCraft and clicks **New Film**.
-- **Flow**:
-  1. Creator enters a 1-line story premise (e.g., *"The Montgolfier brothers invent the hot air balloon in 1782 France"*), picks target length (`60s`), audience (`All ages`), aspect ratio (`16:9`), and pacing template (`Historical Mini-Doc`).
-  2. Studio runs an **Adaptive Clarifier** (`gemini-4-hydrogen`) that asks only 3–4 focused questions (visual medium/texture, color mood, narrator persona/tone) rather than an overwhelming form.
-  3. Creator answers (or selects quick chips like *"Handcrafted wool felt stop-motion"*, *"Warm candlelit parchment & royal blue"*, *"Warm storybook narrator"`).
-  4. Studio generates a complete **Director Blueprint**: Style Bible, Cast & Set Asset Bible (Characters, Props, Locations), and Scene-by-Scene Storyboard (narration, on-screen text, active assets ≤ 5, action beats, ambient audio).
-  5. Creator skims the roadmap, tweaks two narration lines and removes one redundant location, and clicks **Approve Blueprint**.
-- **Outcome**: Complete, coherent production plan locked before spending a single image or video credit.
-
-### CUJ 2: Locking World Aesthetic via Master Style Key (Stage 2)
-- **Trigger**: Creator enters Stage 2 with an approved Style Bible.
-- **Flow**:
-  1. Studio pre-populates the Master Style Key prompt incorporating texture, lighting, lens depth, and color palette.
-  2. Creator clicks **Generate Style Key** (`gemini-nano-banana-2.1`, `16:9`).
-  3. Creator inspects the generated hero image. If lighting feels too cold, creator tweaks one phrase (or uploads a personal reference image) and regenerates.
-  4. Creator clicks **Lock Style Key**.
-- **Outcome**: A canonical Style Key image is pinned as the visual anchor for all downstream characters, props, locations, and scenes.
-
-### CUJ 3: Consistent Cast & Set Foundry with Automated Vision QA (Stage 3)
-- **Trigger**: Style Key is locked; Stage 3 displays asset cards grouped by **Characters**, **Props**, and **Locations**.
-- **Flow**:
-  1. Creator clicks **Generate All Assets** (or generates cards individually). Each asset is created via `gemini-nano-banana-2.1` using the locked Style Key as reference.
-  2. Immediately upon image completion, **Automated Vision QA** (`gemini-4-hydrogen`) inspects each asset side-by-side with the Style Key.
-  3. **Exception Recovery (The "Balloon Basket" Catch)**: The *Royal Blue Balloon* prop card comes back flagged **`FAIL` — Stray People Detected**: *"Two tiny human figures appear inside the wicker basket; they may bleed into animal-only scenes."*
-  4. The card automatically displays a **Suggested Prompt Patch** (`"completely empty wicker basket with no people, no passengers, no silhouettes"`).
-  5. Creator clicks **Auto-Patch & Regenerate**. The regenerated balloon passes Vision QA (`PASS`).
-  6. Creator reviews all green cards and clicks **Approve Asset Library**.
-- **Outcome**: Every character, prop, and location shares one world aesthetic and is verified clean before video generation begins.
-
-### CUJ 4: Audio-First Scene Production & Review (Stage 4)
-- **Trigger**: Asset Library is approved; creator opens Stage 4 Scene Studio.
-- **Flow**:
-  1. Creator locks the project's single **Narrator Voice** (e.g., `Charon` / `Kore`, tone: *"warm, measured storybook narrator"*) and clicks **Generate All Voiceovers** (`gemini-3.8-flash-tts`).
-  2. Studio plays back each WAV and automatically computes optimal clip duration (`3s`–`15s`, e.g., `8s` for a short beat, `11s` for a longer beat) so narration never clips.
-  3. For each scene, the **Prompt Compiler** automatically binds `[Style Key, active Characters, active Props, Location]` (enforcing `≤ 6` images) in natural-language order and applies all active Failure Rules (time-coded physical motion, anti-archetype descriptors, `"No dialogue/narration"`, exact on-screen text).
-  4. Creator previews the compiled prompt (editable if desired) and clicks **Generate Scene** (or **Generate Batch**, `720p` draft or `1080p` final) powered by `gemini-omni-1.2-flash`.
-  5. Creator watches each scene synced with its narrator track and marks passed scenes **Approved**.
-- **Outcome**: Scenes render cleanly on the first attempt with synced pacing and guaranteed asset continuity.
-
-### CUJ 5: Failure Recovery & Compounding Rulebook Learning (Stage 4 Loop)
-- **Trigger**: A generated scene exhibits an unwanted artifact (e.g., a character holds a sword statically instead of pulling it upward).
-- **Flow**:
-  1. Creator clicks **Report Issue & Regenerate** on that scene card and types: *"Arthur is just standing holding the sword instead of pulling it out of the stone."*
-  2. `gemini-4-hydrogen` analyzes the issue, rewrites that scene's action beats with explicit kinetic progression (`[0-3s] grips hilt with both hands, knees braced... [3-7s] leans back, blade slides smoothly upward out of stone...`), and drafts a generalized **Failure Rule** (*Category: Action*).
-  3. Creator toggles **"Save rule to global Failure Rulebook"** and clicks **Regenerate Scene**.
-- **Outcome**: Only that one scene is re-rendered (other scenes untouched), and the Failure Rulebook permanently protects future scenes and projects from the same mistake.
-
-### CUJ 6: Final Cut Assembly & Export (Stage 5)
-- **Trigger**: All scenes are approved.
-- **Flow**:
-  1. Creator opens Stage 5 **Filmstrip Timeline**, previews the full sequence end-to-end, adjusts ambient audio ducking (`-14 dB` under narrator voice), chooses transition style (hard cut or `0.3s` crossfade), and toggles optional `.srt` captions.
-  2. Creator clicks **Assemble Final Film**.
-  3. Backend stitcher concatenates approved clips, aligns and mixes the unified TTS voiceover track over ducked ambient audio, and outputs a finished MP4 + `.srt`.
-  4. Creator watches the final film inline and clicks **Download MP4**.
-- **Outcome**: Publication-ready film produced end-to-end inside one studio.
-
----
-
-## 5. Prioritized Features & Scope
-
-### P0 — MVP (Built in This Workspace)
-| Feature | Solves Pain Points | Description |
-|---|---|---|
-| **F1. Story Intake & Adaptive Clarifier** | PP-03, PP-09 | 1-liner premise + pacing templates + targeted follow-up questions → editable JSON StoryBlueprint. |
-| **F2. Master Style Key Studio** | PP-06 | Generate, iterate, upload, and lock 1 master Style Key image via `gemini-nano-banana-2.1`. |
-| **F3. Asset Foundry (Characters / Props / Locations)** | PP-01, PP-06 | Style-Key-conditioned asset generation (`gemini-nano-banana-2.1`) with custom upload override and versioning. |
-| **F4. Automated Multimodal Vision QA Gate** | PP-04, PP-05, PP-01 | `gemini-4-hydrogen` inspects every asset against the Style Key for stray people, archetype drift, style mismatch, and framing—returning `PASS`/`WARN`/`FAIL` + 1-click auto-patched prompt. |
-| **F5. Living Failure Rulebook & Prompt Compiler** | PP-01, PP-02, PP-07, PP-10, PP-11 | Persistent editable Failure Rulebook + deterministic Omni 1.2 Flash prompt compiler (6-ref cap enforcement, natural-language image binding, time-coded action rules, clean sonic bed directive). |
-| **F6. Audio-First Locked Narrator (`gemini-3.8-flash-tts`)** | PP-08, PP-09 | Single locked project narrator voice, per-scene WAV generation, exact duration measurement, automatic video duration recommendation (`3s`–`15s`). |
-| **F7. Scene Video Production & Reject-to-Learn Loop** | PP-02, PP-03, PP-07, PP-11 | `gemini-omni-1.2-flash` R2V generation via Interactions API + 48h Files API URI caching, live SSE job progress, per-scene review, and issue-to-rulebook regeneration. |
-| **F8. Timeline & Final Film Assembler** | PP-12 | Visual filmstrip timeline, narrator + ducked ambient SFX mixing, `.srt` subtitle export, and 1-click MP4 stitch via embedded PyAV (zero shell calls). |
-| **F9. Zero-Spend Mock / Dry-Run Mode** | PP-03 | Full interactive simulation of all 5 stages (including a simulated Vision QA catch & auto-patch loop!) without burning API credits until a live GCP project or `GEMINI_API_KEY` is configured. |
-| **F10. Turnkey GCP Cloud Stack** | PP-03, PP-07 | Supports GCP Vertex/Enterprise ADC (zero API keys needed) or GCP Secret Manager, private uniform-access GCS Media Vault (`gs://<project>-storycraft-media`), least-privilege Service Account bootstrap (`setup_gcp.sh`), and private Cloud Run deployment (`deploy_cloudrun.sh`). |
-
-### P1 — Fast Follow (Post-MVP)
-- **Scene-Level Video QA**: Automated multimodal inspection of generated MP4 clips (checking action completion, text spelling accuracy, and visual continuity).
-- **Bespoke Full-Film Score (`lyria-3.5`)**: Generate a continuous instrumental soundtrack matching scene mood markers so music flows seamlessly across cuts.
-- **Custom Narrator Voice Design (`client.voices.create`)**: Design and save custom brand/storyteller voice personas in `gemini-3.8-flash-tts`.
-- **Two-Frame Keyframe Transitions & Video Extensions**: Leverage Omni 1.2 Flash `--first-frame`/`--last-frame` and `previous_interaction_id` for seamless 20–30s continuous camera sequences.
-- **Calibrated Fast QA Gate (`gemini-decision-1`)**: Ultra-fast zero-output-token pass/fail triage for high-volume batch runs before invoking full descriptive diagnosis.
-
-### P2 — Cloud SaaS Scale
-- Multi-user OAuth 2.0 / OIDC + Cloud IAP + workspace teams + RBAC + credit/cost estimator ledger per scene before generation.
-- Cloud SQL (PostgreSQL) + Cloud Tasks async render farm for multi-tenant concurrency.
-- Shareable client review links with timestamped comments and community Failure Rulebook packs.
-
----
-
-## 6. Functional & Technical Architecture
-
-### 6.1 Functional Module & Data Flow Diagram
-
-```mermaid
-flowchart TB
-    subgraph UI["StoryCraft Web Frontend (Zero-Build SPA, Strict CSP, Zero innerHTML)"]
-        V1["Stage 1 View\nIntake Chat & Storyboard Editor"]
-        V2["Stage 2 View\nMaster Style Key Lock"]
-        V3["Stage 3 View\nAsset Foundry & Vision QA Cards"]
-        V4["Stage 4 View\nScene Studio, TTS & Rulebook"]
-        V5["Stage 5 View\nTimeline Mixer & MP4 Export"]
-    end
-
-    subgraph CORE["FastAPI BFF & Orchestration Layer (Local 127.0.0.1 or Private Cloud Run)"]
-        SEC["Security Middleware\nSession Cookie, CSRF, Rate Limit, Headers"]
-        PLAN["Planner Service\nClarifier + Pacing Templates + Blueprint"]
-        FOUNDRY["Asset Foundry\nStyle-Key Conditioning + Version Control"]
-        VQA["Vision QA Engine\nDefect Checklist + Auto-Patcher"]
-        COMP["Prompt Compiler\nFailure Rulebook + 6-Ref Enforcer + NL Binding"]
-        SCENE["Scene Studio\nAudio-First TTS Sizing + R2V Dispatch"]
-        ASM["Film Assembler\nPyAV H.264/AAC Stitch + Audio Ducking + SRT"]
-        JOBS["Async Job Runner + SSE Pub/Sub"]
-    end
-
-    subgraph GCP["Storage, Secrets & Persistence (Local Dev <-> GCP Cloud)"]
-        DB[("SQLite Repository\nProjects, Assets, Scenes,\nFailure Rules, Jobs, File Cache")]
-        VAULT[("Private Media Vault\nLocal Vault OR Private GCS Bucket")]
-        SM["GCP Secret Manager\nSession Signing & Optional API Key"]
-    end
-
-    subgraph MODELS["Google Gemini Interactions API (Vertex/Enterprise ADC or API Key)"]
-        M_G4["gemini-4-hydrogen\nPlanning + Vision QA + Rule Synthesis"]
-        M_NB["gemini-nano-banana-2.1\nStyle Key + Reference-Fused Assets"]
-        M_TTS["gemini-3.8-flash-tts\nSingle Locked Narrator WAV"]
-        M_OMNI["gemini-omni-1.2-flash\n3s-15s R2V Clips (<=6 Ref Images)"]
-        M_FILES["Gemini Files API\n48h Cached Reference URIs"]
-    end
-
-    V1 & V2 & V3 & V4 & V5 <-->|"JSON + SSE (CSRF Protected)"| SEC
-    SEC --> PLAN & FOUNDRY & SCENE & ASM & JOBS
-    SEC -.->|"Signing Secret"| SM
-    PLAN --> M_G4
-    FOUNDRY --> M_NB
-    FOUNDRY --> VQA
-    VQA --> M_G4
-    SCENE --> M_TTS
-    SCENE --> COMP
-    COMP --> M_OMNI
-    SCENE --> M_FILES
-    ASM --> VAULT
-    PLAN & FOUNDRY & VQA & COMP & SCENE & JOBS <--> DB
-    FOUNDRY & SCENE & ASM <--> VAULT
-```
-
-### 6.2 Model-to-Business-Problem Technical Decisions
-
-| Business Problem | Chosen Model / Engine | Why This Model Solves It Best | Alternatives Considered & Tradeoffs |
+| ID | User Need | Core Pain Point | StoryCraft Product Solution |
 |---|---|---|---|
-| **Interactive Story Intake, Structured Blueprints & Rule Synthesis** | **`gemini-4-hydrogen`** (Interactions API, `response_format` JSON schema) | 1M context window + fast balanced latency + strong structured JSON adherence for interactive planning loops; supports `previous_interaction_id` for stateful intake clarification. | `gemini-4-carbon` is deeper but slower/costlier for interactive chat; `gemini-3.5-flash-lite` is cheaper but weaker at complex narrative pacing and subtle visual continuity rules. |
-| **Automated Asset Vision QA & Prompt Patching** | **`gemini-4-hydrogen`** (multimodal: Style Key + Candidate Asset) | Needs *both* visual defect detection (catching tiny stray figures in a basket) *and* concrete natural-language reasoning to produce a targeted prompt patch. Comparing two images side-by-side catches style drift immediately. | `gemini-decision-1` gives calibrated yes/no probabilities at 0 output tokens (great P1 pre-filter at scale), but cannot generate an actionable prompt patch by itself. |
-| **Master Style Key & World-Consistent Cast/Set Assets** | **`gemini-nano-banana-2.1`** | Native multi-image reference fusion (up to 14 reference images) directly solves world cohesion: passing the locked Master Style Key produces characters, props, and locations sharing the exact felt/lighting/color DNA at `1K`/`2K` and `16:9`/`9:16`. | Legacy `imagen-*` / `gemini-3.1-flash-image` are shut down or lack Nano Banana 2.1's expanded 131k context and multi-image fidelity; `gemini-3-pro-image` can be offered as an optional high-detail toggle. |
-| **100% Consistent Narrator Voice & Pacing Accuracy** | **`gemini-3.8-flash-tts`** | Guarantees identical narrator voice identity across every scene, emits native `audio/wav` with expressive `speech_metadata` style control, and decouples script tweaks from expensive video re-generation. Measuring WAV length first solves clip-duration guesswork. | Relying solely on `gemini-omni-1.2-flash` native narration causes subtle voice timbre/cadence drift across independent clips and requires regenerating entire video clips if one word changes. |
-| **Multi-Asset Coherent Scene Video Generation** | **`gemini-omni-1.2-flash`** (Interactions API + Files API) | Supports Reference-to-Video with up to **6 reference images** (1 Style Key + up to 5 scene assets), variable **3s–15s** duration matching real TTS audio, crisp diegetic/on-screen text (`"France, 1782"`), `720p`/`1080p`/`4k`, natural-language image binding, and turn-by-turn edits via `previous_interaction_id`. | Older `veo-*` and `gemini-omni-1.1-flash` are deprecated/shut down or lack 3s–15s flexibility and 6-image R2V across 15s clips. |
-| **Final Multi-Scene Movie Assembly & Audio Ducking** | **PyAV (`av`, embedded libav/FFmpeg)** | Deterministic H.264/AAC concatenation, smooth visual/audio crossfades, precise narrator-over-ambient ducking (`-14 dB`), and `.srt` export running completely in-process with zero shell subprocesses and zero external FFmpeg install requirements. | External FFmpeg CLI adds OS binary and command-injection surface; browser-only WebCodecs/MediaRecorder is fragile for reliable multi-track MP4 muxing. |
-| **Private Media Vault, Auth & Cloud Deployment** | **GCP Vertex/Enterprise ADC + Secret Manager + Private GCS + Cloud Run** | Eliminates static API keys via Application Default Credentials (`storycraft-runner` least-privilege Service Account), enforces private uniform-access GCS media storage, and runs privately behind Cloud Run TLS (`__Host-storycraft_sid` cookies). | Hardcoded local API keys and local-only disk storage break team sharing and leak credentials on deployment. |
+| **UN-01** | **Plan before spending credits** | Jumping straight from a 1-line idea to video generation wastes credits on incoherent pacing and missing assets. | **Step 1 Story & Playbook Intake** (14 selectable pacing templates, including 10 Gemini skill playbooks) generates a full editable Storyboard, Style Guide, and Cast/Prop/Set list before generating any media. |
+| **UN-02** | **Control look, motion, and sound independently** | Creators know what a film should look like, move like, and sound like — sometimes via text, sometimes via a reference image or video — and want to iterate until satisfied. | **Step 2 Minimal 3-Card Style Setup** (Visual, Temporal, Audio) supports prompts, image uploads, video uploads, 1-click shared Visual+Temporal video, audio uploads, and unlimited regeneration. |
+| **UN-03** | **Keep every character, prop, and set in one visual world** | Characters and sets drift into mismatched rendering mediums or combine incompatible views (e.g., exterior + cutaway interior) in a single reference image. | **Step 2 → Step 3 Strict Visual Conditioning + 1-Image = 1-Perspective Auto-Split** anchors every asset on Step 2 Visual Style, auto-splits dual-view needs into separate single-view assets, and flags stale assets for 1-click **Regenerate All**. |
+| **UN-04** | **Organize and inspect production assets effortlessly** | Flat unsorted grids of 10+ characters, props, and locations are hard to scan, and hidden prompts or opaque models make debugging impossible. | **Categorized Step 3 Gallery** grouped into **Cast**, **Props**, and **Sets & Locations** with filter pills, scene usage badges, `Split into 2 Views`, clean non-duplicate prompt editing, and per-stage Gemini model badges across all 5 stages. |
+| **UN-05** | **Catch defects before expensive video generation** | Tiny stray people inside prop references, cutaway composites, or warped hands silently contaminate every downstream video scene. | **Inline Axis Vision QA (`gemini-4-hydrogen`)** automatically audits every asset across Identity, Style, Single-Perspective Framing, and Stray Figures with 1-click **Fix & Regenerate** or **Split into 2 Views**. |
+| **UN-06** | **Consistent voice and exact clip pacing** | Re-selecting voices per clip causes timbre drift; raw style prefixes get spoken aloud; re-voicing rendered clips can break video timing. | **Audio-First Locked Narrator (`gemini-3.8-flash-tts`)** passes style direction cleanly via native `SpeechMetadata`, auto-sizes new clips (`3s`–`15s`), and supports duration-safe batch re-voicing of already-rendered scenes. |
+| **UN-07** | **Compound creative learning over time** | Creators repeatedly hit the same AI failure modes across projects because fixes live only in fleeting chat history. | **Reject-and-Learn Failure Rulebook** turns every rejected clip diagnosis into a persistent guardrail automatically compiled into future scenes. |
+| **UN-08** | **Finish, save, and recover inside one studio** | Exporting loose clips to external editors adds hours of friction, and losing an in-progress film or snapshot risks costly re-renders. | **Step 5 Continuity Audit, PyAV Film Assembler & Save/Recover Film** audits junctions, mixes ducked audio + `.srt` subtitles, and archives/restores complete project bundles in GCS or portable `.zip` files. |
 
-### 6.3 Key Architectural Decisions (ADRs)
+---
 
-1. **ADR-01 — Audio-First Duration Sizing**: Instead of forcing every scene into an arbitrary 10-second box, Stage 4 generates `gemini-3.8-flash-tts` narration *before* dispatching `gemini-omni-1.2-flash`. The measured audio length + breathing room (`+1.0s` buffer, clamped to `[3, 15]`) sets the video duration automatically—eliminating cut-off sentences and awkward silences.
-2. **ADR-02 — Compiled Guardrails vs. Monolithic System Prompt**: Failure rules are stored as structured rows (`category`, `symptom`, `rule_instruction`, `enabled`) rather than a giant opaque text blob. The `PromptCompiler` deterministically injects relevant rules, enforces the 6-image Omni Flash limit, and emits exact ordered natural-language reference bindings (`"the first image..."`, `"the second image..."`) while stripping deprecated `<IMAGE_REF_N>` tags.
-3. **ADR-03 — Gemini Files API 48-Hour URI Cache**: Because the Style Key and lead characters appear in almost every scene, uploading them per scene wastes time and bandwidth. The `media_files` table caches each asset's `files/<id>` URI and expiry timestamp (refreshing proactively at 46 hours) so scene dispatch is near-instant.
-4. **ADR-04 — Local-First BFF with Clean SaaS Migration Seams**: Runs locally on Python `3.14` + FastAPI + SQLite + Zero-Build Modular SPA (`127.0.0.1:8000`) with zero Node/npm prerequisite. Every storage, database, and job boundary is abstracted behind narrow interfaces (`db.py`, `media_store`, `jobs.py`, `gemini_client.py`) so scaling to multi-tenant Cloud Run + Cloud SQL + GCS + React/Next.js requires zero rewrite of pipeline logic.
-5. **ADR-05 — Security-by-Design from Day One**: Strict BFF isolation of `GEMINI_API_KEY`, localhost-only binding, server-side local session cookie + synchronizer CSRF token, strict CSP without `unsafe-inline`, zero `innerHTML` DOM construction, parameterized SQLite queries, magic-byte-verified UUID file uploads stored outside web root, and allow-listed `shell=False` media assembly.
+## 4. Prompting Pain Points Solved by StoryCraft's 23 Skills
+
+Raw prompting of generative image and video models fails in predictable, recurring ways discovered across real production runs. StoryCraft solves **15 major prompting and filmmaking pain points** systematically through its **13 Core Craft Skills** (`skills/core/`), **10 Genre Playbooks** (`skills/playbooks/`), and deterministic prompt compilers — embedding real director's intent directly into every generation.
+
+| # | Prompting Pain Point | What Goes Wrong Without Skills | Gemini Skill(s) That Solve It | How StoryCraft Enforces the Fix |
+|---|---|---|---|---|
+| **1** | **Archetype Collapse & Generic Characters** | Vague labels (*"wise old king"*) turn into Santa Claus; generic nouns erase memorable character silhouettes. | `nano-banana-assets.md`, `storyboard-and-shot-planning.md` | Enforces concrete period silhouettes, garment fabrics/colors, and 5 immutable character DNA anchors carried verbatim across scenes. |
+| **2** | **Multi-Character Identity Swap & Blending** | Two characters sharing a scene swap hats, hairstyles, outfits, or merge into one ambiguous figure during interaction. | `two-character-blocking.md`, `ai-actor-performance.md` | Assigns exclusive visual markers, uses unique proper names instead of `he/she`, locks left/right spatial positions, and explicitly names who touches key props. |
+| **3** | **Turnaround Lineups & Dual-View Cutaway Bleed** | Asking for 4-view turnaround sheets or exterior+interior cutaways in one reference spawns duplicate actor clones or sliced-open vehicles in Omni video. | `nano-banana-assets.md`, `video-qa-continuity.md` | Enforces strict **1-Image = 1-Perspective**: single full-body character views, automatic planner splitting of exterior/interior needs into two separate assets, Vision QA `multi_perspective_detected` check, and 1-click `Split into 2 Views`. |
+| **4** | **Tabletop Box Edges & "Ghost Passengers"** | Words like *"miniature diorama"* produce desk edges and cardboard walls; hanging garments or empty vehicles spawn phantom wearers or tiny stray people. | `nano-banana-assets.md`, `video-qa-continuity.md` | Locations enforce **full-frame eye-level edge-to-edge** composition; props enforce **anti-ghosting** (*"completely empty and unoccupied, zero people, zero hands, gravity pulls empty fabric straight down"*), verified by Step 3 Axis Vision QA. |
+| **5** | **Uploaded Reference Images/Videos Fighting Text Prompts** | Uploaded visual images or motion videos collide with stale Step 1 text, diluting look or motion transfer — or copying the reference's original characters. | `reference-analyzer.md`, `video-edit-and-swap.md` | On Step 2 upload, `gemini-4-hydrogen` extracts transferable **Visual Style DNA** and **Temporal Motion DNA** while stripping original subjects; Step 3 switches to `STRICT VISUAL STYLE TRANSFER`. |
+| **6** | **Static Posed Video Clips & Overloaded Beats** | Describing outcomes (*"Arthur pulls the sword"*) creates a character statically posing; cramming 5 actions into 10s warps limbs and drops story beats. | `omni-cinematic-direction.md`, `storyboard-and-shot-planning.md` | Enforces **"one shot = one job"**, 5-second hook cadence, concrete physical verbs (`grips`, `lowers`, `lifts`), and explicit `Start frame:` → `Action:` → `Ends on:` beats inside `EACH SHOT`. |
+| **7** | **Robotic or Melodramatic Emotional Acting** | Writing emotion labels (*"she looks heartbroken"*) yields stiff, wooden, or cartoonish theatrical crying that breaks viewer empathy. | `ai-actor-performance.md` | Applies the **Ten Laws** and **Three-Phase Emotional Arc** (*Suppression → Crack → Recovery*) shifting **one facial area at a time** via quantified involuntary physiology (iris focus, eyelid droop, swallow, breath catch, single unwiped tear) with silence holding the landing. |
+| **8** | **Moonwalking Feet, Weightless Action & Crowd Drift** | Action shots glide like ice-skating, limbs morph mid-swing, and vague plurals (*"the guards"*) multiply from 3 people to 6. | `complex-motion-choreography.md` | Names explicit ground contact (`heel-to-toe strike pushing off wet stone`), matches side-profile tracking speed to subject speed, locks exact subject counts (`exactly three`), and applies **one focused physics clause per beat** so motion stays fluid, never stiff. |
+| **9** | **Hand Physics Failure & Prop Multiplication** | Fine multi-finger actions melt hands; describing a hero prop twice spawns duplicate objects or resets object states mid-shot. | `omni-cinematic-direction.md`, `camera-direction.md` | Limits shots to one active hero prop with explicit **prop-state locks**, cheats delicate hand physics cleanly, and applies the **Camera Safety Rule** (simpler/locked-off camera whenever hand or rapid limb motion is complex). |
+| **10** | **Aimless Camera Drift & Broken Multi-Cam Eyelines** | Unspecified camera moves wander aimlessly, cross the 180-degree line between dialogue angles, or never settle on emotional peaks. | `camera-direction.md`, `virtual-multicam-directing.md` | Separates **what moves vs. what stays still**, declares explicit **camera stopping cues**, and orchestrates virtual multi-camera coverage (Master, OTS, Close-Up, Insert) with matched eyelines and axis lock. |
+| **11** | **Uncontrolled Subject Swaps & Flat Plate Transitions** | Swapping a wardrobe/subject or animating a static plate warps background geometry or drifts lighting mid-clip. | `video-edit-and-swap.md` | Locks unchanged lighting, environment geometry, and shadows explicitly while isolating only the target subject/wardrobe swap or deliberate plate-to-video motion reveal. |
+| **12** | **Flat Slideshow Pacing & Off-Beat Cuts** | Arbitrary 10-second holds feel sluggish; visual cuts miss musical accents and narration rhythm. | `music-lipsync-timing.md` | Aligns cut cadence to musical beat grids (bar starts, drops, calm breaks) and matches visual beat durations to natural spoken rhythm without speeding up or pitch-shifting narration. |
+| **13** | **Garbled On-Screen Text, Leaked Filenames & Voice Drift** | Asking video models for long text or spoken lines produces gibberish labels, leaked filenames, and shifting voices across clips. | `omni-cinematic-direction.md`, Playbooks | Limits AI-rendered on-screen text to **1–4 short punctuation-free verbatim words**, bans filename leaks, and forces diegetic-only `SOUND` (`No spoken dialogue. No voiceover narration.`) so locked `gemini-3.8-flash-tts` carries narration cleanly. |
+| **14** | **Blind Re-Rolling & Jarring Cross-Scene Discontinuity** | Creators blindly re-roll failing clips without knowing which prompt block broke, and Scene N+1 forgets where characters ended in Scene N. | `video-qa-continuity.md` | Step 4 **Audit Clip** samples frames via PyAV across **Identity, Style, Physics, Staging**, pinpoints the failing block (`references / sequence / each_shot / sound`), hands Scene N's rendered final frame (`observed_end_state`) into Scene N+1, and runs Step 5 **Check Continuity** across all junctions. |
+| **15** | **Phantom Prop Drift & Uncaused Object Movement** | Resting props (e.g., a bag by a window) slide away on their own as a character approaches or the camera dollies, breaking physical realism. | `causal-physics-world-lock.md`, `video-qa-continuity.md`, 4-Part Compiler | Pins every resting prop to its contact surface rigidly in world space during camera movement, choreographs spatial clearance (character leans over or visibly grasps/moves the prop), requires an explicit physical cause (`Cause -> Contact -> Effect`) for every motion (wind rustling a leaf, foot kicking a ball), and flags uncaused drift in Step 4 Clip QA. |
+
+### Complete Core Craft Library (`skills/core/` — 13 Skills)
+1. **`omni-cinematic-direction.md`** — 4-part (`REFERENCES / SEQUENCE / EACH SHOT / SOUND`) Gemini Omni video planning & compilation.
+2. **`ai-actor-performance.md`** — Physical micro-expression acting (*Suppression → Crack → Recovery*, proper names, single-area facial shifts).
+3. **`camera-direction.md`** — Shot size progression, Camera Safety Rule, 180-degree geography, and camera stopping cues.
+4. **`nano-banana-assets.md`** — Strict single-perspective cast, anti-ghosting prop/garment physics, and edge-to-edge full-frame set craft.
+5. **`reference-analyzer.md`** — Multimodal extraction of Visual Style DNA and Temporal Motion DNA on Step 2 reference uploads.
+6. **`video-qa-continuity.md`** — Axis-by-axis Vision QA, frame-sampled Clip QA (including uncaused prop drift checks), observed end-frame handoff, and cross-scene continuity audits.
+7. **`two-character-blocking.md`** — Multi-character spatial blocking, exclusive visual markers, and identity isolation across shared shots.
+8. **`complex-motion-choreography.md`** — Dance/combat/sports/stunt/creature choreography, ground contact, matched tracking speed, count locks, and balanced single-clause physics.
+9. **`storyboard-and-shot-planning.md`** — Beat breakdown, 5-second hook cadence, multi-day wardrobe/time-of-day asset planning, and shot progression.
+10. **`video-edit-and-swap.md`** — Generative video editing, subject/wardrobe swap, motion transfer, and plate-to-video direction.
+11. **`virtual-multicam-directing.md`** — Virtual multi-camera coverage (Master, OTS, Close-Up, Insert) with matched eyelines and axis lock.
+12. **`music-lipsync-timing.md`** — Beat-grid act pacing, bar-aligned cuts, and timing alignment with locked narrator voiceover.
+13. **`causal-physics-world-lock.md`** — Rigid world-lock for resting props/architecture during camera movement and strict `Cause -> Contact -> Effect` motion choreography across every genre.
+
+### Genre & Format Prompting Solved by the 10 Playbooks (`skills/playbooks/`)
+1. **Craft Storybook (`craft-storybook.md`)**: Solves static craft clips via constant 1.5s tactile motion, build-in openers, and handmade craft transitions (patch slap, page turn, stitch wipe).
+2. **Claymation Explainer (`claymation-explainer.md`)**: Solves dry explainers via misconception-first arcs, everyday-object analogies, unobstructed clay headroom, and crisp clay labels.
+3. **Vox Paper-Collage Doc (`vox-collage-doc.md`)**: Solves cheap Ken-Burns slideshows via self-assembling 12fps halftone cut-outs, hand-drawn ink arrows, and physical visual metaphors.
+4. **Painted Moving-Oil Film (`painted-oil-film.md`)**: Solves plastic CGI drift via explicit dry-brush oil/gouache anchors, living atmospheric layers, and designed visual bridge beats.
+5. **Serialized Microdrama (`microdrama-series.md`)**: Solves low-retention shorts via 3-second tension hooks, AI Actor micro-expressions, motivated eye-line cuts, and vertical 9:16 continuity.
+6. **Beat-Synced Brand Ad (`beat-synced-brand-ad.md`)**: Solves inconsistent product ads via sensory macro-to-wide contrast, locked hero product proportions, and negative space for short copy.
+7. **Faceless 2D & Card Explainer (`faceless-2d-explainer.md`)**: Solves cluttered or dull educational shorts via fact-first scripts, 10s modular blocks, persistent anchor/through-line visuals, brisk 2–2.5s shot variety, opaque limbs, and restrained launch-film sound design.
+8. **Comic & Graphic-Novel Motion (`comic-panel-storyboard.md`)**: Solves inconsistent illustrated panels via rolling artist continuity (locked ink weight, halftones, and color grade), bold dramatic angle shifts, and clean single-view reference discipline.
+9. **Anime Character Action & Saga (`anime-character-action.md`)**: Solves drifting anime episodes via 5-trait character DNA, mid-action 1–2s hooks, weighted anticipation-strike-settle sakuga motion, and seamless bridge-frame chaining.
+10. **App, UI & Kinetic Promo Remix (`app-promo-remix.md`)**: Solves blurry software demos and unfocused launch trailers via crisp flat-screen UI clarity, state-to-state visual proof, beat-grid act arcs (Intro → Drop → Feature Crops → Break → Comeback → End Card), and punchy 1–3 word typographic slams.
+
+---
+
+## 5. Critical User Journeys (CUJs)
+
+### CUJ 1: Premise & Playbook to Approved Storyboard (Step 1)
+1. Creator opens StoryCraft, clicks **+ New Film**, enters a 1-sentence premise, chooses target duration (`15s`–`300s`), aspect ratio (`16:9` or `9:16`), and selects one of **14 pacing/genre playbooks** (4 classic templates + 10 Gemini skill-backed playbooks).
+2. `gemini-4-hydrogen` (guided by `skills/core/` + selected playbook) generates a complete **Director Blueprint**: Style Guide, Cast/Props/Sets Asset Guide (clean single-perspective subject descriptions, auto-splitting dual exterior+interior needs, locations ordered first), and Scene Storyboard (`SEQUENCE` + `EACH SHOT` + chronological `SOUND` timeline).
+3. Creator reviews and edits any title, narration line, or beat directly before spending any image or video credits.
+
+### CUJ 2: Three-Pillar Style Setup & Reference Analysis (Step 2)
+1. Creator opens the minimal 3-card **Style** screen (**Visual**, **Temporal**, **Audio**).
+2. Creator either iterates prompts with **Generate / Regenerate** (`gemini-3-pro-image` / Nano Banana Pro for Visual, 4s `gemini-omni-1.2-flash` preview for Temporal, `gemini-3.8-flash-tts` audition for Audio using native `SpeechMetadata`) OR uploads a reference image, reference video, 1 shared video for both Visual & Temporal, or reference audio clip.
+3. On image or video upload (and generated Step 2 Visual keys), `reference-analyzer.md` + `gemini-4-hydrogen` automatically extracts structured subject-free **Visual Style DNA** / **Temporal Motion DNA** and displays a compact summary on the card.
+4. Creator clicks **Continue →** to lock styles and advance to Cast, Props & Sets.
+
+### CUJ 3: Categorized Cast, Props & Sets + Axis Vision QA (Step 3)
+1. Step 3 displays the active **Step 2 Visual Style** anchor bar at the top, followed by category filter pills (**All**, **Cast**, **Props**, **Sets**, **Needs Attention**) and three organized sections (**Cast**, **Props**, **Sets & Locations**).
+2. Creator clicks **Generate All Cast & Sets** (or **Regenerate All** after tweaking Step 2 Visual Style). Every image is generated via `gemini-3-pro-image` (Nano Banana Pro) conditioned strictly on Step 2 Visual Style DNA (anti-scene-bleed) and `nano-banana-assets.md`, with Portrait → Portrait-locked Full Body characters and automatic 1-retry QA self-healing.
+3. Automated **Axis Vision QA** (`gemini-4-hydrogen`) audits every card on Identity, Style, Single-Perspective Framing (`multi_perspective_detected`), and Stray Figures; flagged defects show 1-click **Fix & Regenerate** or **Split into 2 Views**.
+4. Creator can edit descriptions, recategorize assets, split dual-view assets into two single-view images, or upload custom replacements.
+
+### CUJ 4: Audio-First 4-Part Scene Production (Step 4)
+1. Creator clicks **Voice All** (or per-scene **Voice**) to generate locked narrator WAVs via `gemini-3.8-flash-tts` (passing voice direction cleanly via `SpeechMetadata` so style notes are never spoken aloud), automatically sizing new clips (`3s`–`15s`) and preserving video duration safely when re-voicing already-rendered scenes.
+2. Creator opens **Compiled Video Prompt (`REFERENCES • SEQUENCE • EACH SHOT • SOUND`)** or edits **Sequence & Each Shot** and **Sound Timeline** inline.
+3. Creator clicks **Render Scene** (or **Render All Scenes**, max 2 concurrent) powered by `gemini-omni-1.2-flash` with ordered image + video references.
+4. Upon render completion, StoryCraft automatically captures the clip's final frame (`continuity_frame_media_id`) via PyAV.
+
+### CUJ 5: Post-Render Clip QA, Continuity Handoff & Reject-to-Learn (Step 4 Loop)
+1. Creator clicks **Audit Clip** on a rendered scene. PyAV extracts 4 evenly spaced frames and `gemini-4-hydrogen` evaluates **Identity, Style, Physics, and Staging**, identifies the failing block (`references`, `sequence`, `each_shot`, or `sound`), and records the clip's `observed_end_state`.
+2. StoryCraft automatically recompiles Scene N+1 so its `SEQUENCE` block inherits Scene N's observed end state.
+3. If an issue requires fixing, creator clicks **Something Looks Wrong?**, describes the defect, and clicks **Fix & Learn** — rewriting that scene's shot plan, optionally saving a permanent rule to the global **Guardrail Rulebook**, and re-rendering only that scene.
+
+### CUJ 6: Cross-Scene Continuity Audit, Final Cut Assembly & Save/Recover Film (Step 5)
+1. Creator clicks **Check Continuity** to audit every adjacent scene junction (`Scene N → Scene N+1`) for wardrobe, prop, lighting, and spatial consistency, receiving concise bridge tips for any flagged jump.
+2. Creator sets ambient audio ducking (`-14 dB`), crossfade transition (`0s`, `0.25s`, `0.5s`), and `.srt` subtitles toggle, then clicks **Assemble Final Film**.
+3. Embedded PyAV concatenates clips, mixes the locked TTS voiceover over ducked ambient audio, generates `.srt` captions, and provides inline screening + **Download MP4 / .SRT**.
+4. Creator clicks **Save Film** from the topbar or Step 5 to persist a versioned full-project backup snapshot to the Private GCS Vault (or download a portable `.zip` archive), and can recover any saved film at any time via **Recover Film** in the sidebar.
+
+---
+
+## 6. Product Features & Roadmap
+
+### 6.1 P0 — Built & Live in StoryCraft Today
+
+| Stage / Area | Feature | Models & Skills |
+|---|---|---|
+| **Step 1: Story** | Fast 1-line intake + script upload + **14 Pacing/Genre Playbooks** (4 classic + **10 Gemini skill playbooks**) + editable Storyboard + automatic dual-perspective asset splitting + per-stage model badges | `gemini-4-hydrogen` + all 16 `skills/core/` + 10 `skills/playbooks/` |
+| **Step 2: Style** | Minimal 3-card Visual, Temporal, and Audio Style Studio (prompt regen, image/video/audio uploads, shared 1-video Visual+Temporal, 30 voices with native `SpeechMetadata` style control) | `gemini-3-pro-image`, `gemini-omni-1.2-flash`, `gemini-3.8-flash-tts` |
+| **Step 2: Intelligence** | Automatic Multimodal Reference Style Analyzer extracting subject-free Visual Style DNA & Temporal Motion DNA | `gemini-4-hydrogen` + PyAV + `reference-analyzer.md` |
+| **Step 3: Cast & Sets** | Categorized gallery (**Cast**, **Props**, **Sets & Locations**), filter pills, scene usage tags, Flow-style 2-image Characters (Portrait → Portrait-locked Full Body + Acting Style + 30-Voice Studio), **1-Image = 1-Perspective** enforcement + **Split into 2 Views**, Step 2 style anchor bar, **Regenerate All** (`force=true`), selective invalidation on Visual changes | `gemini-3-pro-image` (Nano Banana Pro) + `nano-banana-assets.md` + `character-acting-physicality.md` |
+| **Step 3: QA** | Inline Automated View-Aware Axis Vision QA (`Identity`, `Style`, `Single-Perspective Framing`, `Stray Figures`) + Automatic 1-Retry Self-Healing + 1-click **Fix & Regenerate** | `gemini-4-hydrogen` + `video-qa-continuity.md` |
+| **Step 4: Compiler** | Deterministic **4-Part Video Prompt Compiler** (`REFERENCES` → `SEQUENCE` → `EACH SHOT` with Character Acting & Physicality → `SOUND`), rigid world-lock & causal physics enforcement, max-6 image & max-1/3 video cap validation, playbook directives, continuity handoff | `prompt_compiler.py` + 16 `skills/core/` + 10 `skills/playbooks/` |
+| **Step 4: Production** | Audio-first locked TTS duration sizing + duration-safe batch re-voicing, Omni 1.2 Flash R2V rendering, live SSE progress banner with auto-reauth, **Audit Clip** offline frame QA, **Reject-and-Learn** Rulebook | `gemini-3.8-flash-tts`, `gemini-omni-1.2-flash`, `gemini-4-hydrogen`, PyAV |
+| **Step 5: Screening & Backup** | **Check Continuity** cross-scene junction auditor, embedded PyAV MP4 stitcher with ducked audio mix, crossfades, `.srt` subtitle export, plus **Save Film & Recover Film** (GCS cloud snapshots + portable `.zip` backup/restore with zip-slip protection) | `gemini-4-hydrogen` + PyAV + `video-qa-continuity.md` + `backup_service.py` |
+| **Platform & Security** | Turnkey GCP Vertex AI ADC + private uniform-access GCS Media Vault (`delta-storycraft`), strict CSP (zero `innerHTML`, zero inline styles), CSRF + HttpOnly session cookies, magic-byte + re-encode upload validation, parameterized SQLite, Cloud Run scripts | FastAPI, Vanilla ESM JS, SQLite, PyAV, GCP Vertex AI & GCS |
+
+### 6.2 P1 — Fast Follow
+- **Interactive Storyboard Keyframe Mode**: Generate approved opening keyframes per scene (`--first-frame` / `--last-frame` transitions) and chain 20–30s extended camera moves using Omni `previous_interaction_id`.
+- **Bespoke Instrumental Score Generation**: Continuous musical score aligned to scene mood markers so music flows seamlessly across cuts.
+- **Custom Narrator Voice Cloning / Design**: Save branded storyteller voice profiles alongside project styles.
+- **Per-Scene Cost & Credit Estimator**: Display estimated image/video generation spend before launching batch jobs.
+
+### 6.3 P2 — Multi-User Cloud SaaS Scale
+- Multi-tenant OAuth 2.0 / OIDC + Cloud IAP authentication, team workspaces, and RBAC.
+- Cloud SQL (PostgreSQL) persistence + Cloud Tasks distributed async render queue.
+- Shareable client screening links with timestamped review comments and community-published Gemini Skill Playbook packs.

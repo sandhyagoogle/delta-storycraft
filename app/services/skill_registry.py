@@ -1,0 +1,449 @@
+"""Runtime loader and frontmatter parser for StoryCraft's standardized Gemini-compatible skills."""
+
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from app.config import BASE_DIR
+
+SKILLS_ROOT_DIR = BASE_DIR / "skills"
+CORE_SKILLS_DIR = SKILLS_ROOT_DIR / "core"
+PLAYBOOKS_DIR = SKILLS_ROOT_DIR / "playbooks"
+
+# Explicit allow-list of runtime core skill files (skills/_archive/ is NEVER loaded)
+CORE_SKILLS: dict[str, dict[str, str]] = {
+    "omni-cinematic-direction": {
+        "file": "omni-cinematic-direction.md",
+        "title": "Gemini Omni Cinematic Direction",
+        "stage": "Step 1 & Step 4 — Scene Planning & Video Prompt Compilation",
+        "source": "gemini-omni-cinematic-guide.md + Omni failure logs",
+    },
+    "ai-actor-performance": {
+        "file": "ai-actor-performance.md",
+        "title": "AI Actor Micro-Expression Direction",
+        "stage": "Step 1 & Step 4 — Character Acting & Emotional Beats",
+        "source": "ai-actor-emotion.md + can-ai-act-the-prompt-pack",
+    },
+    "camera-direction": {
+        "file": "camera-direction.md",
+        "title": "Camera Direction & Path Control",
+        "stage": "Step 1, Step 2 & Step 4 — Shot Planning & Camera Motion",
+        "source": "camera-direction + path-control-camera.md",
+    },
+    "nano-banana-assets": {
+        "file": "nano-banana-assets.md",
+        "title": "Nano Banana Pro Asset Craft",
+        "stage": "Step 3 — Cast, Props & Sets Image Generation",
+        "source": "nano-banana-pro.md + omni-storybook-director + madame-storyboard-fashion.md",
+    },
+    "reference-analyzer": {
+        "file": "reference-analyzer.md",
+        "title": "Multimodal Reference Style Analyzer",
+        "stage": "Step 2 — Visual & Temporal Reference Uploads",
+        "source": "image-to-json-gem.docx + video-analyzer-gemini.docx",
+    },
+    "video-qa-continuity": {
+        "file": "video-qa-continuity.md",
+        "title": "Axis QA & Cross-Scene Continuity",
+        "stage": "Step 3, Step 4 & Step 5 — Axis QA & Cross-Scene Continuity",
+        "source": "painted-story-films qa-loop + microdrama continuity",
+    },
+    "two-character-blocking": {
+        "file": "two-character-blocking.md",
+        "title": "Two-Character Blocking & Identity Isolation",
+        "stage": "Step 1 & Step 4 — Multi-Character Blocking & Spatial Clarity",
+        "source": "two-character-storyboard-seedance.docx + gem-trio-cinematic-look.docx",
+    },
+    "complex-motion-choreography": {
+        "file": "complex-motion-choreography.md",
+        "title": "Complex Motion & Kinetic Choreography",
+        "stage": "Step 1, Step 2 & Step 4 — Dynamic Physical & Kinetic Choreography",
+        "source": "seedance-complex-motion-control.docx + path-control-camera.md + physics-and-motion",
+    },
+    "storyboard-and-shot-planning": {
+        "file": "storyboard-and-shot-planning.md",
+        "title": "Storyboard & Multi-Beat Shot Planning",
+        "stage": "Step 1 — Blueprint Shot Planning & Continuity Sheet Design",
+        "source": "storyboard-prompt-builder + cinema-studio-2/4 + madmae-starting-pack + story-prompt-generator",
+    },
+    "video-edit-and-swap": {
+        "file": "video-edit-and-swap.md",
+        "title": "Video Edit, Subject Swap & Plate-to-Video",
+        "stage": "Step 2 & Step 4 — Generative Video Editing & Motion Transfer",
+        "source": "genjutsu-video-prompts + viral-genjutsu + madmae-plate-to-video",
+    },
+    "virtual-multicam-directing": {
+        "file": "virtual-multicam-directing.md",
+        "title": "Virtual Multi-Camera Directing",
+        "stage": "Step 1 & Step 4 — Virtual Multi-Camera Coverage & Matching Cuts",
+        "source": "universal-multicam-skill.zip",
+    },
+    "music-lipsync-timing": {
+        "file": "music-lipsync-timing.md",
+        "title": "Music Beat Sync & Lip-Sync Timing",
+        "stage": "Step 1, Step 4 & Step 5 — Rhythm, Tempo & Performance Timing",
+        "source": "seedance-lipsync-music-section-instructions.md + katana-madame-ai-improved.zip",
+    },
+    "causal-physics-world-lock": {
+        "file": "causal-physics-world-lock.md",
+        "title": "Causal Motion Physics & Rigid World-Lock",
+        "stage": "Step 1 & Step 4 — Causal Physics & Stationary Prop World-Lock",
+        "source": "StoryCraft Omni 1.2 Flash production failure logs + physics-and-motion craft",
+    },
+    "story-style-inspiration": {
+        "file": "story-style-inspiration.md",
+        "title": "Story-Matched Visual & Temporal Style Direction",
+        "stage": "Step 1 & Step 2 — Story-Matched Visual & Temporal Style Direction",
+        "source": "StoryCraft Director Craft — Story-to-Style Visual & Temporal Mapping",
+    },
+    "narrator-voice-casting": {
+        "file": "narrator-voice-casting.md",
+        "title": "Story-Matched Narrator & Character Voice Casting",
+        "stage": "Step 1, Step 2 & Step 3 — Story-Matched Narrator & Character Voice Casting",
+        "source": "StoryCraft Director Craft — Full 30-Voice Gemini 3.8 Flash TTS Casting Guide",
+    },
+    "character-acting-physicality": {
+        "file": "character-acting-physicality.md",
+        "title": "Character Acting & Physicality Direction",
+        "stage": "Step 1, Step 3 & Step 4 — Character Acting, Physical Mannerisms & Movement Shaping",
+        "source": "StoryCraft Director Craft — Flow-Style Character Acting & Physicality Direction",
+    },
+}
+
+PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
+    "craft_storybook": {
+        "file": "craft-storybook.md",
+        "title": "Craft Storybook (Felt / Paper)",
+        "source": "omni-storybook-director",
+    },
+    "claymation_explainer": {
+        "file": "claymation-explainer.md",
+        "title": "Claymation Explainer",
+        "source": "claymation-explainer-director",
+    },
+    "vox_collage_doc": {
+        "file": "vox-collage-doc.md",
+        "title": "Vox Paper-Collage Doc",
+        "source": "vox-documentary-dual-engine (Part A)",
+    },
+    "painted_oil_film": {
+        "file": "painted-oil-film.md",
+        "title": "Painted Moving-Oil Film",
+        "source": "painted-story-films-v2",
+    },
+    "microdrama_series": {
+        "file": "microdrama-series.md",
+        "title": "Serialized Microdrama",
+        "source": "microdrama-series + ai-actor + saga-director",
+    },
+    "beat_synced_brand_ad": {
+        "file": "beat-synced-brand-ad.md",
+        "title": "Beat-Synced Brand Ad",
+        "source": "beat-synced-brand-ad",
+    },
+    "faceless_2d_explainer": {
+        "file": "faceless-2d-explainer.md",
+        "title": "Faceless 2D & Card Explainer",
+        "source": "minimax-h3-explainer + explainer-card-director-5",
+    },
+    "comic_panel_storyboard": {
+        "file": "comic-panel-storyboard.md",
+        "title": "Comic & Graphic-Novel Motion",
+        "source": "ai-comic-director-gem + storyboard-prompt-builder",
+    },
+    "anime_character_action": {
+        "file": "anime-character-action.md",
+        "title": "Anime Character Action & Saga",
+        "source": "vidu-anime-actor + seedance-saga-director + complex-motion",
+    },
+    "app_promo_remix": {
+        "file": "app-promo-remix.md",
+        "title": "App, UI & Kinetic Promo Remix",
+        "source": "katana-madame-ai-improved + madmae-starting-pack (Ads Studio)",
+    },
+}
+
+# Compact, high-signal compiler lines per playbook (keeps Omni prompts well under ~3,500 chars)
+PLAYBOOK_COMPILER_DIRECTIVES: dict[str, str] = {
+    "craft_storybook": (
+        "Craft storybook motion: full-frame eye-level tactile craft world (no tabletop/box edges), "
+        "continuous gentle collage motion every 1.5s, and tactile craft transitions."
+    ),
+    "claymation_explainer": (
+        "Claymation explainer motion: tactile hand-sculpted stop-motion sets with clear headroom, "
+        "one bold visual transformation per shot, and crisp punctuation-free labels."
+    ),
+    "vox_collage_doc": (
+        "Vox paper-collage motion: crisp 12fps self-assembling halftone cut-outs with drop shadows, "
+        "hand-drawn ink arrows/highlights building onto aged paper, zero motion blur."
+    ),
+    "painted_oil_film": (
+        "Moving oil-painting motion: retain thick painterly gouache/oil brushwork in wide shots and close-ups, "
+        "grounded environmental life, never smooth plastic CGI."
+    ),
+    "microdrama_series": (
+        "Microdrama acting discipline: physical micro-expressions (eyes, breath, posture — never generic melodrama), "
+        "locked 180-degree geography, and camera waiting on quiet emotional beats."
+    ),
+    "beat_synced_brand_ad": (
+        "Brand showcase motion: crisp rhythmic shot contrasts, locked hero product proportions with zero duplication, "
+        "and clean negative space for short verbatim copy."
+    ),
+    "faceless_2d_explainer": (
+        "Faceless 2D explainer motion: clean flat vector or hand-drawn ink-and-paper graphics with one accent color, "
+        "persistent anchor/through-line visual, brisk 2-2.5s shot variety, opaque limbs, and crisp <=5-word top-layer labels."
+    ),
+    "comic_panel_storyboard": (
+        "Comic graphic-novel motion: locked ink line weight, halftone shading, and unified artist palette across every frame, "
+        "bold dramatic angle changes per beat, and clean negative space for short graphic SFX."
+    ),
+    "anime_character_action": (
+        "Anime action motion: crisp cel-shaded silhouettes with locked character DNA, anticipation-strike-settle sakuga physics "
+        "with explicit ground contact and secondary cloth/hair follow-through, and steady tracking during rapid combos."
+    ),
+    "app_promo_remix": (
+        "App & kinetic promo motion: sharp flat-screen UI legibility with clean state-to-state transitions, "
+        "beat-synced zoom crops, locked hero product/brand colors, and bold 1-3 word typographic contrast."
+    ),
+}
+
+_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n?(.*)$", re.DOTALL)
+
+
+def _parse_skill_markdown(raw: str) -> tuple[dict[str, Any], str]:
+    """Parse lightweight YAML frontmatter and return (metadata_dict, markdown_body)."""
+    match = _FRONTMATTER_RE.match(raw.strip())
+    if not match:
+        return {}, raw.strip()
+    fm_block, body = match.group(1), match.group(2).strip()
+    meta: dict[str, Any] = {}
+    current_list_key: str | None = None
+    for line in fm_block.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("- ") and current_list_key:
+            meta.setdefault(current_list_key, []).append(stripped[2:].strip().strip('"').strip("'"))
+            continue
+        if ":" in stripped:
+            key, val = stripped.split(":", 1)
+            key = key.strip()
+            val = val.strip()
+            if not val:
+                meta[key] = []
+                current_list_key = key
+            else:
+                meta[key] = val.strip('"').strip("'")
+                current_list_key = None
+    return meta, body
+
+
+@lru_cache(maxsize=64)
+def _load_parsed_skill(base_dir: Path, filename: str) -> tuple[dict[str, Any], str]:
+    path = (base_dir / filename).resolve()
+    if not path.is_file() or not str(path).startswith(str(base_dir.resolve())):
+        return {}, ""
+    return _parse_skill_markdown(path.read_text(encoding="utf-8"))
+
+
+def get_core_skill_meta(skill_id: str) -> dict[str, Any]:
+    meta = CORE_SKILLS.get(skill_id)
+    if not meta:
+        return {}
+    fm, _ = _load_parsed_skill(CORE_SKILLS_DIR, meta["file"])
+    return fm
+
+
+def get_core_skill_text(skill_id: str) -> str:
+    meta = CORE_SKILLS.get(skill_id)
+    if not meta:
+        return ""
+    _, body = _load_parsed_skill(CORE_SKILLS_DIR, meta["file"])
+    return body
+
+
+def get_playbook_skill_meta(template_id: str) -> dict[str, Any]:
+    meta = PLAYBOOK_SKILLS.get(template_id)
+    if not meta:
+        return {}
+    fm, _ = _load_parsed_skill(PLAYBOOKS_DIR, meta["file"])
+    return fm
+
+
+def get_playbook_skill_text(template_id: str) -> str:
+    meta = PLAYBOOK_SKILLS.get(template_id)
+    if not meta:
+        return ""
+    _, body = _load_parsed_skill(PLAYBOOKS_DIR, meta["file"])
+    return body
+
+
+def get_planner_skill_context(template_id: str) -> str:
+    """Return compact Gemini-adapted direction rules for Stage 1 blueprint planning & scene patching."""
+    blocks = [
+        get_core_skill_text("omni-cinematic-direction"),
+        get_core_skill_text("ai-actor-performance"),
+        get_core_skill_text("camera-direction"),
+        get_core_skill_text("nano-banana-assets"),
+        get_core_skill_text("storyboard-and-shot-planning"),
+        get_core_skill_text("two-character-blocking"),
+        get_core_skill_text("causal-physics-world-lock"),
+        get_core_skill_text("story-style-inspiration"),
+        get_core_skill_text("narrator-voice-casting"),
+        get_core_skill_text("character-acting-physicality"),
+    ]
+    # Attach specialized craft skills selectively by playbook to keep planner prompts focused and crisp
+    if template_id in {"anime_character_action"}:
+        blocks.append(get_core_skill_text("complex-motion-choreography"))
+    if template_id in {"beat_synced_brand_ad", "app_promo_remix"}:
+        blocks.append(get_core_skill_text("music-lipsync-timing"))
+    if template_id in {"microdrama_series", "comic_panel_storyboard"}:
+        blocks.append(get_core_skill_text("virtual-multicam-directing"))
+    pb = get_playbook_skill_text(template_id)
+    if pb:
+        blocks.append(pb)
+    return "\n\n".join(b for b in blocks if b)
+
+
+def get_asset_kind_directive(kind: str) -> str:
+    """Return compact Nano Banana Pro subject-craft directive tailored to character, prop, or location."""
+    if kind == "location":
+        return (
+            "Render ONE single coherent eye-level camera perspective physically INSIDE the enclosed room (for interiors) "
+            "or inside the environment (for exteriors) filling the frame edge-to-edge and continuing beyond it — NEVER "
+            "render a tabletop diorama, architectural cutaway, exposed exterior staircase/hallway beside an enclosed room, "
+            "exterior+interior composite, split-screen, inset box, cardboard box border, or open miniature sides. "
+            "Keep the set completely unoccupied with zero people and clear spatial sightlines."
+        )
+    if kind == "prop":
+        return (
+            "Render ONE single coherent intact exterior perspective of the isolated hero prop centered on a clean, plain, "
+            "softly shaded neutral studio backdrop matching the Style Key medium — NEVER place the prop inside a full "
+            "room/hallway/archway or draw an exterior+interior cutaway, cross-section slice, split-screen, dual floating "
+            "views, or inset panel. Keep it completely empty and unoccupied — zero people, zero passengers, zero stray "
+            "hands or invisible wearers; objects rest naturally with gravity."
+        )
+    if kind == "character":
+        return (
+            "Render ONE single character from ONE single coherent perspective (front or slight 3/4 view) centered on a "
+            "clean plain neutral studio background with generous headroom above hair or hat showing distinctive facial "
+            "features, hair, costume proportions, and exclusive markers — never draw a multi-angle turnaround lineup, "
+            "split-screen, room/archway/candle background copied from a style key, duplicate figures, or extra people."
+        )
+    return ""
+
+
+def get_playbook_compiler_directive(template_id: str) -> str:
+    return PLAYBOOK_COMPILER_DIRECTIVES.get(template_id, "")
+
+
+def get_reference_analyzer_skill_text() -> str:
+    return get_core_skill_text("reference-analyzer")
+
+
+def get_video_qa_skill_text() -> str:
+    return get_core_skill_text("video-qa-continuity")
+
+
+def get_video_edit_skill_text() -> str:
+    return get_core_skill_text("video-edit-and-swap")
+
+
+def get_complex_motion_skill_text() -> str:
+    return get_core_skill_text("complex-motion-choreography")
+
+
+def get_multicam_skill_text() -> str:
+    return get_core_skill_text("virtual-multicam-directing")
+
+
+def get_music_timing_skill_text() -> str:
+    return get_core_skill_text("music-lipsync-timing")
+
+
+def get_causal_physics_skill_text() -> str:
+    return get_core_skill_text("causal-physics-world-lock")
+
+
+def get_character_acting_skill_text() -> str:
+    return get_core_skill_text("character-acting-physicality")
+
+
+STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
+    "visual": [
+        "story-style-inspiration",
+        "nano-banana-assets",
+        "reference-analyzer",
+    ],
+    "temporal": [
+        "story-style-inspiration",
+        "omni-cinematic-direction",
+        "camera-direction",
+        "causal-physics-world-lock",
+    ],
+    "audio": [
+        "narrator-voice-casting",
+        "music-lipsync-timing",
+    ],
+    "all": [
+        "story-style-inspiration",
+        "nano-banana-assets",
+        "omni-cinematic-direction",
+        "camera-direction",
+        "causal-physics-world-lock",
+        "narrator-voice-casting",
+        "music-lipsync-timing",
+    ],
+}
+
+
+def get_style_suggestion_skill_ids(target: str = "all") -> list[str]:
+    """Return the ordered list of Core Craft Skill IDs applied when generating a Step 2 style prompt."""
+    return list(STYLE_PROMPT_SKILLS_BY_TARGET.get(target, STYLE_PROMPT_SKILLS_BY_TARGET["all"]))
+
+
+def get_style_suggestion_skill_context(template_id: str = "", target: str = "all") -> str:
+    """Return all relevant Core Craft Skills + Story Playbook applied when generating Step 2 style prompts."""
+    blocks = [get_core_skill_text(sid) for sid in get_style_suggestion_skill_ids(target)]
+    pb = get_playbook_skill_text(template_id)
+    if pb:
+        blocks.append(pb)
+    return "\n\n".join(b for b in blocks if b)
+
+
+def list_active_skills() -> dict[str, list[dict[str, Any]]]:
+    """Return metadata (including parsed frontmatter descriptions) for all active Gemini-compatible skills."""
+    core = []
+    for sid, meta in CORE_SKILLS.items():
+        fm, body = _load_parsed_skill(CORE_SKILLS_DIR, meta["file"])
+        core.append(
+            {
+                "id": sid,
+                "file": f"skills/core/{meta['file']}",
+                "title": meta["title"],
+                "stage": fm.get("stage") or meta["stage"],
+                "description": fm.get("description") or "",
+                "models": fm.get("models") or [],
+                "source": fm.get("source") or meta["source"],
+                "loaded": bool(body),
+            }
+        )
+    playbooks = []
+    for pid, meta in PLAYBOOK_SKILLS.items():
+        fm, body = _load_parsed_skill(PLAYBOOKS_DIR, meta["file"])
+        playbooks.append(
+            {
+                "id": pid,
+                "file": f"skills/playbooks/{meta['file']}",
+                "title": meta["title"],
+                "stage": fm.get("stage") or "Step 1 & Step 4",
+                "description": fm.get("description") or "",
+                "models": fm.get("models") or [],
+                "source": fm.get("source") or meta["source"],
+                "loaded": bool(body),
+            }
+        )
+    return {"core": core, "playbooks": playbooks}

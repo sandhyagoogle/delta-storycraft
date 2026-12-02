@@ -2,6 +2,7 @@
 
 from app.services.prompt_compiler import (
     compile_scene_prompt,
+    compile_temporal_style_video_prompt,
     compute_recommended_duration,
     sanitize_prompt_text,
 )
@@ -26,7 +27,7 @@ def test_deprecated_tags_stripped():
 
 def test_compile_enforces_six_image_cap_and_natural_language_binding():
     project = {
-        "style_bible": {
+        "style_guide": {
             "visual_style": "Wool felt stop-motion diorama",
             "color_palette": "Royal blue and warm gold",
             "camera_language": "35mm macro dolly",
@@ -93,7 +94,7 @@ def test_compile_handles_shared_and_separate_style_reference_videos():
 
     # 1. Shared reference video for both Visual & Temporal style
     proj_shared = {
-        "style_bible": {"visual_style": "Gouache storybook"},
+        "style_guide": {"visual_style": "Gouache storybook"},
         "style_config": {
             "visual": {"source_type": "video", "media_kind": "video", "media_id": "vid-shared", "prompt": "Gouache"},
             "temporal": {
@@ -113,7 +114,7 @@ def test_compile_handles_shared_and_separate_style_reference_videos():
 
     # 2. Separate Visual & Temporal reference videos on <=10s clip -> both videos passed
     proj_sep = {
-        "style_bible": {"visual_style": "Felt miniature"},
+        "style_guide": {"visual_style": "Felt miniature"},
         "style_config": {
             "visual": {"source_type": "video", "media_kind": "video", "media_id": "vid-vis", "prompt": "Felt"},
             "temporal": {
@@ -156,7 +157,7 @@ def test_compile_visual_and_temporal_reference_videos():
 
     # 1. Single shared reference video for both visual & temporal
     proj_shared = {
-        "style_bible": {"visual_style": "Felt diorama"},
+        "style_guide": {"visual_style": "Felt diorama"},
         "style_config": {
             "visual": {"source_type": "video", "media_kind": "video", "media_id": "vid-shared", "prompt": "Felt look"},
             "temporal": {
@@ -176,7 +177,7 @@ def test_compile_visual_and_temporal_reference_videos():
 
     # 2. Two distinct reference videos on 8s clip -> both attached
     proj_two = {
-        "style_bible": {"visual_style": "Gouache storybook"},
+        "style_guide": {"visual_style": "Gouache storybook"},
         "style_config": {
             "visual": {"source_type": "video", "media_kind": "video", "media_id": "vid-vis", "prompt": "Gouache"},
             "temporal": {
@@ -200,3 +201,87 @@ def test_compile_visual_and_temporal_reference_videos():
     assert res_two_long.ordered_video_media_ids == ["vid-tmp"]
     assert "m-kf" in res_two_long.ordered_media_ids
     assert any("at most 1 reference video" in w for w in res_two_long.warnings)
+
+
+def _assert_four_part_order(prompt: str) -> None:
+    i_ref = prompt.index("REFERENCES")
+    i_seq = prompt.index("SEQUENCE")
+    i_shot = prompt.index("EACH SHOT")
+    i_snd = prompt.index("SOUND")
+    assert i_ref < i_seq < i_shot < i_snd
+
+
+def test_compile_enforces_four_part_references_sequence_each_shot_sound_structure():
+    project = {
+        "style_guide": {
+            "visual_style": "Painterly storybook gouache",
+            "temporal_style": "Unhurried 35mm glides with quiet emotional beats",
+        },
+        "style_config": {
+            "visual": {"source_type": "prompt", "prompt": "Painterly storybook gouache", "media_id": "m-sk"},
+            "temporal": {"source_type": "prompt", "prompt": "Unhurried 35mm glides with quiet emotional beats"},
+            "audio": {"source_type": "prompt", "prompt": "Warm acoustic guitar and hushed room tone"},
+        },
+    }
+    style_key = {
+        "id": "sk-1",
+        "kind": "style_key",
+        "name": "Master Style Key",
+        "description": "Gouache look",
+        "media_id": "m-sk",
+    }
+    assets = [
+        {
+            "id": "loc-1",
+            "kind": "location",
+            "name": "Hallway",
+            "description": "Narrow wood-paneled hall looking into bedroom doorway",
+            "media_id": "m-loc",
+        },
+        {
+            "id": "char-1",
+            "kind": "character",
+            "name": "Boy",
+            "description": "Freckled boy in wool coat and boots",
+            "media_id": "m-boy",
+        },
+    ]
+    structured_scene = {
+        "duration_sec": 12,
+        "action_prompt": (
+            "SEQUENCE: Two setups, one cut in continuous real time; hall stays still while gaze leads the cut.\n"
+            "Shot 1 [0-6s]: Start frame: Over the boy's shoulder in the hall looking toward the bedroom doorway. "
+            "Action: He steps quietly forward; footsteps stop as his eyes lift to meet the doctor's gaze. "
+            "Ends on: His eyes lift cleanly to trigger the cut.\n"
+            "Shot 2 [6-12s]: Start frame: Medium close-up on dad in the doorway. "
+            "Action: In silence, camera drifts closer as dad lowers his eyes; only then does a hand rest on his shoulder. "
+            "Ends on: Still emotional hold on dad's lowered gaze."
+        ),
+        "on_screen_text": "",
+        "audio_prompt": "First a soft distant cough, then quiet footsteps on wood, then silence letting the reaction land",
+    }
+
+    res = compile_scene_prompt(project, structured_scene, style_key, assets, [])
+    prompt = res.compiled_prompt
+    _assert_four_part_order(prompt)
+    assert "establishes where the camera stands" in prompt
+    assert "locks face, proportions, and costume" in prompt
+    assert "Two setups, one cut in continuous real time" in prompt
+    assert "Shot 1 [0-6s]:" in prompt
+    assert "Start frame: Over the boy's shoulder" in prompt
+    assert "Action: He steps quietly forward" in prompt
+    assert "Ends on: His eyes lift cleanly to trigger the cut." in prompt
+    assert "Shot 2 [6-12s]:" in prompt
+    assert "First a soft distant cough, then quiet footsteps on wood" in prompt
+
+    # Step 2 Temporal Style preview video prompt must ALSO follow exact 4-part structure
+    temporal_prompt = compile_temporal_style_video_prompt(
+        "Slow gentle push-in stopping cleanly when the leaf lands",
+        duration_sec=4,
+        has_visual_reference_image=True,
+        audio_prompt="Soft autumn wind, crisp leaf landing on stone, quiet hold",
+    )
+    _assert_four_part_order(temporal_prompt)
+    assert "Start frame:" in temporal_prompt
+    assert "Action:" in temporal_prompt
+    assert "Ends on:" in temporal_prompt

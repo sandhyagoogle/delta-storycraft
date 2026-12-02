@@ -44,7 +44,7 @@ class Database:
                     pacing_template TEXT NOT NULL DEFAULT 'historical_mini_doc',
                     intake_questions_json TEXT NOT NULL DEFAULT '[]',
                     intake_answers_json TEXT NOT NULL DEFAULT '{}',
-                    style_bible_json TEXT NOT NULL DEFAULT '{}',
+                    style_guide_json TEXT NOT NULL DEFAULT '{}',
                     style_config_json TEXT NOT NULL DEFAULT '{}',
                     narrator_voice TEXT NOT NULL DEFAULT 'Charon',
                     narrator_style TEXT NOT NULL DEFAULT 'Warm, clear, unhurried documentary storyteller',
@@ -52,6 +52,8 @@ class Database:
                     style_key_asset_id TEXT,
                     final_video_media_id TEXT,
                     final_srt_media_id TEXT,
+                    source_script TEXT NOT NULL DEFAULT '',
+                    script_filename TEXT NOT NULL DEFAULT '',
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL
                 );
@@ -78,6 +80,7 @@ class Database:
                     media_id TEXT,
                     qa_status TEXT NOT NULL DEFAULT 'pending',
                     qa_report_json TEXT NOT NULL DEFAULT '{}',
+                    character_profile_json TEXT NOT NULL DEFAULT '{}',
                     approved INTEGER NOT NULL DEFAULT 0,
                     version INTEGER NOT NULL DEFAULT 0,
                     created_at REAL NOT NULL,
@@ -105,11 +108,14 @@ class Database:
                     omni_interaction_id TEXT,
                     status TEXT NOT NULL DEFAULT 'draft',
                     qa_notes TEXT NOT NULL DEFAULT '',
+                    qa_report_json TEXT NOT NULL DEFAULT '{}',
+                    continuity_frame_media_id TEXT,
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL,
                     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
                     FOREIGN KEY (tts_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
-                    FOREIGN KEY (video_media_id) REFERENCES media_files(id) ON DELETE SET NULL
+                    FOREIGN KEY (video_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
+                    FOREIGN KEY (continuity_frame_media_id) REFERENCES media_files(id) ON DELETE SET NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS failure_rules (
@@ -137,36 +143,78 @@ class Database:
                     updated_at REAL NOT NULL,
                     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
                 );
+
+                CREATE TABLE IF NOT EXISTS project_backups (
+                    id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    project_title TEXT NOT NULL,
+                    label TEXT NOT NULL DEFAULT '',
+                    scene_count INTEGER NOT NULL DEFAULT 0,
+                    rendered_scene_count INTEGER NOT NULL DEFAULT 0,
+                    has_final_video INTEGER NOT NULL DEFAULT 0,
+                    byte_size INTEGER NOT NULL DEFAULT 0,
+                    storage_backend TEXT NOT NULL DEFAULT 'local',
+                    created_at REAL NOT NULL
+                );
                 """
             )
             # Safe forward migration for existing local SQLite databases
             existing_cols = {
                 row["name"] for row in conn.execute("PRAGMA table_info(projects)").fetchall()
             }
+            old_style_col = "style_" + "bible" + "_json"
+            if old_style_col in existing_cols and "style_guide_json" not in existing_cols:
+                conn.execute(f"ALTER TABLE projects RENAME COLUMN {old_style_col} TO style_guide_json")
+            elif "style_guide_json" not in existing_cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN style_guide_json TEXT NOT NULL DEFAULT '{}'")
             if "style_config_json" not in existing_cols:
                 conn.execute("ALTER TABLE projects ADD COLUMN style_config_json TEXT NOT NULL DEFAULT '{}'")
+            if "source_script" not in existing_cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN source_script TEXT NOT NULL DEFAULT ''")
+            if "script_filename" not in existing_cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN script_filename TEXT NOT NULL DEFAULT ''")
 
-            # Seed default Failure Rulebook once if empty
-            row = conn.execute("SELECT COUNT(*) AS cnt FROM failure_rules WHERE scope = ?", ("global",)).fetchone()
-            if row and row["cnt"] == 0:
-                now = time.time()
-                for rule in DEFAULT_FAILURE_RULES:
-                    conn.execute(
-                        """
-                        INSERT INTO failure_rules (id, scope, project_id, category, symptom, rule_instruction, enabled, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            str(uuid.uuid4()),
-                            "global",
-                            None,
-                            rule["category"],
-                            rule["symptom"],
-                            rule["rule_instruction"],
-                            1,
-                            now,
-                        ),
-                    )
+            scene_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(scenes)").fetchall()
+            }
+            if "qa_report_json" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN qa_report_json TEXT NOT NULL DEFAULT '{}'")
+            if "continuity_frame_media_id" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN continuity_frame_media_id TEXT")
+
+            asset_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(assets)").fetchall()
+            }
+            if "character_profile_json" not in asset_cols:
+                conn.execute("ALTER TABLE assets ADD COLUMN character_profile_json TEXT NOT NULL DEFAULT '{}'")
+
+            # Seed any missing default global Failure Rulebook entries (idempotent across upgrades)
+            existing_symptoms = {
+                r["symptom"]
+                for r in conn.execute(
+                    "SELECT symptom FROM failure_rules WHERE scope = ?", ("global",)
+                ).fetchall()
+            }
+            now = time.time()
+            for rule in DEFAULT_FAILURE_RULES:
+                if rule["symptom"] in existing_symptoms:
+                    continue
+                conn.execute(
+                    """
+                    INSERT INTO failure_rules (id, scope, project_id, category, symptom, rule_instruction, enabled, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        "global",
+                        None,
+                        rule["category"],
+                        rule["symptom"],
+                        rule["rule_instruction"],
+                        1,
+                        now,
+                    ),
+                )
             conn.commit()
         try:
             os.chmod(self.db_path, 0o600)
@@ -198,6 +246,8 @@ class Database:
         narrator_voice: str,
         narrator_style: str,
         intake_questions: list[dict[str, Any]],
+        source_script: str = "",
+        script_filename: str = "",
     ) -> dict[str, Any]:
         pid = str(uuid.uuid4())
         now = time.time()
@@ -207,8 +257,9 @@ class Database:
                 INSERT INTO projects (
                     id, title, premise, audience, target_duration_sec, aspect_ratio,
                     resolution, pacing_template, intake_questions_json, intake_answers_json,
-                    style_bible_json, narrator_voice, narrator_style, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    style_guide_json, narrator_voice, narrator_style, status,
+                    source_script, script_filename, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     pid,
@@ -225,6 +276,8 @@ class Database:
                     narrator_voice,
                     narrator_style,
                     "intake",
+                    source_script,
+                    script_filename,
                     now,
                     now,
                 ),
@@ -253,7 +306,7 @@ class Database:
             "pacing_template",
             "intake_questions_json",
             "intake_answers_json",
-            "style_bible_json",
+            "style_guide_json",
             "style_config_json",
             "narrator_voice",
             "narrator_style",
@@ -261,6 +314,8 @@ class Database:
             "style_key_asset_id",
             "final_video_media_id",
             "final_srt_media_id",
+            "source_script",
+            "script_filename",
         }
         updates = {k: v for k, v in fields.items() if k in allowed}
         if not updates:
@@ -284,7 +339,7 @@ class Database:
         d = dict(row)
         d["intake_questions"] = json.loads(d.pop("intake_questions_json", "[]") or "[]")
         d["intake_answers"] = json.loads(d.pop("intake_answers_json", "{}") or "{}")
-        d["style_bible"] = json.loads(d.pop("style_bible_json", "{}") or "{}")
+        d["style_guide"] = json.loads(d.pop("style_guide_json", "{}") or "{}")
         d["style_config"] = json.loads(d.pop("style_config_json", "{}") or "{}")
         return d
 
@@ -332,18 +387,20 @@ class Database:
         name: str,
         description: str,
         visual_prompt: str,
+        character_profile: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         aid = str(uuid.uuid4())
         now = time.time()
+        profile_json = json.dumps(character_profile or {})
         with self.connect() as conn:
             conn.execute(
                 """
                 INSERT INTO assets (
                     id, project_id, kind, name, description, visual_prompt,
-                    qa_status, qa_report_json, approved, version, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    qa_status, qa_report_json, character_profile_json, approved, version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (aid, project_id, kind, name, description, visual_prompt, "pending", "{}", 0, 0, now, now),
+                (aid, project_id, kind, name, description, visual_prompt, "pending", "{}", profile_json, 0, 0, now, now),
             )
             conn.commit()
         return self.get_asset(aid)  # type: ignore[return-value]
@@ -367,12 +424,14 @@ class Database:
 
     def update_asset(self, asset_id: str, **fields: Any) -> Optional[dict[str, Any]]:
         allowed = {
+            "kind",
             "name",
             "description",
             "visual_prompt",
             "media_id",
             "qa_status",
             "qa_report_json",
+            "character_profile_json",
             "approved",
             "version",
         }
@@ -400,6 +459,7 @@ class Database:
     def _decode_asset(self, row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)
         d["qa_report"] = json.loads(d.pop("qa_report_json", "{}") or "{}")
+        d["character_profile"] = json.loads(d.pop("character_profile_json", "{}") or "{}")
         d["approved"] = bool(d.get("approved", 0))
         return d
 
@@ -482,6 +542,8 @@ class Database:
             "omni_interaction_id",
             "status",
             "qa_notes",
+            "qa_report_json",
+            "continuity_frame_media_id",
         }
         updates = {k: v for k, v in fields.items() if k in allowed}
         if not updates:
@@ -497,6 +559,7 @@ class Database:
     def _decode_scene(self, row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)
         d["asset_ids"] = json.loads(d.pop("asset_ids_json", "[]") or "[]")
+        d["qa_report"] = json.loads(d.pop("qa_report_json", "{}") or "{}")
         return d
 
     # ---------- Failure Rules ----------
@@ -627,6 +690,78 @@ class Database:
                 (project_id, limit),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    # ---------- Project Backups (Persist Beyond Project Deletion) ----------
+
+    def create_backup_record(
+        self,
+        backup_id: str,
+        project_id: str,
+        project_title: str,
+        *,
+        label: str = "",
+        scene_count: int = 0,
+        rendered_scene_count: int = 0,
+        has_final_video: bool = False,
+        byte_size: int = 0,
+        storage_backend: str = "local",
+        created_at: Optional[float] = None,
+    ) -> dict[str, Any]:
+        ts = float(created_at) if created_at is not None else time.time()
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO project_backups (
+                    id, project_id, project_title, label, scene_count, rendered_scene_count,
+                    has_final_video, byte_size, storage_backend, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    backup_id,
+                    project_id,
+                    project_title,
+                    label,
+                    int(scene_count),
+                    int(rendered_scene_count),
+                    1 if has_final_video else 0,
+                    int(byte_size),
+                    storage_backend,
+                    ts,
+                ),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM project_backups WHERE id = ?", (backup_id,)).fetchone()
+        return self._decode_backup(row)  # type: ignore[arg-type]
+
+    def get_backup_record(self, backup_id: str) -> Optional[dict[str, Any]]:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM project_backups WHERE id = ?", (backup_id,)).fetchone()
+        return self._decode_backup(row) if row else None
+
+    def list_backup_records(self, project_id: Optional[str] = None, limit: int = 50) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            if project_id:
+                rows = conn.execute(
+                    "SELECT * FROM project_backups WHERE project_id = ? ORDER BY created_at DESC LIMIT ?",
+                    (project_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM project_backups ORDER BY created_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [self._decode_backup(r) for r in rows]
+
+    def delete_backup_record(self, backup_id: str) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute("DELETE FROM project_backups WHERE id = ?", (backup_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def _decode_backup(self, row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["has_final_video"] = bool(d.get("has_final_video", 0))
+        return d
 
 
 db = Database()

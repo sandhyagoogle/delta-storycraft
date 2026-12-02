@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from app.config import MAX_CLIP_DURATION_SEC, MIN_CLIP_DURATION_SEC
+from app.config import MAX_CLIP_DURATION_SEC, MIN_CLIP_DURATION_SEC, VoiceName
 
 
 class CreateProjectRequest(BaseModel):
-    premise: str = Field(..., min_length=5, max_length=1200)
+    premise: str = Field(default="", max_length=30000)
+    source_script: Optional[str] = Field(default=None, max_length=30000)
+    script_filename: Optional[str] = Field(default=None, max_length=120)
     title: Optional[str] = Field(default=None, max_length=140)
     audience: str = Field(default="All ages", min_length=2, max_length=120)
     target_duration_sec: int = Field(default=60, ge=15, le=300)
@@ -21,16 +23,46 @@ class CreateProjectRequest(BaseModel):
         "fable_legend",
         "educational_explainer",
         "brand_story",
+        "craft_storybook",
+        "claymation_explainer",
+        "vox_collage_doc",
+        "painted_oil_film",
+        "microdrama_series",
+        "beat_synced_brand_ad",
+        "faceless_2d_explainer",
+        "comic_panel_storyboard",
+        "anime_character_action",
+        "app_promo_remix",
     ] = "historical_mini_doc"
-    narrator_voice: Literal[
-        "Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"
-    ] = "Charon"
+    narrator_voice: Optional[VoiceName] = None
     narrator_style: str = Field(
         default="Warm, clear, unhurried documentary storyteller",
         min_length=3,
         max_length=240,
     )
     skip_intake_questions: bool = False
+
+    @model_validator(mode="after")
+    def _validate_premise_or_script(self) -> "CreateProjectRequest":
+        p = (self.premise or "").strip()
+        s = (self.source_script or "").strip()
+        if len(p) < 5 and len(s) < 15:
+            raise ValueError("Provide a story premise (at least 5 characters) or upload/paste a script (at least 15 characters).")
+        # If the user pasted a long full script directly into the main story box, promote it automatically to source_script
+        if not s and (len(p) > 600 or ("\n" in p and len(p) > 250)):
+            self.source_script = p
+            if not self.script_filename:
+                self.script_filename = "Pasted Script"
+            s = p
+            flat = " ".join(p.split())
+            self.premise = (flat[:360].rsplit(" ", 1)[0] + "...") if len(flat) > 360 else flat
+        elif len(p) < 5 and s:
+            flat = " ".join(s.split())
+            self.premise = (flat[:360].rsplit(" ", 1)[0] + "...") if len(flat) > 360 else flat
+        elif len(p) > 1200:
+            flat = " ".join(p.split())
+            self.premise = (flat[:360].rsplit(" ", 1)[0] + "...") if len(flat) > 360 else flat
+        return self
 
 
 class GenerateBlueprintRequest(BaseModel):
@@ -39,9 +71,7 @@ class GenerateBlueprintRequest(BaseModel):
 
 class UpdateProjectSettingsRequest(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=140)
-    narrator_voice: Optional[
-        Literal["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"]
-    ] = None
+    narrator_voice: Optional[VoiceName] = None
     narrator_style: Optional[str] = Field(default=None, min_length=3, max_length=240)
     aspect_ratio: Optional[Literal["16:9", "9:16"]] = None
     resolution: Optional[Literal["360p", "720p", "1080p", "4k"]] = None
@@ -51,9 +81,16 @@ class UpdateProjectSettingsRequest(BaseModel):
 
 
 class UpdateAssetRequest(BaseModel):
+    kind: Optional[Literal["character", "prop", "location"]] = None
     name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     description: Optional[str] = Field(default=None, min_length=1, max_length=1200)
     visual_prompt: Optional[str] = Field(default=None, min_length=5, max_length=2500)
+    portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
+    full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
+    acting_style: Optional[str] = Field(default=None, max_length=600)
+    portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
+    full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
+    acting_style: Optional[str] = Field(default=None, max_length=600)
     approved: Optional[bool] = None
 
 
@@ -61,9 +98,7 @@ class UpdateStylesRequest(BaseModel):
     visual_prompt: Optional[str] = Field(default=None, max_length=2500)
     temporal_prompt: Optional[str] = Field(default=None, max_length=2500)
     audio_prompt: Optional[str] = Field(default=None, max_length=1200)
-    narrator_voice: Optional[
-        Literal["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"]
-    ] = None
+    narrator_voice: Optional[VoiceName] = None
     temporal_use_visual_video: Optional[bool] = None
     clear_visual_media: bool = False
     clear_temporal_media: bool = False
@@ -75,9 +110,42 @@ class GenerateStyleRequest(BaseModel):
     target: Literal["visual", "temporal", "audio"]
     prompt: str = Field(..., min_length=3, max_length=2500)
     duration_sec: int = Field(default=4, ge=3, le=6)
-    narrator_voice: Optional[
-        Literal["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"]
-    ] = None
+    narrator_voice: Optional[VoiceName] = None
+
+
+class SuggestStylesRequest(BaseModel):
+    target: Literal["all", "visual", "temporal", "audio"] = "all"
+    feedback: str = Field(default="", max_length=600)
+    different_angle: bool = False
+
+
+class PreviewVoiceRequest(BaseModel):
+    voice: VoiceName = "Achird"
+    sample_dialogue: str = Field(
+        default="Hi there! We're introducing a new feature where I can read this aloud, in a natural, human-like voice.",
+        min_length=2,
+        max_length=240,
+    )
+    performance_style: str = Field(default="", max_length=320)
+
+
+class UpdateCharacterVoiceRequest(BaseModel):
+    base_voice: VoiceName
+    voice_name: str = Field(default="", max_length=80)
+    performance_style: str = Field(default="", max_length=320)
+    sample_dialogue: str = Field(default="", max_length=240)
+    voice_preview_media_id: Optional[str] = None
+    use_video_reference: Optional[bool] = None
+
+
+class GenerateCharacterRequest(BaseModel):
+    mode: Literal["both", "portrait", "full_body", "reel"] = "both"
+    portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
+    full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
+    prompt_override: Optional[str] = Field(default=None, max_length=2500)
+    include_video: bool = False
+    include_voice_preview: bool = False
+    duration_sec: int = Field(default=3, ge=3, le=5)
 
 
 class GenerateAssetRequest(BaseModel):
@@ -85,11 +153,25 @@ class GenerateAssetRequest(BaseModel):
     use_qa_patch: bool = False
 
 
+class GenerateAllAssetsRequest(BaseModel):
+    force: bool = False
+
+
 class CreateAssetRequest(BaseModel):
     kind: Literal["character", "prop", "location"]
     name: str = Field(..., min_length=1, max_length=120)
     description: str = Field(..., min_length=2, max_length=1200)
     visual_prompt: str = Field(..., min_length=5, max_length=2500)
+    portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
+    full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
+    acting_style: Optional[str] = Field(default=None, max_length=600)
+    portrait_prompt: Optional[str] = Field(default=None, max_length=2500)
+    full_body_prompt: Optional[str] = Field(default=None, max_length=2500)
+    acting_style: Optional[str] = Field(default=None, max_length=600)
+
+
+class SuggestCharacterActingRequest(BaseModel):
+    feedback: str = Field(default="", max_length=400)
 
 
 class UpdateSceneRequest(BaseModel):
@@ -143,3 +225,7 @@ class GenerateVisualStyleRequest(BaseModel):
 class GenerateTemporalStyleRequest(BaseModel):
     prompt: Optional[str] = Field(default=None, max_length=2500)
     duration_sec: int = Field(default=4, ge=3, le=6)
+
+
+class SaveFilmBackupRequest(BaseModel):
+    label: str = Field(default="", max_length=160)

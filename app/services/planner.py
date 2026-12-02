@@ -4,16 +4,26 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from app.config import MAX_OMNI_REFERENCE_IMAGES, MODEL_PLANNER, get_settings
+from app.config import MAX_OMNI_REFERENCE_IMAGES, MODEL_PLANNER, VoiceName, get_settings
 from app.db import db
 from app.seed_rules import PACING_TEMPLATES
 from app.services.gemini_client import gemini_service
 from app.services.mock_provider import mock_blueprint, mock_intake_questions
-from app.services.prompt_compiler import compile_scene_prompt, compute_recommended_duration
+from app.services.prompt_compiler import (
+    compile_scene_prompt,
+    compile_temporal_style_video_prompt,
+    compute_recommended_duration,
+    sanitize_continuous_temporal_style,
+)
+from app.services.skill_registry import (
+    get_character_acting_skill_text,
+    get_planner_skill_context,
+    get_style_suggestion_skill_ids,
+)
 
 
 # ---------- Structured Output Schemas for Gemini 4 Hydrogen ----------
@@ -30,25 +40,87 @@ class IntakeQuestionsResponse(BaseModel):
     questions: list[IntakeQuestionItem] = Field(description="Exactly 3 focused creative questions.")
 
 
-class BlueprintStyleBible(BaseModel):
-    visual_style: str = Field(description="Concise 1-sentence visual look, medium, and color mood.")
+class BlueprintStyleGuide(BaseModel):
+    visual_style: str = Field(description="Concise 1-sentence visual look, medium, and color mood tailored to this story.")
     color_palette: str = Field(description="Short color palette summary (3-5 colors).")
     lighting: str = Field(description="Concise lighting mood.")
     camera_language: str = Field(description="Concise camera motion style.")
     temporal_style: str = Field(
         default="",
-        description="Concise 1-sentence temporal motion, camera movement, and pacing style.",
+        description="Concise 1-2 sentence temporal motion, camera movement, and pacing style tailored to this story's cinema lineage.",
     )
-    narrator_tone: str = Field(description="Short narrator delivery style.")
+    suggested_narrator_voice: VoiceName = Field(
+        default="Charon",
+        description="Best matching Gemini 3.8 Flash TTS narrator voice (from all 30 official studio voices) cast specifically for this story's world, tone, and audience.",
+    )
+    narrator_tone: str = Field(
+        description="Story-specific narrator vocal delivery direction for Step 2 Audio (passed via SpeechMetadata, never spoken aloud)."
+    )
+    audio_style: str = Field(
+        default="",
+        description="Non-vocal musical score and ambient soundscape direction tailored to this story (for Gemini Omni SOUND blocks & Step 2 hint).",
+    )
     style_key_prompt: str = Field(
-        description="Concise, clear 1-2 sentence prompt to generate the Visual Style anchor image."
+        description="Vivid 1-2 sentence Nano Banana Pro (gemini-3-pro-image) Visual Style anchor prompt inspired authentically by this story's world or cinematic lineage."
+    )
+    visual_rationale: str = Field(
+        default="",
+        description="Short 1-sentence explanation of why this visual style fits this specific story.",
+    )
+    temporal_rationale: str = Field(
+        default="",
+        description="Short 1-sentence explanation of why this temporal/camera rhythm fits this specific story.",
+    )
+    audio_rationale: str = Field(
+        default="",
+        description="Short 1-sentence explanation of why this narrator voice and audio direction fit this specific story.",
     )
 
 
 class BlueprintAssetItem(BaseModel):
     name: str
-    description: str = Field(description="Concrete physical/material description avoiding generic archetypes.")
-    visual_prompt: str = Field(description="Clean isolated asset reference prompt with zero unwanted people.")
+    description: str = Field(description="Concrete physical/material description for ONE single camera perspective, avoiding generic archetypes.")
+    visual_prompt: str = Field(
+        description=(
+            "Clean subject-only visual description for ONE single coherent camera perspective (NEVER combine exterior + "
+            "interior cutaways, split-screens, picture-in-picture insets, or multi-angle turnarounds in one asset; split "
+            "dual-view needs into two separate assets instead). For props & sets: one clean isolated view with zero people "
+            "and zero text labels. Do NOT hardcode an art style/medium; Step 2 supplies the visual style."
+        )
+    )
+    portrait_prompt: str = Field(
+        default="",
+        description=(
+            "For characters ONLY: dedicated head-and-shoulders close-up portrait prompt locking exact face, eyes, hair, "
+            "age, expression, and neckline/headwear on an uncluttered neutral backdrop (Step 2 supplies the rendering style)."
+        ),
+    )
+    full_body_prompt: str = Field(
+        default="",
+        description=(
+            "For characters ONLY: dedicated head-to-toe standing full-body prompt describing posture, body proportions, "
+            "complete outfit fabrics/colors, footwear, and signature accessories — generated using the Portrait as facial reference."
+        ),
+    )
+    suggested_voice: Optional[VoiceName] = Field(
+        default=None,
+        description="For characters ONLY: best matching Gemini 3.8 Flash TTS base voice from the 30 studio voices.",
+    )
+    voice_performance: str = Field(
+        default="",
+        description="For characters ONLY: concise 1-line vocal performance direction (tone, age, pacing, warmth).",
+    )
+    sample_dialogue: str = Field(
+        default="",
+        description="For characters ONLY: 1 short characteristic audition line (<=120 chars) for voice preview.",
+    )
+    acting_style: str = Field(
+        default="",
+        description=(
+            "For characters ONLY: 1-2 concrete physical sentences describing posture, gait/tempo, signature hand/eye "
+            "mannerisms, and emotional reaction rhythm (observable body mechanics only — shapes every Step 4 video clip)."
+        ),
+    )
 
 
 class BlueprintSceneItem(BaseModel):
@@ -57,17 +129,27 @@ class BlueprintSceneItem(BaseModel):
     narration_text: str = Field(description="Exact spoken voiceover line paced for ~15-24 words.")
     on_screen_text: str = Field(default="", description="Optional 1-5 word date/title card or empty string.")
     action_prompt: str = Field(
-        description="Time-coded kinetic motion prompt ([0-3s], [3-7s], [7-10s]) showing physical action, never static posing."
+        description=(
+            "Structured shot plan starting with 'SEQUENCE: <single continuous take OR N setups with cut triggers in continuous real time; what moves vs stays still>' "
+            "followed by numbered beats ('Shot 1 [0-4s]: Start frame: ... Action: ... Ends on: ...'). "
+            "Every shot MUST state what is already in frame at the start, step-by-step physical actions in order "
+            "(hands/eyes/body, cue -> reaction, camera stopping cue), and the exact visual moment it ends."
+        )
     )
-    audio_prompt: str = Field(description="Diegetic SFX and ambient score description (no speech).")
+    audio_prompt: str = Field(
+        description=(
+            "Chronological SOUND timeline in the exact order heard (e.g., opening ambient cue, ordered foley tied to "
+            "physical actions, quiet pause for emotional landing, subtle musical swell). Diegetic SFX & music only — no speech."
+        )
+    )
     asset_names: list[str] = Field(
-        description="Up to 5 exact names from characters/props/locations appearing in this scene."
+        description="Up to 5 exact names from locations/characters/props appearing in this scene, ordered Locations first, then Characters, then Props."
     )
 
 
 class StoryBlueprintResponse(BaseModel):
     title: str
-    style_bible: BlueprintStyleBible
+    style_guide: BlueprintStyleGuide
     characters: list[BlueprintAssetItem]
     props: list[BlueprintAssetItem]
     locations: list[BlueprintAssetItem]
@@ -76,7 +158,10 @@ class StoryBlueprintResponse(BaseModel):
 
 class FailureDiagnosisResponse(BaseModel):
     patched_action_prompt: str = Field(
-        description="Rewritten time-coded kinetic action prompt fixing the reported issue."
+        description=(
+            "Rewritten structured shot plan ('SEQUENCE: ...' + 'Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...') "
+            "that fixes the reported issue with concrete step-by-step physical action and clear ending cues."
+        )
     )
     rule_category: Literal["character", "prop", "action", "composition", "audio", "text"]
     rule_symptom: str = Field(description="Concise description of the failure mode.")
@@ -110,103 +195,380 @@ Ask ONLY the 3 essential creative questions still needed (visual style & color m
     return res.suggested_title, [q.model_dump() for q in res.questions]
 
 
+# ---------- Single-Perspective Enforcement & Automatic Dual-View Splitter ----------
+
+_NEGATED_MULTI_VIEW_RE = re.compile(
+    r"\b(?:no|zero|never|without|avoid)\s+(?:a\s+|an\s+|any\s+)?"
+    r"(?:cutaway|cross[\s-]?section|split[\s-]?screen|multi[\s-]?angle|turnaround|dual[\s-]?view|two[\s-]?view)s?\b",
+    re.IGNORECASE,
+)
+
+_EXPLICIT_DUAL_VIEW_RE = re.compile(
+    r"\b(?:cutaway|cross[\s-]?section|split[\s-]?screen|two\s+(?:views|perspectives)|dual[\s-]?view|"
+    r"exterior\s+and\s+interior|interior\s+and\s+exterior|inside\s+and\s+outside|outside\s+and\s+inside|"
+    r"side[\s-]?by[\s-]?side\s+views?|front\s+and\s+back\s+views?)\b",
+    re.IGNORECASE,
+)
+
+_EXTERIOR_VESSEL_OR_BUILDING_RE = re.compile(
+    r"\b(?:airplane|jetliner|aircraft|airliner|plane|train|locomotive|ship|boat|submarine|spaceship|rocket|"
+    r"bus|coach|carriage|car|van|house|castle|palace|cottage|mansion|lighthouse|workshop|tower|tent)\b",
+    re.IGNORECASE,
+)
+
+_INTERIOR_SPACE_OR_SEATING_RE = re.compile(
+    r"\b(?:passenger\s+seats?|cabin\s+seats?|cabin\s+interior|cockpit\s+interior|interior\s+cabin|"
+    r"inside\s+(?:the\s+)?cabin|fabric\s+passenger\s+seats?|leather\s+seats?|aisle\s+and\s+seats?|"
+    r"seating\s+area|dining\s+room|throne\s+room|living\s+room|control\s+room|bridge\s+interior|"
+    r"sleeping\s+quarters|cabin\s+windows?\s+and\s+[^.;]*seats?)\b",
+    re.IGNORECASE,
+)
+
+_ALREADY_SINGLE_VIEW_NAME_RE = re.compile(
+    r"\b(?:exterior|interior|cabin|inside|outside|cockpit|room|hall|deck|front|back|close-?up)\b",
+    re.IGNORECASE,
+)
+
+_SCENE_INTERIOR_CUE_RE = re.compile(
+    r"\b(?:inside|interior|cabin|seat|seated|window\s+seat|cockpit|aisle|aboard|room|hall|indoors|buckle|tray\s+table)\b",
+    re.IGNORECASE,
+)
+
+_SCENE_EXTERIOR_CUE_RE = re.compile(
+    r"\b(?:outside|exterior|flying|flies|soaring|sky|clouds|runway|takeoff|taking\s+off|landing|wing|fuselage|approach|facade|aerial)\b",
+    re.IGNORECASE,
+)
+
+
+def asset_demands_dual_perspectives(name: str, description: str, visual_prompt: str) -> bool:
+    """Return True when a single prop/location asset tries to describe two distinct perspectives at once."""
+    if _ALREADY_SINGLE_VIEW_NAME_RE.search(name or ""):
+        return False
+    combined = f"{description or ''} {visual_prompt or ''}"
+    scrubbed = _NEGATED_MULTI_VIEW_RE.sub("", combined)
+    if _EXPLICIT_DUAL_VIEW_RE.search(scrubbed):
+        return True
+    return bool(
+        _EXTERIOR_VESSEL_OR_BUILDING_RE.search(scrubbed)
+        and _INTERIOR_SPACE_OR_SEATING_RE.search(scrubbed)
+    )
+
+
+def _strip_cutaway_words(text: str) -> str:
+    cleaned = re.sub(
+        r"\b(?:with\s+(?:an?\s+)?)?(?:cutaway|cross[\s-]?section|split[\s-]?screen|exterior\s+and\s+interior|"
+        r"interior\s+and\s+exterior|inside\s+and\s+outside|two\s+views?)\b",
+        "",
+        text or "",
+        flags=re.IGNORECASE,
+    )
+    return re.sub(r"\s{2,}", " ", cleaned).strip(" ,;:-")
+
+
+def split_dual_perspective_blueprint_assets(bp: dict[str, Any]) -> dict[str, Any]:
+    """Deterministically split any prop/location demanding two perspectives (e.g. exterior + interior) into 2 separate assets."""
+    props = list(bp.get("props") or [])
+    locations = list(bp.get("locations") or [])
+    scenes = [dict(sc) for sc in (bp.get("scenes") or [])]
+
+    new_props: list[dict[str, Any]] = []
+    new_locations: list[dict[str, Any]] = []
+    split_map: dict[str, tuple[str, str]] = {}  # old_lower_name -> (ext_name, int_name)
+
+    def _make_pair(item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+        base_name = (item.get("name") or "Subject").strip()
+        clean_desc = _strip_cutaway_words(item.get("description") or "")
+        clean_vp = _strip_cutaway_words(item.get("visual_prompt") or clean_desc)
+        ext_name = f"{base_name} (Exterior)"
+        int_name = f"{base_name} (Interior)"
+        ext_item = {
+            "name": ext_name,
+            "description": f"Exterior view of {base_name}: {clean_desc}" if clean_desc else f"Clean single exterior view of {base_name}.",
+            "visual_prompt": (
+                f"Single coherent intact exterior perspective of {base_name} ({clean_vp}). "
+                "Show ONLY the complete outer exterior on an uncluttered backdrop — completely unoccupied, "
+                "zero cutaway, zero cross-section, zero floating interior view, zero people."
+            ),
+        }
+        int_item = {
+            "name": int_name,
+            "description": f"Interior view inside {base_name}: {clean_desc}" if clean_desc else f"Clean single eye-level interior view inside {base_name}.",
+            "visual_prompt": (
+                f"Single coherent eye-level interior perspective inside {base_name} ({clean_vp}). "
+                "Frame edge-to-edge from inside the space showing interior architecture, windows, and seating/details — "
+                "completely unoccupied with zero people, zero exterior hull cutaway, zero split-screen."
+            ),
+        }
+        return ext_item, int_item
+
+    for item in props:
+        if asset_demands_dual_perspectives(item.get("name", ""), item.get("description", ""), item.get("visual_prompt", "")):
+            ext_item, int_item = _make_pair(item)
+            new_props.append(ext_item)
+            new_locations.append(int_item)
+            split_map[item["name"].strip().lower()] = (ext_item["name"], int_item["name"])
+        else:
+            new_props.append(item)
+
+    for item in locations:
+        if asset_demands_dual_perspectives(item.get("name", ""), item.get("description", ""), item.get("visual_prompt", "")):
+            ext_item, int_item = _make_pair(item)
+            new_locations.append(ext_item)
+            new_locations.append(int_item)
+            split_map[item["name"].strip().lower()] = (ext_item["name"], int_item["name"])
+        else:
+            new_locations.append(item)
+
+    if not split_map:
+        return bp
+
+    max_scene_assets = MAX_OMNI_REFERENCE_IMAGES - 1
+    for sc in scenes:
+        scene_text = f"{sc.get('title', '')} {sc.get('beat_summary', '')} {sc.get('action_prompt', '')}"
+        wants_int = bool(_SCENE_INTERIOR_CUE_RE.search(scene_text))
+        wants_ext = bool(_SCENE_EXTERIOR_CUE_RE.search(scene_text))
+        updated_names: list[str] = []
+        for raw_name in sc.get("asset_names") or []:
+            key = str(raw_name).strip().lower()
+            if key in split_map:
+                ext_name, int_name = split_map[key]
+                if wants_int and not wants_ext:
+                    candidates = [int_name]
+                elif wants_ext and not wants_int:
+                    candidates = [ext_name]
+                else:
+                    candidates = [ext_name, int_name]
+                for c in candidates:
+                    if c not in updated_names and len(updated_names) < max_scene_assets:
+                        updated_names.append(c)
+            else:
+                if raw_name not in updated_names and len(updated_names) < max_scene_assets:
+                    updated_names.append(raw_name)
+        sc["asset_names"] = updated_names
+
+    updated_bp = dict(bp)
+    updated_bp["props"] = new_props
+    updated_bp["locations"] = new_locations
+    updated_bp["scenes"] = scenes
+    return updated_bp
+
+
 def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dict[str, Any]:
-    """Generate the complete editable StoryBlueprint (Style Bible, Asset Bible, Scenes) and save to SQLite."""
+    """Generate the complete editable StoryBlueprint (Style Guide, Asset Guide, Scenes) and save to SQLite."""
     project = db.get_project(project_id)
     if not project:
         raise ValueError("Project not found.")
 
     active_rules = db.list_rules(project_id=project_id, only_enabled=True)
     template = PACING_TEMPLATES.get(project["pacing_template"], PACING_TEMPLATES["historical_mini_doc"])
-    target_scenes = max(3, min(10, round(project["target_duration_sec"] / template["scene_duration_target_sec"])))
+    source_script = (project.get("source_script") or "").strip()
+    target_scenes = max(3, min(12 if source_script else 10, round(project["target_duration_sec"] / template["scene_duration_target_sec"])))
 
     if get_settings().is_mock_mode:
         bp = mock_blueprint(project, answers)
     else:
         rules_block = "\n".join(f"- [{r['category']}] {r['rule_instruction']}" for r in active_rules)
+        skills_context = get_planner_skill_context(project["pacing_template"])
+        script_block = ""
+        if source_script:
+            script_label = project.get("script_filename") or "Uploaded Script"
+            script_block = f"""
+UPLOADED CREATOR SCRIPT ({script_label}) — ADAPT FAITHFULLY:
+\"\"\"
+{source_script[:24000]}
+\"\"\"
+Script Adaptation Rules (MANDATORY when a creator script is provided):
+- Treat the uploaded script above as the authoritative story, character roster, locations, props, and sequence of events. Do NOT discard the creator's plot or invent contradictory characters.
+- Preserve the creator's exact spoken narration or key dialogue beats in each scene's `narration_text` as faithfully as possible, splitting naturally across `3s–15s` Gemini Omni scene beats (up to 12 scenes if the script calls for it).
+- Extract every named character, hero prop, and location from the uploaded script into clean single-perspective assets (still splitting dual exterior+interior views when needed).
+- Translate the script's visual beats into rigorous 4-part filmmaking craft (`SEQUENCE` + `EACH SHOT` + `SOUND`) obeying all Gemini skills below (including Rigid World-Lock & Causal Motion Physics).
+"""
         prompt = f"""You are the StoryCraft Director creating a production-ready Story Blueprint before any image or video credits are spent.
 
 Premise: {project['premise']}
 Audience: {project['audience']}
 Target total length: {project['target_duration_sec']}s (~{target_scenes} scenes, ~{template['scene_duration_target_sec']}s per scene, ~{template['words_per_10s']} spoken words per scene)
 Aspect ratio: {project['aspect_ratio']}
-Pacing template: {template['name']} — {template['rhythm']}
+Pacing playbook: {template['name']} — {template['rhythm']}
 Creator creative choices: {json.dumps(answers)}
+{script_block}
+Gemini Production Skills & Craft Guidelines (apply strictly across Cast, Sets, and Scenes):
+{skills_context}
 
 Mandatory Failure-Prevention Guardrails to enforce in every asset and scene description:
 {rules_block}
 
-Rules for the Asset Bible:
-- Characters must have concrete period silhouettes, clothing colors, and proportions (never generic tropes like 'wise old king').
-- Props (vehicles, balloons, thrones, artifacts) MUST specify 'completely empty / unoccupied, zero people, zero silhouettes' so ghost characters never bleed into scenes.
-- Locations MUST specify unoccupied clean architectural sets.
-- Each scene may reference AT MOST {MAX_OMNI_REFERENCE_IMAGES - 1} asset names (since the Master Style Key takes slot #1 of 6).
-- Every scene action_prompt MUST use explicit time-coded physical motion ([0-3s], [3-7s], [7-10s]) showing the verb in motion, never a static final pose.
-- Every scene audio_prompt MUST describe diegetic SFX and music only (no speech)."""
+Rules for Story-Matched Style & Narrator Voice Casting (apply `story-style-inspiration` & `narrator-voice-casting` skills strictly):
+- STUDY THE STORY FIRST before choosing `style_guide`: identify genre, historical era, cultural setting, emotional stakes, and — if the story is a popular franchise, classic book/film, or recognizable genre lineage (e.g. Harry Potter / wizarding fantasy, Star Wars space opera, Studio Ghibli pastoral anime, Pixar/Laika family animation, noir detective, Google Cloud / modern software explainer) — craft `visual_style`, `style_key_prompt`, `color_palette`, `lighting`, and `temporal_style` directly inspired by the authentic cinematic/visual craft of that world (never default to generic clay/felt unless the story genuinely belongs to a handcrafted storybook/mini-doc world, and always respect any explicit override in `Creator creative choices`).
+- Match `temporal_style` to the story's true IN-SHOT camera movement, motion cadence, rigid world-lock, and deliberate camera stopping cues (e.g., sweeping crane glides and smooth 24fps candlelit tracking for wizarding fantasy; crisp modular vector motion along flowchart paths for cloud architecture explainers; slow unhurried macro dollies for miniature documentaries). STRICT ZERO JUMP-CUT RULE: NEVER write edit-cut or transition words (`cut transitions`, `clean cuts`, `hard cuts`, `eyeline cuts`, `rhythmic cuts`, `montage`, `transitions`) inside `temporal_style`, because `temporal_style` is rendered as a 4-second single continuous take reference video where cut wording triggers abrupt mid-clip jump cuts.
+- Cast `suggested_narrator_voice` strictly from all 30 official Gemini studio voices (`Achernar`, `Achird`, `Algenib`, `Algieba`, `Alnilam`, `Aoede`, `Autonoe`, `Callirrhoe`, `Charon`, `Despina`, `Enceladus`, `Erinome`, `Fenrir`, `Gacrux`, `Iapetus`, `Kore`, `Laomedeia`, `Leda`, `Orus`, `Puck`, `Pulcherrima`, `Rasalgethi`, `Sadachbia`, `Sadaltager`, `Schedar`, `Sulafat`, `Umbriel`, `Vindemiatrix`, `Zephyr`, `Zubenelgenubi`) based on the story's world, audience, and register. Also cast a fitting `suggested_voice`, `voice_performance`, and short `sample_dialogue` (`<=120` chars) for each character in `characters`.
+- Write `narrator_tone` as a story-specific vocal delivery direction for Step 2 Audio (`SpeechMetadata.style` — pacing, warmth, cadence, emotion, never read aloud) and write `audio_style` strictly as non-vocal musical score and environmental soundscape mood (zero narrator/voice words).
+- Fill `visual_rationale`, `temporal_rationale`, and `audio_rationale` with concise 1-sentence explanations telling the creator WHY each style and voice fits this exact story.
+
+Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE / EACH SHOT / SOUND):
+- STRICT ONE PERSPECTIVE PER ASSET (SPLIT MULTI-VIEW NEEDS): NEVER combine two perspectives into one asset (e.g., NO airplane exterior + cutaway cabin interior in the same asset, NO split-screen, NO picture-in-picture inset, NO 4-angle character turnaround sheet). Whenever scenes require two perspectives of the same subject (such as a vehicle's exterior AND its passenger cabin interior, or a building's facade AND an interior room), you MUST create TWO separate single-view assets (e.g., 'Commercial Jetliner (Exterior)' in `props` AND 'Commercial Jetliner (Cabin Interior)' in `locations`) and link each scene only to the specific perspective it shoots.
+- Characters MUST follow the Two-Image Flow Character Standard AND Physical Acting Profile (`character-acting-physicality`): write BOTH a dedicated `portrait_prompt` (tight head-and-shoulders close-up locking exact facial features, eyes, hair, age, and expression), a dedicated `full_body_prompt` (head-to-toe standing full-body view locking body proportions, posture, full outfit fabrics/colors, footwear, and exclusive visual marker — generated later using the Portrait as a facial identity reference), AND a concrete physical `acting_style` (posture, gait/tempo, signature hand/eye mannerisms, emotional reaction rhythm — observable physical verbs only). Actively weave each character's `acting_style` into how they move, glance, pause, and gesture inside every scene's `action_prompt`. Never use generic tropes like 'wise old king'.
+- Props (vehicles, balloons, thrones, artifacts) MUST depict ONE intact exterior perspective and specify 'completely empty / unoccupied, zero people, zero silhouettes' so ghost characters never bleed into scenes.
+- Locations MUST depict ONE unoccupied eye-level architectural set with consistent spatial sightlines when rooms/exteriors connect (never cutaways or dual exterior+interior composites).
+- Asset `visual_prompt` must describe ONLY the subject and clean isolated composition — NEVER bake in a rendering medium (like watercolor, ink sketch, blueprint sheet) or text-labeled 'turnaround sheet' wording, because the Step 2 Visual Style governs all rendering.
+- Each scene's `asset_names` may reference AT MOST {MAX_OMNI_REFERENCE_IMAGES - 1} assets (since Step 2 Visual Style takes slot #1 of 6). List Locations first (where the camera stands), then Characters, then Hero Props so every reference has an explicit job.
+- Every scene `action_prompt` MUST strictly follow the SEQUENCE + EACH SHOT filmmaking format:
+  1. Start with `SEQUENCE:` specifying whether the clip is a single continuous take or multi-shot setups with explicit cut triggers in continuous real time, plus what moves versus what stays still.
+  2. Follow with numbered beats (`Shot 1 [0-4s]:`, `Shot 2 [4-10s]:`, etc.), where EVERY shot explicitly includes:
+     - `Start frame:` what is already in frame at the start, camera height/position, and what stays still.
+     - `Action:` concrete step-by-step physical movement in chronological order (who moves, what hands/eyes/body do, cue -> reaction, emotional beats, camera tracking + explicit stopping cue).
+     - `Ends on:` the exact visual cue or physical moment that ends the shot or triggers a cut.
+- Every scene `audio_prompt` MUST describe the chronological SOUND timeline in the exact order heard (ambient cues, ordered foley synced to actions, intentional silence/quiet moments for emotional beats, subtle music) — diegetic SFX and music only, zero spoken dialogue."""
 
         bp_model = gemini_service.generate_structured(prompt, StoryBlueprintResponse, model=MODEL_PLANNER)
         bp = bp_model.model_dump()
 
+    # Enforce 1-image = 1-perspective: split any dual-view (e.g. exterior+interior) asset into 2 single-view assets
+    bp = split_dual_perspective_blueprint_assets(bp)
+
+    # Preserve whether user explicitly picked a specific voice at Step 1
+    prior_guide = project.get("style_guide") or {}
+    voice_user_locked = bool(prior_guide.get("voice_user_locked"))
+
     # Replace previous blueprint entities cleanly if re-generating Stage 1
     db.clear_project_blueprint_entities(project_id)
 
-    style_bible = bp["style_bible"]
-    narrator_tone = style_bible.get("narrator_tone") or answers.get("narrator_tone") or project["narrator_style"]
+    style_guide = bp["style_guide"]
+    if voice_user_locked:
+        style_guide["voice_user_locked"] = True
+    narrator_tone = style_guide.get("narrator_tone") or answers.get("narrator_tone") or project["narrator_style"]
+    suggested_voice = style_guide.get("suggested_narrator_voice") or project.get("narrator_voice") or "Charon"
+    selected_voice = (project.get("narrator_voice") or suggested_voice) if voice_user_locked else suggested_voice
 
     # Create Master Style Key asset record first
     style_asset = db.create_asset(
         project_id=project_id,
         kind="style_key",
         name="Master Style Key",
-        description=f"{style_bible.get('visual_style', '')} | Palette: {style_bible.get('color_palette', '')}",
-        visual_prompt=style_bible.get("style_key_prompt", ""),
+        description=f"{style_guide.get('visual_style', '')} | Palette: {style_guide.get('color_palette', '')}",
+        visual_prompt=style_guide.get("style_key_prompt", ""),
     )
 
     name_to_asset: dict[str, dict[str, Any]] = {}
     for kind, key in (("character", "characters"), ("prop", "props"), ("location", "locations")):
         for item in bp.get(key, []):
+            char_profile = None
+            if kind == "character":
+                base_v = item.get("suggested_voice") or suggested_voice
+                perf = (item.get("voice_performance") or "").strip() or f"Distinctive, natural character voice matching {item['name']}."
+                sample = (item.get("sample_dialogue") or "").strip() or f"Hello, I'm {item['name']}. Ready to begin this journey."
+                p_prompt = (item.get("portrait_prompt") or "").strip() or (
+                    f"Close-up head-and-shoulders portrait of {item['name']}: {item['description']}. "
+                    "Front slight 3/4 gaze, clear facial features, eyes, hair, and neckline on a clean uncluttered studio backdrop."
+                )
+                fb_prompt = (item.get("full_body_prompt") or "").strip() or (
+                    f"Full-body head-to-toe standing view of {item['name']} matching the exact face and hair from the portrait reference: "
+                    f"{item['description']}. Natural relaxed standing posture showing complete outfit, proportions, and footwear on a clean studio backdrop."
+                )
+                acting_str = (item.get("acting_style") or "").strip() or (
+                    f"Moves with grounded deliberate steps, expressive eye-line pauses before acting, and natural purposeful hand gestures suited to {item['name']}."
+                )
+                char_profile = {
+                    "mode": "character_persona",
+                    "portrait_prompt": p_prompt,
+                    "full_body_prompt": fb_prompt,
+                    "acting_style": acting_str[:600],
+                    "portrait_media_id": None,
+                    "portrait_version": 0,
+                    "full_body_media_id": None,
+                    "full_body_version": 0,
+                    "full_body_qa_status": "pending",
+                    "full_body_qa_report": {},
+                    "voice_name": f"{item['name']} ({base_v})",
+                    "base_voice": base_v,
+                    "performance_style": perf[:300],
+                    "sample_dialogue": sample[:220],
+                    "voice_preview_media_id": None,
+                    "character_video_media_id": None,
+                    "character_video_version": 0,
+                    "character_video_compiled_prompt": "",
+                    "use_video_reference": True,
+                }
             created = db.create_asset(
                 project_id=project_id,
                 kind=kind,
                 name=item["name"],
                 description=item["description"],
-                visual_prompt=item["visual_prompt"],
+                visual_prompt=(char_profile["portrait_prompt"] if char_profile else item["visual_prompt"]),
+                character_profile=char_profile,
             )
             name_to_asset[item["name"].strip().lower()] = created
 
-    initial_temporal_prompt = (
-        style_bible.get("temporal_style")
+    raw_temporal_prompt = (
+        style_guide.get("temporal_style")
         or answers.get("temporal_style")
-        or style_bible.get("camera_language")
+        or style_guide.get("camera_language")
         or "Smooth unhurried 35mm macro dolly push-ins with steady continuous shots."
     )
-    style_bible["temporal_style"] = initial_temporal_prompt
+    initial_temporal_prompt = sanitize_continuous_temporal_style(raw_temporal_prompt)
+    style_guide["temporal_style"] = initial_temporal_prompt
+    style_guide["camera_language"] = initial_temporal_prompt
+
+    initial_visual_prompt = style_guide.get("style_key_prompt") or style_guide.get("visual_style") or ""
+    initial_temporal_compiled = compile_temporal_style_video_prompt(
+        initial_temporal_prompt,
+        duration_sec=4,
+        has_visual_reference_image=False,
+        visual_prompt=initial_visual_prompt,
+        audio_prompt=(style_guide.get("audio_style") or "").strip(),
+    )
+    tpl_id = project.get("pacing_template") or "historical_mini_doc"
 
     initial_style_config = {
         "visual": {
             "source_type": "prompt",
-            "prompt": style_bible.get("style_key_prompt") or style_bible.get("visual_style") or "",
+            "prompt": initial_visual_prompt,
             "media_id": None,
             "media_kind": None,
             "keyframe_media_id": None,
+            "suggestion_note": (style_guide.get("visual_rationale") or "").strip(),
+            "prompt_meta": {
+                "model": MODEL_PLANNER,
+                "skills_applied": get_style_suggestion_skill_ids("visual"),
+                "playbook": tpl_id,
+                "source": "blueprint",
+            },
             "version": 0,
             "approved": False,
         },
         "temporal": {
             "source_type": "prompt",
             "prompt": initial_temporal_prompt,
+            "compiled_prompt": initial_temporal_compiled,
             "media_id": None,
             "media_kind": None,
             "use_video_reference": False,
             "shared_with_visual": False,
             "duration_sec": None,
+            "suggestion_note": (style_guide.get("temporal_rationale") or "").strip(),
+            "prompt_meta": {
+                "model": MODEL_PLANNER,
+                "skills_applied": get_style_suggestion_skill_ids("temporal"),
+                "playbook": tpl_id,
+                "source": "blueprint",
+                "zero_cut_guard": True,
+            },
             "version": 0,
             "approved": False,
         },
         "audio": {
             "source_type": "prompt",
-            "voice": project.get("narrator_voice") or "Charon",
+            "voice": selected_voice,
+            "suggested_voice": suggested_voice,
             "prompt": narrator_tone,
+            "soundscape_hint": (style_guide.get("audio_style") or "").strip(),
+            "suggestion_note": (style_guide.get("audio_rationale") or "").strip(),
+            "prompt_meta": {
+                "model": MODEL_PLANNER,
+                "skills_applied": get_style_suggestion_skill_ids("audio"),
+                "playbook": tpl_id,
+                "source": "blueprint",
+            },
             "media_id": None,
             "duration_sec": None,
             "version": 0,
@@ -219,8 +581,9 @@ Rules for the Asset Bible:
         project_id,
         title=bp.get("title") or project["title"],
         intake_answers_json=json.dumps(answers),
-        style_bible_json=json.dumps(style_bible),
+        style_guide_json=json.dumps(style_guide),
         style_config_json=json.dumps(initial_style_config),
+        narrator_voice=selected_voice,
         narrator_style=narrator_tone[:240],
         style_key_asset_id=style_asset["id"],
         status="blueprint",
@@ -277,9 +640,13 @@ def diagnose_and_patch_scene_failure(
         dur = int(scene.get("duration_sec") or 10)
         mid = max(3, dur // 2)
         patched_action = (
-            f"[0-{mid}s] Clear deliberate physical onset addressing '{clean_issue[:90]}' with visible tension, "
-            f"weight transfer, and unambiguous camera framing. [{mid}-{dur}s] Continuous active motion completing "
-            f"the action cleanly before settling; original beat: {scene.get('action_prompt', '')[:220]}"
+            f"SEQUENCE: {dur}s single continuous take in real time addressing '{clean_issue[:90]}'; subject moves deliberately while background stays grounded.\n"
+            f"Shot 1 [0-{mid}s]: Start frame: Open clearly framed with the key subject in place and zero stray figures. "
+            f"Action: Execute deliberate physical onset with visible weight transfer, clear hand/body action, and unambiguous framing fixing '{clean_issue[:90]}'. "
+            f"Ends on: Subject completes the onset beat and turns gaze cleanly toward the focal point.\n"
+            f"Shot 2 [{mid}-{dur}s]: Start frame: Continue seamlessly from the focal turn without unintended cuts. "
+            f"Action: Complete the active motion smoothly while the camera follows to its stopping cue ({scene.get('action_prompt', '')[:160]}). "
+            f"Ends on: Camera settles cleanly on the resolved visual beat."
         )
         cat = "action"
         low = clean_issue.lower()
@@ -304,15 +671,39 @@ def diagnose_and_patch_scene_failure(
             ),
         }
 
+    skills_context = get_planner_skill_context(project.get("pacing_template", ""))
+    acting_skill = get_character_acting_skill_text()
+    scene_asset_ids = set(scene.get("asset_ids") or [])
+    char_acting_lines: list[str] = []
+    for a in db.list_assets(project["id"]):
+        if a.get("kind") == "character" and (not scene_asset_ids or a["id"] in scene_asset_ids):
+            cprof = a.get("character_profile") if isinstance(a.get("character_profile"), dict) else {}
+            acting = str(cprof.get("acting_style") or "").strip()
+            if acting:
+                char_acting_lines.append(f"- {a['name']}: {acting}")
+    char_acting_block = (
+        "\nLinked character physical acting profiles (MUST shape each character's movements in the rewritten shots):\n"
+        + "\n".join(char_acting_lines)
+        if char_acting_lines
+        else ""
+    )
+
     prompt = f"""A creator rejected a generated Gemini Omni 1.2 Flash scene clip and reported this visual failure:
 Reported failure: {issue_description}
 
 Scene title: {scene['title']}
 Scene duration: {scene['duration_sec']}s
 Current action prompt: {scene['action_prompt']}
-Style Bible: {json.dumps(project.get('style_bible') or {})}
+Style Guide: {json.dumps(project.get('style_guide') or {})}{char_acting_block}
 
-1. Rewrite `patched_action_prompt` using concrete time-coded physical motion ([0-3s], [3-7s], [7-{scene['duration_sec']}s]) that directly eliminates this failure.
+Apply these Gemini Omni direction, AI Actor, Character Acting & Physicality, and Camera Direction rules when diagnosing by block and fixing one clear variable:
+{skills_context[:2600]}
+
+{acting_skill[:1400]}
+
+1. Rewrite `patched_action_prompt` strictly following the SEQUENCE + EACH SHOT structure:
+   - Start with `SEQUENCE:` (single continuous take vs. explicit setups/cuts in continuous real time, what moves vs. what stays still).
+   - Follow with `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` beats covering 0s to {scene['duration_sec']}s with step-by-step physical actions shaped by each linked character's acting style, camera stopping cues, and exact ending moments that directly eliminate this failure.
 2. Synthesize a generalized, concise Failure Rule (`rule_category`, `rule_symptom`, `rule_instruction`) that can be saved to the global Failure Rulebook to prevent this mistake in future films."""
 
     res = gemini_service.generate_structured(prompt, FailureDiagnosisResponse, model=MODEL_PLANNER)

@@ -27,7 +27,7 @@ export function closeModal() {
   root.classList.add("hidden");
 }
 
-export function openModal(title, bodyNodes, footerButtons = []) {
+export function openModal(title, bodyNodes, footerButtons = [], options = {}) {
   const root = modalRoot();
   if (!root) return;
   clear(root);
@@ -39,9 +39,10 @@ export function openModal(title, bodyNodes, footerButtons = []) {
     onClick: closeModal,
   });
 
+  const panelCls = options && options.panelClass ? `modal-panel ${options.panelClass}` : "modal-panel";
   const panel = el(
     "div",
-    { className: "modal-panel" },
+    { className: panelCls },
     el(
       "div",
       { className: "card-header" },

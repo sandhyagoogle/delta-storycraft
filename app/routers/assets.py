@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 
 from app.config import MAX_UPLOAD_BYTES
 from app.db import db
-from app.models import CreateAssetRequest, GenerateAssetRequest, UpdateAssetRequest
+from app.models import (
+    CreateAssetRequest,
+    GenerateAllAssetsRequest,
+    GenerateAssetRequest,
+    GenerateCharacterRequest,
+    SuggestCharacterActingRequest,
+    UpdateAssetRequest,
+    UpdateCharacterVoiceRequest,
+)
 from app.security import (
     SessionRecord,
     rate_limiter,
@@ -16,7 +26,15 @@ from app.security import (
     validate_and_store_image_upload,
     validate_uuid,
 )
-from app.services.asset_foundry import generate_asset_image, run_asset_vision_qa
+from app.services.asset_foundry import (
+    ensure_character_profile,
+    generate_asset_image,
+    generate_character_persona,
+    run_asset_vision_qa,
+    save_character_voice,
+    split_asset_into_two_views,
+    suggest_character_acting_style,
+)
 from app.services.jobs import job_manager
 from app.services.scene_studio import recompile_scene
 from app.services.style_studio import sync_style_key_asset_to_config
@@ -33,14 +51,31 @@ async def add_asset(
 ):
     validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "write", 60)
-    if not db.get_project(project_id):
+    project = db.get_project(project_id)
+    if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
+    char_profile = None
+    if body.kind == "character":
+        char_profile = ensure_character_profile(
+            {
+                "name": body.name.strip(),
+                "description": body.description.strip(),
+                "visual_prompt": (body.portrait_prompt or body.visual_prompt).strip(),
+                "character_profile": {
+                    "portrait_prompt": (body.portrait_prompt or "").strip(),
+                    "full_body_prompt": (body.full_body_prompt or "").strip(),
+                    "acting_style": (body.acting_style or "").strip(),
+                },
+            },
+            project,
+        )
     asset = db.create_asset(
         project_id=project_id,
         kind=body.kind,
         name=body.name.strip(),
         description=body.description.strip(),
-        visual_prompt=body.visual_prompt.strip(),
+        visual_prompt=(char_profile["portrait_prompt"] if char_profile else body.visual_prompt.strip()),
+        character_profile=char_profile,
     )
     return {"asset": asset}
 
@@ -56,13 +91,36 @@ async def update_asset(
     validate_uuid(project_id, "project_id")
     validate_uuid(asset_id, "asset_id")
     rate_limiter.check(request.client.host if request.client else "local", "write", 60)
+    project = db.get_project(project_id)
     existing = db.get_asset(asset_id)
-    if not existing or existing["project_id"] != project_id:
+    if not project or not existing or existing["project_id"] != project_id:
         raise HTTPException(status_code=404, detail="Asset not found.")
 
     fields = body.model_dump(exclude_none=True)
+    portrait_prompt_upd = fields.pop("portrait_prompt", None)
+    full_body_prompt_upd = fields.pop("full_body_prompt", None)
+    acting_style_upd = fields.pop("acting_style", None)
+    if existing["kind"] == "style_key":
+        fields.pop("kind", None)
     if "approved" in fields:
         fields["approved"] = int(bool(fields["approved"]))
+
+    effective_kind = fields.get("kind") or existing["kind"]
+    if effective_kind == "character" and (
+        portrait_prompt_upd is not None
+        or full_body_prompt_upd is not None
+        or acting_style_upd is not None
+    ):
+        profile = ensure_character_profile(existing, project)
+        if portrait_prompt_upd is not None and portrait_prompt_upd.strip():
+            profile["portrait_prompt"] = portrait_prompt_upd.strip()
+            fields.setdefault("visual_prompt", portrait_prompt_upd.strip())
+        if full_body_prompt_upd is not None and full_body_prompt_upd.strip():
+            profile["full_body_prompt"] = full_body_prompt_upd.strip()
+        if acting_style_upd is not None:
+            profile["acting_style"] = acting_style_upd.strip()[:600]
+        fields["character_profile_json"] = json.dumps(profile)
+
     updated = db.update_asset(asset_id, **fields)
 
     # Locking the Master Style Key advances project stage to assets and syncs style_config
@@ -93,7 +151,9 @@ async def trigger_generate_asset(
         raise HTTPException(status_code=404, detail="Asset not found.")
 
     async def _run(job_id: str):
-        db.update_job(job_id, progress_pct=35, message=f"Generating {asset['name']} with Nano Banana 2.1...")
+        u = db.update_job(job_id, progress_pct=35, message=f"Generating {asset['name']} with Nano Banana Pro...")
+        if u:
+            await job_manager.publish(project_id, "job_update", u)
         res = await asyncio.to_thread(
             generate_asset_image,
             project_id,
@@ -117,6 +177,7 @@ async def trigger_generate_asset(
 async def trigger_generate_all_assets(
     project_id: str,
     request: Request,
+    body: Optional[GenerateAllAssetsRequest] = None,
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
     validate_uuid(project_id, "project_id")
@@ -125,31 +186,69 @@ async def trigger_generate_all_assets(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
 
-    assets = [a for a in db.list_assets(project_id) if a["kind"] != "style_key" and not a["approved"]]
+    force_all = bool(body and body.force)
+
+    def _needs_generation(a: dict) -> bool:
+        if a["kind"] == "style_key":
+            return False
+        if force_all or not a["approved"] or not a.get("media_id"):
+            return True
+        if a["kind"] == "character":
+            cp = a.get("character_profile") if isinstance(a.get("character_profile"), dict) else {}
+            if not cp.get("full_body_media_id") or cp.get("full_body_qa_status") != "pass":
+                return True
+        return False
+
+    assets = [a for a in db.list_assets(project_id) if _needs_generation(a)]
     if not assets:
         return {"message": "All assets are already approved.", "job": None}
 
     async def _run(job_id: str):
         total = len(assets)
         fails = 0
-        for idx, asset in enumerate(assets, start=1):
-            pct = int(((idx - 1) / max(1, total)) * 90) + 5
-            updated_j = db.update_job(
-                job_id,
-                progress_pct=pct,
-                message=f"Generating & Vision-QA checking {asset['name']} ({idx}/{total})...",
-            )
-            if updated_j:
-                await job_manager.publish(project_id, "job_update", updated_j)
-            res = await asyncio.to_thread(generate_asset_image, project_id, asset["id"])
-            if res["qa_report"]["status"] != "pass":
-                fails += 1
-            await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+        completed = 0
+        sem = asyncio.Semaphore(2)
+
+        async def _one(asset: dict):
+            nonlocal fails, completed
+            async with sem:
+                if asset["kind"] == "character":
+                    cp = asset.get("character_profile") if isinstance(asset.get("character_profile"), dict) else {}
+                    portrait_ok = (
+                        not force_all
+                        and bool(cp.get("portrait_media_id") or asset.get("media_id"))
+                        and asset.get("qa_status") == "pass"
+                    )
+                    char_mode = "full_body" if portrait_ok else "both"
+                    res = await asyncio.to_thread(
+                        generate_character_persona,
+                        project_id,
+                        asset["id"],
+                        mode=char_mode,
+                        include_video=False,
+                        include_voice_preview=False,
+                    )
+                else:
+                    res = await asyncio.to_thread(generate_asset_image, project_id, asset["id"])
+                if res["qa_report"]["status"] != "pass":
+                    fails += 1
+                completed += 1
+                pct = int((completed / max(1, total)) * 95)
+                updated_j = db.update_job(
+                    job_id,
+                    progress_pct=pct,
+                    message=f"Generated {completed}/{total} assets in Step 2 Visual Style...",
+                )
+                if updated_j:
+                    await job_manager.publish(project_id, "job_update", updated_j)
+                await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+
+        await asyncio.gather(*[_one(a) for a in assets])
 
         summary = (
             f"Generated {total} assets ({fails} flagged by Vision QA for 1-click patch)"
             if fails
-            else f"Generated {total} assets — all passed Vision QA"
+            else f"Generated {total} assets — all matched Step 2 Visual Style"
         )
         return {"message": summary}
 
@@ -157,7 +256,7 @@ async def trigger_generate_all_assets(
         project_id=project_id,
         job_type="asset_batch",
         target_id=None,
-        initial_message=f"Generating {len(assets)} style-locked assets...",
+        initial_message=f"Generating {len(assets)} assets in your Step 2 Visual Style...",
         coro_factory=_run,
     )
     return {"job": job}
@@ -189,6 +288,7 @@ async def upload_custom_asset_image(
     project_id: str,
     asset_id: str,
     request: Request,
+    view: Literal["default", "portrait", "full_body"] = Query(default="default"),
     file: UploadFile = File(...),
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
@@ -203,17 +303,210 @@ async def upload_custom_asset_image(
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
     stored_name, mime, byte_size, _ = validate_and_store_image_upload(raw, file.filename or "upload.png")
     media = db.create_media_file(project_id, stored_name, mime, byte_size)
+
+    if asset["kind"] == "character" and view == "full_body":
+        profile = ensure_character_profile(asset, project)
+        profile["full_body_media_id"] = media["id"]
+        profile["full_body_version"] = int(profile.get("full_body_version") or 0) + 1
+        profile["full_body_qa_status"] = "pass"
+        profile["full_body_qa_report"] = {"status": "pass", "summary": "Custom full-body image uploaded."}
+        updated = db.update_asset(asset_id, character_profile_json=json.dumps(profile))
+        for sc in db.list_scenes(project_id):
+            recompile_scene(project_id, sc["id"])
+        return {"asset": updated, "qa_report": profile["full_body_qa_report"]}
+
     next_version = int(asset.get("version") or 0) + 1
-    updated = db.update_asset(
-        asset_id,
-        media_id=media["id"],
-        version=next_version,
-        qa_status="pending",
-        approved=0,
-    )
+    update_kwargs = {
+        "media_id": media["id"],
+        "version": next_version,
+        "qa_status": "pending",
+        "approved": 0,
+    }
+    if asset["kind"] == "character":
+        profile = ensure_character_profile(asset, project)
+        profile["portrait_media_id"] = media["id"]
+        profile["portrait_version"] = next_version
+        update_kwargs["character_profile_json"] = json.dumps(profile)
+    updated = db.update_asset(asset_id, **update_kwargs)
     assert updated is not None
     report = await asyncio.to_thread(run_asset_vision_qa, project, updated)
     refreshed = db.get_asset(asset_id)
     if asset["kind"] == "style_key" and refreshed:
         sync_style_key_asset_to_config(project_id, refreshed, source_type="image")
+    for sc in db.list_scenes(project_id):
+        recompile_scene(project_id, sc["id"])
     return {"asset": refreshed, "qa_report": report}
+
+
+@router.post("/{asset_id}/split-views")
+async def trigger_split_asset_views(
+    project_id: str,
+    asset_id: str,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Split a multi-perspective asset into 2 separate single-view assets and generate both images."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(asset_id, "asset_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    asset = db.get_asset(asset_id)
+    if not asset or asset["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Asset not found.")
+    if asset["kind"] == "style_key":
+        raise HTTPException(status_code=400, detail="Cannot split Master Style Key.")
+
+    split_res = await asyncio.to_thread(split_asset_into_two_views, project_id, asset_id)
+    primary = split_res["primary_asset"]
+    secondary = split_res["secondary_asset"]
+    await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+
+    async def _run(job_id: str):
+        u = db.update_job(
+            job_id,
+            progress_pct=25,
+            message=f"Generating {primary['name']} & {secondary['name']} as separate single-view images...",
+        )
+        if u:
+            await job_manager.publish(project_id, "job_update", u)
+        res1, res2 = await asyncio.gather(
+            asyncio.to_thread(generate_asset_image, project_id, primary["id"]),
+            asyncio.to_thread(generate_asset_image, project_id, secondary["id"]),
+        )
+        return {
+            "primary": res1,
+            "secondary": res2,
+            "message": f"Split into {primary['name']} and {secondary['name']}",
+        }
+
+    job = job_manager.spawn(
+        project_id=project_id,
+        job_type="asset_split_generate",
+        target_id=asset_id,
+        initial_message=f"Splitting {asset['name']} into 2 single-view references...",
+        coro_factory=_run,
+    )
+    return {
+        "primary_asset": primary,
+        "secondary_asset": secondary,
+        "job": job,
+    }
+
+
+@router.post("/{asset_id}/voice")
+async def update_character_voice_profile(
+    project_id: str,
+    asset_id: str,
+    body: UpdateCharacterVoiceRequest,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Attach or customize a Flow-style Voice Profile (from all 30 Gemini TTS voices) on a Character asset."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(asset_id, "asset_id")
+    if body.voice_preview_media_id:
+        validate_uuid(body.voice_preview_media_id, "voice_preview_media_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 40)
+    asset = db.get_asset(asset_id)
+    if not asset or asset["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Asset not found.")
+    if asset["kind"] != "character":
+        raise HTTPException(status_code=400, detail="Voice profiles can only be assigned to Character assets.")
+    try:
+        return await asyncio.to_thread(
+            save_character_voice,
+            project_id,
+            asset_id,
+            base_voice=body.base_voice,
+            voice_name=body.voice_name,
+            performance_style=body.performance_style,
+            sample_dialogue=body.sample_dialogue,
+            voice_preview_media_id=body.voice_preview_media_id,
+            use_video_reference=body.use_video_reference,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{asset_id}/generate-character")
+async def trigger_generate_character_persona(
+    project_id: str,
+    asset_id: str,
+    request: Request,
+    body: Optional[GenerateCharacterRequest] = None,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Generate a Flow-style Living Character Persona: Portrait + 3s Omni Character Reference Video + Voice Preview."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(asset_id, "asset_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    asset = db.get_asset(asset_id)
+    if not asset or asset["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Asset not found.")
+    if asset["kind"] != "character":
+        raise HTTPException(status_code=400, detail="Character Persona generation is only available for Character assets.")
+
+    req = body or GenerateCharacterRequest()
+    mode_labels = {
+        "portrait": f"Generating Portrait for {asset['name']}...",
+        "full_body": f"Generating Full Body for {asset['name']} using Portrait as reference...",
+        "reel": f"Generating {req.duration_sec}s Living Character Reel for {asset['name']}...",
+        "both": f"Generating Portrait → Full Body for {asset['name']} (2 reference images)...",
+    }
+
+    async def _run(job_id: str):
+        u = db.update_job(
+            job_id,
+            progress_pct=25,
+            message=mode_labels.get(req.mode, mode_labels["both"]),
+        )
+        if u:
+            await job_manager.publish(project_id, "job_update", u)
+        return await asyncio.to_thread(
+            generate_character_persona,
+            project_id,
+            asset_id,
+            mode=req.mode,
+            portrait_prompt=req.portrait_prompt,
+            full_body_prompt=req.full_body_prompt,
+            prompt_override=req.prompt_override,
+            include_video=req.include_video,
+            include_voice_preview=req.include_voice_preview,
+            duration_sec=req.duration_sec,
+        )
+
+    job = job_manager.spawn(
+        project_id=project_id,
+        job_type="character_persona_generate",
+        target_id=asset_id,
+        initial_message=mode_labels.get(req.mode, mode_labels["both"]),
+        coro_factory=_run,
+    )
+    return {"job": job}
+
+
+@router.post("/{asset_id}/suggest-acting")
+async def trigger_suggest_character_acting(
+    project_id: str,
+    asset_id: str,
+    request: Request,
+    body: Optional[SuggestCharacterActingRequest] = None,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Generate or refine a character's physical acting_style using character-acting-physicality skill and recompile scenes."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(asset_id, "asset_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 30)
+    asset = db.get_asset(asset_id)
+    if not asset or asset["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Asset not found.")
+    if asset["kind"] != "character":
+        raise HTTPException(status_code=400, detail="Acting style profiles are only available for Character assets.")
+    try:
+        return await asyncio.to_thread(
+            suggest_character_acting_style,
+            project_id,
+            asset_id,
+            feedback=(body.feedback if body else ""),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

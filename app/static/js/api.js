@@ -4,26 +4,45 @@
  */
 
 let csrfToken = "";
+let sessionRefreshHandler = null;
 
 export function setCsrfToken(token) {
   csrfToken = token || "";
+}
+
+export function setSessionRefreshHandler(fn) {
+  sessionRefreshHandler = typeof fn === "function" ? fn : null;
 }
 
 export function clearClientAuth() {
   csrfToken = "";
 }
 
-export async function apiGet(path) {
-  const res = await fetch(path, {
-    method: "GET",
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
-  });
+async function fetchWithAutoReauth(path, buildInit) {
+  let res = await fetch(path, buildInit());
+  if (
+    res.status === 401 &&
+    sessionRefreshHandler &&
+    !path.startsWith("/api/auth/")
+  ) {
+    const recovered = await sessionRefreshHandler();
+    if (recovered) {
+      res = await fetch(path, buildInit());
+    }
+  }
   return parseJsonResponse(res);
 }
 
+export async function apiGet(path) {
+  return fetchWithAutoReauth(path, () => ({
+    method: "GET",
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  }));
+}
+
 export async function apiPost(path, payload = {}) {
-  const res = await fetch(path, {
+  return fetchWithAutoReauth(path, () => ({
     method: "POST",
     credentials: "same-origin",
     headers: {
@@ -32,23 +51,23 @@ export async function apiPost(path, payload = {}) {
       "X-CSRF-Token": csrfToken,
     },
     body: JSON.stringify(payload),
-  });
-  return parseJsonResponse(res);
+  }));
 }
 
 export async function apiUpload(path, file) {
-  const form = new FormData();
-  form.append("file", file);
-  const res = await fetch(path, {
-    method: "POST",
-    credentials: "same-origin",
-    headers: {
-      Accept: "application/json",
-      "X-CSRF-Token": csrfToken,
-    },
-    body: form,
+  return fetchWithAutoReauth(path, () => {
+    const form = new FormData();
+    form.append("file", file);
+    return {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "X-CSRF-Token": csrfToken,
+      },
+      body: form,
+    };
   });
-  return parseJsonResponse(res);
 }
 
 async function parseJsonResponse(res) {

@@ -163,7 +163,7 @@ def test_vertex_image_tts_and_video_routing(monkeypatch: pytest.MonkeyPatch):
 
     class _FakeModels:
         def generate_content(self, **kwargs):
-            calls.append(("models.generate_content", kwargs["model"]))
+            calls.append(("models.generate_content", kwargs["model"], kwargs.get("contents")))
             if "tts" in kwargs["model"]:
                 # Return raw L16 PCM to verify automatic RIFF WAV wrapping
                 part = types.SimpleNamespace(
@@ -199,10 +199,15 @@ def test_vertex_image_tts_and_video_routing(monkeypatch: pytest.MonkeyPatch):
     assert img_b.startswith(b"\x89PNG")
     assert img_m == "image/png"
 
-    # 2. TTS uses vertexai=True models.generate_content and wraps raw PCM to RIFF WAV
-    wav_b, wav_m = svc.generate_tts("Hello world", voice="Charon", style="Warm")
+    # 2. TTS uses vertexai=True models.generate_content, passes style in speech_metadata (never spoken in text), and wraps PCM to WAV
+    wav_b, wav_m = svc.generate_tts("Hello world", voice="Charon", style="Warm whimsical storyteller.")
     assert wav_b.startswith(b"RIFF") and wav_b[8:12] == b"WAVE"
     assert wav_m == "audio/wav"
+    tts_call = next(c for c in calls if c[0] == "models.generate_content" and "tts" in c[1])
+    tts_part = tts_call[2].parts[0]
+    assert tts_part.text == "Hello world"
+    assert tts_part.speech_metadata is not None
+    assert tts_part.speech_metadata.style == "Warm whimsical storyteller."
 
     # 3. Video uses enterprise=True interactions.create with inline output_video.data (no delivery="uri")
     vid_b, iid = svc.generate_scene_video("Slow ocean dolly", reference_media_ids=[], duration_sec=4)

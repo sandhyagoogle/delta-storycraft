@@ -39,6 +39,96 @@ PACING_TEMPLATES = {
         "opening_style": "Close-up tactile texture of the craft before pulling out to the maker.",
         "rhythm": "Tactile Hook -> Everyday Friction -> Breakthrough Craft -> Customer Delight -> Signature End Card",
     },
+    "craft_storybook": {
+        "id": "craft_storybook",
+        "name": "Craft Storybook (Felt / Paper)",
+        "description": "Full-frame handmade felt, paper cutout, or knit storybook world with constant collage motion and craft transitions.",
+        "scene_duration_target_sec": 10,
+        "words_per_10s": 22,
+        "opening_style": "Full-frame eye-level craft world assembling piece by piece with zero table/box borders.",
+        "rhythm": "Craft Build-In -> Dilemma -> Attempt -> Turning Point -> Warm Storybook Resolution",
+    },
+    "claymation_explainer": {
+        "id": "claymation_explainer",
+        "name": "Claymation Explainer",
+        "description": "Misconception-first science or how-it-works explainer with tactile clay sets, everyday analogies, and crisp labels.",
+        "scene_duration_target_sec": 10,
+        "words_per_10s": 24,
+        "opening_style": "Common misconception challenged immediately with a bold tactile clay transformation.",
+        "rhythm": "Misconception Hook -> Core Mechanism -> Everyday Analogy -> Payoff -> Bookend Echo",
+    },
+    "vox_collage_doc": {
+        "id": "vox_collage_doc",
+        "name": "Vox Paper-Collage Doc",
+        "description": "Aged newsprint, halftone cut-outs, hand-drawn ink arrows, self-assembling 12fps frames, and bold keyword highlights.",
+        "scene_duration_target_sec": 10,
+        "words_per_10s": 24,
+        "opening_style": "Blank newsprint paper that rapidly constructs itself with sliding halftone cut-outs and ink arrows.",
+        "rhythm": "Self-Assembling Question -> Visual Evidence -> Cause & Effect -> Crisp Data Twist -> Takeaway",
+    },
+    "painted_oil_film": {
+        "id": "painted_oil_film",
+        "name": "Painted Moving-Oil Film",
+        "description": "Loose gestural oil-and-gouache 2D brushwork with muted filmic palettes, atmospheric life, and restrained emotional beats.",
+        "scene_duration_target_sec": 10,
+        "words_per_10s": 18,
+        "opening_style": "Atmospheric painted establishing frame with living weather and unhurried camera drift.",
+        "rhythm": "Painted Mood -> Quiet Inciting Moment -> Emotional Turn -> Visual Bridge -> Poetic Hold",
+    },
+    "microdrama_series": {
+        "id": "microdrama_series",
+        "name": "Serialized Microdrama",
+        "description": "High-tension dramatic short with physical micro-expression acting, motivated eye-line cuts, and sharp episode hooks.",
+        "scene_duration_target_sec": 10,
+        "words_per_10s": 20,
+        "opening_style": "Immediate 3-second dramatic tension hook grounded in tight eye-line framing.",
+        "rhythm": "3s Tension Hook -> Suppressed Reaction -> First Reversal -> Emotional Crack -> Cliffhanger Reveal",
+    },
+    "beat_synced_brand_ad": {
+        "id": "beat_synced_brand_ad",
+        "name": "Beat-Synced Brand Ad",
+        "description": "Rhythmic sensory showcase with macro-to-wide shot contrast, locked hero product proportions, and crisp short copy.",
+        "scene_duration_target_sec": 6,
+        "words_per_10s": 18,
+        "opening_style": "Tactile extreme macro texture hook snapping into kinetic craft reveal.",
+        "rhythm": "Sensory Hook -> Craft Texture -> Human Experience -> Rhythmic Payoff -> Hero Product Lock",
+    },
+    "faceless_2d_explainer": {
+        "id": "faceless_2d_explainer",
+        "name": "Faceless 2D & Card Explainer",
+        "description": "Fact-checked flat 2D vector or hand-drawn infographic card explainer with 10s modular blocks and a persistent anchor visual.",
+        "scene_duration_target_sec": 10,
+        "words_per_10s": 22,
+        "opening_style": "Punchy <=8-word hook paired with a clean anchor illustration and bold counter/label.",
+        "rhythm": "Punchy Hook -> Escalating Mechanism Blocks -> Counterintuitive Turn -> Payoff & Takeaway",
+    },
+    "comic_panel_storyboard": {
+        "id": "comic_panel_storyboard",
+        "name": "Comic & Graphic-Novel Motion",
+        "description": "Ink-and-halftone graphic-novel motion sequence with rolling artist continuity, dramatic angle changes, and bold graphic SFX.",
+        "scene_duration_target_sec": 8,
+        "words_per_10s": 20,
+        "opening_style": "Wide graphic-novel establishing frame cutting sharply into angled foreground action.",
+        "rhythm": "Establishing Panel -> Dynamic Action Beat -> Tight Reaction Close-Up -> Splash Reveal",
+    },
+    "anime_character_action": {
+        "id": "anime_character_action",
+        "name": "Anime Character Action & Saga",
+        "description": "Stylized cel-shaded anime action saga with 5-trait character DNA, mid-action hooks, weighted sakuga motion, and bridge-frame chaining.",
+        "scene_duration_target_sec": 8,
+        "words_per_10s": 19,
+        "opening_style": "Mid-action 1-2 second physical hook launching straight into cel-shaded character movement.",
+        "rhythm": "Mid-Action Hook -> Escalation & Motion Exchange -> Quiet Emotional Beat -> Climax & Meaning-Shift",
+    },
+    "app_promo_remix": {
+        "id": "app_promo_remix",
+        "name": "App, UI & Kinetic Promo Remix",
+        "description": "Beat-synced software/UI showcase or product launch remix with crisp flat-screen transitions, zoom crops, and punchy typographic slams.",
+        "scene_duration_target_sec": 6,
+        "words_per_10s": 18,
+        "opening_style": "Rapid teaser cut snapping on the drop into a crystal-clear hero UI or product reveal.",
+        "rhythm": "Teaser Intro -> Hero Drop -> Focused Feature Crops -> Calm Break -> Comeback -> Brand End Card",
+    },
 }
 
 DEFAULT_FAILURE_RULES = [
@@ -52,45 +142,70 @@ DEFAULT_FAILURE_RULES = [
         ),
     },
     {
+        "category": "character",
+        "symptom": "Characters sharing a scene swap markers or display generic melodramatic emotion",
+        "rule_instruction": (
+            "When 2+ characters appear, give each an exclusive visual marker and state who touches key props. "
+            "Direct emotions through physical micro-expressions (eyes, breath, jaw, posture) instead of abstract labels."
+        ),
+    },
+    {
         "category": "action",
         "symptom": "Character casually poses holding an object instead of performing the physical action",
         "rule_instruction": (
-            "Choreograph key physical actions as explicit time-coded motion phases ([0-3s] approach & grip, "
-            "[3-7s] physical effort & visible movement, [7-10s] clear completion & crowd/camera reaction). "
-            "Never describe only the end state."
+            "Choreograph key physical actions as concrete ordered beats (Start frame -> step-by-step physical motion -> "
+            "exact ending cue). One dominant physical action per shot; never describe only the end state."
         ),
     },
     {
         "category": "prop",
-        "symptom": "Hero prop reference (e.g., balloon basket, vehicle, throne) includes stray tiny people",
+        "symptom": "Hero prop reference includes stray tiny people, or props duplicate / reset mid-shot",
         "rule_instruction": (
-            "Generate standalone prop and vehicle reference sheets strictly unoccupied ('completely empty interior/basket, "
-            "zero people, zero silhouettes, clean studio framing') so ghost characters never bleed into unrelated scenes."
+            "Generate standalone prop and garment references strictly unoccupied ('completely empty, zero people, "
+            "zero silhouettes'). In video prompts, focus on one active hero prop and state its persistent object state."
+        ),
+    },
+    {
+        "category": "action",
+        "symptom": "Resting props or set objects slide away on their own as a character approaches or the camera moves",
+        "rule_instruction": (
+            "Enforce rigid world-lock and causal physics: pin every untouched resting prop firmly to its contact surface "
+            "so it stays completely stationary in world space during camera moves; characters either clear/lean over "
+            "stationary props or visibly grasp and move them. Every object motion requires an explicit physical cause "
+            "(direct character contact or environmental force such as wind)."
         ),
     },
     {
         "category": "composition",
-        "symptom": "Video model ignores reference images or hallucinates unintended rapid scene cuts",
+        "symptom": "Sets look like miniature tabletop boxes, or complex camera moves warp hands/bodies",
         "rule_instruction": (
-            "Bind each uploaded reference image explicitly in natural language by its input order "
-            "(first image = Style Key, subsequent images = named characters/props/location). "
-            "State 'Single continuous unbroken shot with no unintended scene cuts' when continuity is needed."
+            "Frame sets eye-level edge-to-edge (never 'tabletop diorama' with box edges). Bind reference images in "
+            "natural-language ordinal order and keep the camera simpler/locked-off whenever hand or body motion is complex."
+        ),
+    },
+    {
+        "category": "composition",
+        "symptom": "Reference image combines two perspectives (e.g., exterior + cutaway interior, split-screen, or multi-angle turnaround)",
+        "rule_instruction": (
+            "Strict 1-image = 1-perspective rule: never draw cutaways, exterior+interior composites, split-screens, "
+            "picture-in-picture insets, or multi-angle turnarounds in one reference image. When a story needs two "
+            "views (such as a vehicle exterior AND its cabin interior), split them into two separate single-view assets."
         ),
     },
     {
         "category": "audio",
         "symptom": "In-video speech clashes with the locked studio narrator or shifts voice across clips",
         "rule_instruction": (
-            "Keep video audio strictly to diegetic sound design, environmental ambience, and subtle score cues. "
-            "Explicitly append 'No spoken dialogue. No voiceover narration.' so the locked Gemini TTS narrator track mixes cleanly."
+            "Keep video audio strictly to chronological diegetic sound design, ambience, and quiet pauses for emotional beats. "
+            "Explicitly append 'No spoken dialogue. No voiceover narration.' so locked Gemini TTS mixes cleanly."
         ),
     },
     {
         "category": "text",
-        "symptom": "On-screen date or title text is misspelled, unreadable, or awkwardly placed",
+        "symptom": "On-screen labels drop words, misspell punctuation, or leak reference filenames",
         "rule_instruction": (
-            "When a scene includes on-screen text (e.g., 'France, 1782'), quote the exact string verbatim, "
-            "specify its placement and tactile typography matching the Style Key, and keep it to 1-5 short words."
+            "Limit AI-rendered on-screen text to 1-4 short punctuation-free words quoted verbatim matching the Style Key; "
+            "never allow asset filenames or reference tags to appear on screen."
         ),
     },
 ]

@@ -4,18 +4,27 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import tempfile
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator, Optional
 
-from app.config import MEDIA_DIR, get_settings
+from app.config import BACKUPS_DIR, MEDIA_DIR, get_settings
 from app.security import SAFE_MEDIA_FILENAME_RE, resolve_safe_media_path
 
 logger = logging.getLogger("storycraft.storage")
 
 ALLOWED_EXTS = (".png", ".jpg", ".webp", ".wav", ".mp4", ".srt")
+SAFE_BACKUP_ID_RE = re.compile(r"^[a-f0-9]{32}$")
+
+
+def validate_backup_id(backup_id: str) -> str:
+    clean = (backup_id or "").strip()
+    if not SAFE_BACKUP_ID_RE.match(clean):
+        raise ValueError("Invalid backup identifier.")
+    return clean
 
 
 def _generate_uuid_filename(ext: str) -> str:
@@ -35,8 +44,49 @@ def _validate_stored_filename(stored_filename: str) -> str:
 class LocalMediaStorage:
     """Stores private media under DATA_DIR/media/<uuid>.<ext> with strict boundary checks."""
 
-    def __init__(self, root: Optional[Path] = None) -> None:
+    def __init__(self, root: Optional[Path] = None, backups_root: Optional[Path] = None) -> None:
         self.root = (root or MEDIA_DIR).resolve()
+        self.backups_root = (backups_root or (self.root.parent / "backups" if root else BACKUPS_DIR)).resolve()
+
+    def _safe_backup_path(self, backup_id: str) -> Path:
+        clean = validate_backup_id(backup_id)
+        candidate = (self.backups_root / f"{clean}.zip").resolve()
+        root_str = str(self.backups_root)
+        if not str(candidate).startswith(root_str + os.sep):
+            raise ValueError("Invalid backup path.")
+        return candidate
+
+    def put_backup_bytes(self, raw_bytes: bytes, backup_id: Optional[str] = None) -> str:
+        bid = validate_backup_id(backup_id) if backup_id else uuid.uuid4().hex
+        self.backups_root.mkdir(parents=True, exist_ok=True)
+        target = self._safe_backup_path(bid)
+        target.write_bytes(raw_bytes)
+        try:
+            os.chmod(target, 0o600)
+        except OSError:
+            pass
+        return bid
+
+    def get_backup_bytes(self, backup_id: str) -> bytes:
+        target = self._safe_backup_path(backup_id)
+        if not target.exists():
+            raise FileNotFoundError("Backup archive missing from local storage.")
+        return target.read_bytes()
+
+    def list_backup_ids(self) -> list[str]:
+        if not self.backups_root.exists():
+            return []
+        ids: list[tuple[float, str]] = []
+        for p in self.backups_root.iterdir():
+            if p.is_file() and p.suffix == ".zip" and SAFE_BACKUP_ID_RE.match(p.stem):
+                ids.append((p.stat().st_mtime, p.stem))
+        ids.sort(reverse=True)
+        return [bid for _, bid in ids]
+
+    def delete_backup(self, backup_id: str) -> None:
+        target = self._safe_backup_path(backup_id)
+        if target.exists():
+            target.unlink()
 
     def put_bytes(self, raw_bytes: bytes, ext: str, mime_type: str = "application/octet-stream") -> str:
         filename = _generate_uuid_filename(ext)
@@ -109,6 +159,40 @@ class GCSMediaStorage:
 
     def delete(self, stored_filename: str) -> None:
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
+        if blob.exists():
+            blob.delete()
+
+    def _backup_blob_name(self, backup_id: str) -> str:
+        clean = validate_backup_id(backup_id)
+        return f"backups/{clean}.zip"
+
+    def put_backup_bytes(self, raw_bytes: bytes, backup_id: Optional[str] = None) -> str:
+        bid = validate_backup_id(backup_id) if backup_id else uuid.uuid4().hex
+        blob = self._get_bucket().blob(self._backup_blob_name(bid))
+        blob.upload_from_string(raw_bytes, content_type="application/zip")
+        return bid
+
+    def get_backup_bytes(self, backup_id: str) -> bytes:
+        blob = self._get_bucket().blob(self._backup_blob_name(backup_id))
+        if not blob.exists():
+            raise FileNotFoundError("Backup archive missing from GCS bucket.")
+        return blob.download_as_bytes()
+
+    def list_backup_ids(self) -> list[str]:
+        bucket = self._get_bucket()
+        found: list[tuple[float, str]] = []
+        for blob in bucket.list_blobs(prefix="backups/"):
+            name = os.path.basename(blob.name or "")
+            if name.endswith(".zip"):
+                stem = name[:-4]
+                if SAFE_BACKUP_ID_RE.match(stem):
+                    ts = blob.updated.timestamp() if getattr(blob, "updated", None) else 0.0
+                    found.append((ts, stem))
+        found.sort(reverse=True)
+        return [bid for _, bid in found]
+
+    def delete_backup(self, backup_id: str) -> None:
+        blob = self._get_bucket().blob(self._backup_blob_name(backup_id))
         if blob.exists():
             blob.delete()
 

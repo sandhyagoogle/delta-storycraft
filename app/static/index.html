@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StoryCraft — AI Story Film Studio</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=20261201j">
 </head>
 <body>
   <div id="app-shell" class="app-shell">
@@ -22,7 +22,11 @@
       <div id="project-list" class="project-list"></div>
 
       <div class="sidebar-footer">
-        <button id="btn-open-rules" type="button" class="nav-link-btn">Guardrail Rulebook</button>
+        <button id="btn-recover-film" type="button" class="nav-link-btn">Recover Film</button>
+        <div class="sidebar-nav-row">
+          <button id="btn-open-rules" type="button" class="nav-link-btn">Guardrail Rulebook</button>
+          <span id="rules-info-slot"></span>
+        </div>
         <button id="btn-open-settings" type="button" class="nav-link-btn">Studio &amp; Cloud Status</button>
         <div id="mode-dot-slot" class="mode-dot-slot"></div>
       </div>
@@ -43,6 +47,6 @@
   <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true"></div>
   <div id="toast-root" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/static/js/app.js"></script>
+  <script type="module" src="/static/js/app.js?v=20261201s"></script>
 </body>
 </html>

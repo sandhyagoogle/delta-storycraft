@@ -1,0 +1,29 @@
+---
+name: video-qa-continuity
+kind: core
+stage: "Step 3, Step 4 & Step 5 — Axis QA & Cross-Scene Continuity"
+models:
+  - gemini-4-hydrogen
+description: "Use when running Vision QA on Step 3 Cast/Prop/Set images, offline Clip QA on Step 4 rendered Omni videos, or pre-assembly Cross-Scene Continuity Audits in Step 5."
+source: "painted-story-films-v2/references/qa-loop.md, microdrama-series/references/continuity.md"
+---
+
+# Axis-by-Axis QA & Cross-Scene Continuity Protocol
+
+## When to Use
+Use this skill during Step 3 Asset Vision QA, Step 4 Post-Render Clip QA, and Step 5 Pre-Assembly Continuity Audits.
+
+## Verdict-by-Axis Discipline
+Never return a vague `"looks good"` verdict. Audit every generated image and rendered clip across concrete axes (`pass` | `warn` | `fail`):
+1. **Identity**: Do characters and props match their approved references (face, wardrobe, exclusive markers, zero marker swapping or clones)?
+2. **Style**: Does rendering medium, surface texture, brushwork/materials, lighting, and palette match Step 2 Visual Style without digital/photoreal drift?
+3. **Physics, World-Lock & Stray Figures**: Check for floating objects, warped hands, sliding feet, prop duplication, tabletop box edges, unintended ghost people, AND **uncaused prop drift or camera-coupled sliding** (e.g., a resting bag, mug, or furniture piece moving away without physical contact or wind/force when a character approaches or the camera moves — mark `physics_status = "fail"` and target `each_shot` with explicit surface pinning and spatial clearance).
+4. **Single Perspective & Framing**: Does the image show **ONE single coherent camera perspective**? **CRITICAL FAIL** if a reference image combines two perspectives in one frame (exterior + cutaway interior side-by-side, split-screen, picture-in-picture inset, or multi-angle character turnaround sheet). Also verify clean headroom, full-frame edges, unobstructed subject visibility, and zero stray text labels (`FRONT`, `3/4`).
+
+## Diagnose-by-Block Discipline
+- Map each clip defect to one concrete prompt block (`references`, `sequence`, `each_shot`, or `sound`) with a targeted single-variable fix instead of blind re-rolling.
+
+## Cross-Scene Continuity Protocol (Rendered Frame Is Truth)
+- A planned ending is a hypothesis; the **rendered final frame** of Scene N is the truth.
+- Record Scene N's `observed_end_state` (positions, held props, wardrobe, lighting) and hand it off to Scene N+1's `SEQUENCE` block.
+- Before final assembly in Step 5, audit every adjacent junction (`Scene N → Scene N+1`) for wardrobe/prop state, lighting/weather progression, and spatial geography, flagging unmotivated jumps with a concise bridge suggestion.

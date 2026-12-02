@@ -10,13 +10,15 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 MEDIA_DIR = DATA_DIR / "media"
+BACKUPS_DIR = DATA_DIR / "backups"
 STATIC_DIR = BASE_DIR / "app" / "static"
 DB_PATH = DATA_DIR / "storycraft.db"
 
-# Current 2026 Gemini Interactions API model identifiers
+# Current 2026 Gemini Interactions API & Vertex AI model identifiers
 MODEL_PLANNER = "gemini-4-hydrogen"
 MODEL_VISION_QA = "gemini-4-hydrogen"
-MODEL_IMAGE = "gemini-nano-banana-2.1"
+MODEL_IMAGE = "gemini-3-pro-image"  # Nano Banana Pro (verified live on Vertex AI; superior identity, style & framing adherence)
+MODEL_IMAGE_FALLBACK = "gemini-nano-banana-2.1"
 MODEL_VIDEO = "gemini-omni-1.2-flash"
 MODEL_TTS = "gemini-3.8-flash-tts"
 
@@ -24,6 +26,9 @@ MODEL_TTS = "gemini-3.8-flash-tts"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB for images
 MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB for reference videos
 MAX_AUDIO_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB for audio style references
+MAX_BACKUP_UPLOAD_BYTES = 250 * 1024 * 1024  # 250 MB for full film .zip backups
+MAX_BACKUP_UNCOMPRESSED_BYTES = 350 * 1024 * 1024  # Zip-bomb guard
+MAX_BACKUP_ENTRIES = 250  # Max archive entries allowed in a film backup
 MAX_REFERENCE_VIDEO_SEC = 8  # Normalize uploaded reference clips to <= 8s for fast Omni R2V
 MAX_REFERENCE_AUDIO_SEC = 15  # Normalize uploaded audio style clips to <= 15s WAV
 ALLOWED_IMAGE_MIME_EXT = {
@@ -36,18 +41,79 @@ ALLOWED_VIDEO_MIME_EXT = {
     "video/quicktime": ".mov",
     "video/webm": ".webm",
 }
+from typing import Literal
+
 ALLOWED_ASPECT_RATIOS = ("16:9", "9:16")
 ALLOWED_RESOLUTIONS = ("360p", "720p", "1080p", "4k")
-ALLOWED_NARRATOR_VOICES = (
-    "Kore",
-    "Puck",
-    "Charon",
-    "Fenrir",
+
+# Full 30 official Gemini 3.8 Flash TTS prebuilt studio voices (verified live on Vertex AI)
+GEMINI_TTS_VOICE_CATALOG: tuple[dict[str, str], ...] = (
+    {"name": "Achernar", "gender": "Female", "trait": "soft", "pitch": "high pitch", "best_for": "Gentle fairytales, delicate characters, tender narration", "tone": "amber"},
+    {"name": "Achird", "gender": "Male", "trait": "friendly", "pitch": "mid pitch", "best_for": "Warm protagonists, noble leads, approachable explainers", "tone": "indigo"},
+    {"name": "Algenib", "gender": "Male", "trait": "gravelly", "pitch": "low pitch", "best_for": "Weathered mentors, noir detectives, dramatic legends", "tone": "violet"},
+    {"name": "Algieba", "gender": "Male", "trait": "smooth", "pitch": "mid-low pitch", "best_for": "Relaxed storytelling, documentary hosts, calm guides", "tone": "magenta"},
+    {"name": "Alnilam", "gender": "Male", "trait": "firm", "pitch": "mid-low pitch", "best_for": "Commanding leaders, crisp architecture narratives, sci-fi", "tone": "slate"},
+    {"name": "Aoede", "gender": "Female", "trait": "breezy", "pitch": "mid pitch", "best_for": "Poetic films, lyrical fables, Studio Ghibli-like wonder", "tone": "sage"},
+    {"name": "Autonoe", "gender": "Female", "trait": "bright", "pitch": "high pitch", "best_for": "Curious explorers, spirited youth, cheerful adventures", "tone": "gold"},
+    {"name": "Callirrhoe", "gender": "Female", "trait": "easy-going", "pitch": "mid pitch", "best_for": "Natural conversational narration, cozy slice-of-life", "tone": "teal"},
+    {"name": "Charon", "gender": "Male", "trait": "informative", "pitch": "lower pitch", "best_for": "Historical mini-docs, ancient mysteries, authoritative lore", "tone": "crimson"},
+    {"name": "Despina", "gender": "Female", "trait": "smooth", "pitch": "mid pitch", "best_for": "Polished brand stories, refined narration, graceful leads", "tone": "rose"},
+    {"name": "Enceladus", "gender": "Male", "trait": "breathy", "pitch": "mid-low pitch", "best_for": "Intimate suspense, whispered tension, moody cinema", "tone": "blue"},
+    {"name": "Erinome", "gender": "Female", "trait": "clear", "pitch": "mid pitch", "best_for": "Educational explainers, articulate science storytelling", "tone": "cyan"},
+    {"name": "Fenrir", "gender": "Male", "trait": "excitable", "pitch": "mid-low pitch", "best_for": "High-stakes action, anime sagas, intense thrillers", "tone": "orange"},
+    {"name": "Gacrux", "gender": "Female", "trait": "mature", "pitch": "mid-low pitch", "best_for": "Wise elders, prestige documentaries, weighty drama", "tone": "plum"},
+    {"name": "Iapetus", "gender": "Male", "trait": "clear", "pitch": "mid-low pitch", "best_for": "Crisp developer tutorials, product demos, modern docs", "tone": "sky"},
+    {"name": "Kore", "gender": "Female", "trait": "firm", "pitch": "mid pitch", "best_for": "Confident storytellers, heartfelt family adventures, heroines", "tone": "coral"},
+    {"name": "Laomedeia", "gender": "Female", "trait": "upbeat", "pitch": "mid-high pitch", "best_for": "Energetic promos, joyful social shorts, lively guides", "tone": "amber"},
+    {"name": "Leda", "gender": "Female", "trait": "youthful", "pitch": "mid-high pitch", "best_for": "Modern tech explainers, Vox essays, bright young leads", "tone": "violet"},
+    {"name": "Orus", "gender": "Male", "trait": "firm", "pitch": "mid-low pitch", "best_for": "Classic wizarding fantasy, timeless epics, grounded heroes", "tone": "gold"},
+    {"name": "Puck", "gender": "Male", "trait": "upbeat", "pitch": "mid pitch", "best_for": "Whimsical comedies, playful claymation, witty sidekicks", "tone": "teal"},
+    {"name": "Pulcherrima", "gender": "Male", "trait": "forward", "pitch": "mid pitch", "best_for": "Bold trailers, punchy brand spots, assertive protagonists", "tone": "crimson"},
+    {"name": "Rasalgethi", "gender": "Male", "trait": "informative", "pitch": "mid pitch", "best_for": "Structured explainers, science breakdowns, journalism", "tone": "blue"},
+    {"name": "Sadachbia", "gender": "Male", "trait": "lively", "pitch": "mid pitch", "best_for": "Dynamic adventures, upbeat storytelling, animated banter", "tone": "orange"},
+    {"name": "Sadaltager", "gender": "Male", "trait": "knowledgeable", "pitch": "mid-low pitch", "best_for": "Scholars, museum docs, thoughtful technical deep dives", "tone": "indigo"},
+    {"name": "Schedar", "gender": "Male", "trait": "even", "pitch": "mid pitch", "best_for": "Steady neutral narration, calm step-by-step walkthroughs", "tone": "slate"},
+    {"name": "Sulafat", "gender": "Female", "trait": "warm", "pitch": "mid pitch", "best_for": "Cozy storybook narrators, nurturing mentors, heartfelt tales", "tone": "rose"},
+    {"name": "Umbriel", "gender": "Male", "trait": "easy-going", "pitch": "mid-low pitch", "best_for": "Casual travel stories, laid-back characters, warm humor", "tone": "sage"},
+    {"name": "Vindemiatrix", "gender": "Female", "trait": "gentle", "pitch": "mid pitch", "best_for": "Bedtime stories, soothing emotional arcs, lullaby cadence", "tone": "plum"},
+    {"name": "Zephyr", "gender": "Female", "trait": "bright", "pitch": "mid-high pitch", "best_for": "Airy nature wonders, cheerful travel, crisp lifestyle spots", "tone": "cyan"},
+    {"name": "Zubenelgenubi", "gender": "Male", "trait": "casual", "pitch": "mid-low pitch", "best_for": "Everyday relatable characters, conversational indie films", "tone": "sky"},
+)
+
+ALLOWED_NARRATOR_VOICES: tuple[str, ...] = tuple(v["name"] for v in GEMINI_TTS_VOICE_CATALOG)
+
+VoiceName = Literal[
+    "Achernar",
+    "Achird",
+    "Algenib",
+    "Algieba",
+    "Alnilam",
     "Aoede",
+    "Autonoe",
+    "Callirrhoe",
+    "Charon",
+    "Despina",
+    "Enceladus",
+    "Erinome",
+    "Fenrir",
+    "Gacrux",
+    "Iapetus",
+    "Kore",
+    "Laomedeia",
     "Leda",
     "Orus",
+    "Puck",
+    "Pulcherrima",
+    "Rasalgethi",
+    "Sadachbia",
+    "Sadaltager",
+    "Schedar",
+    "Sulafat",
+    "Umbriel",
+    "Vindemiatrix",
     "Zephyr",
-)
+    "Zubenelgenubi",
+]
 MAX_OMNI_REFERENCE_IMAGES = 6  # 1 Master Style Key + up to 5 scene assets
 MAX_OMNI_REFERENCE_VIDEOS_SHORT = 3  # Omni 1.2 Flash supports up to 3 ref videos for 3s-10s clips
 MAX_OMNI_REFERENCE_VIDEOS_LONG = 1   # Omni 1.2 Flash supports at most 1 ref video for 11s-15s clips
@@ -83,9 +149,9 @@ _load_local_dotenv()
 class Settings:
     host: str = "127.0.0.1"  # Local testing binds strictly to 127.0.0.1 (Cloud Run uses container entrypoint)
     port: int = field(default_factory=lambda: int(os.environ.get("PORT", os.environ.get("STUDIO_PORT", "8000"))))
-    data_dir: Path = DATA_DIR
-    media_dir: Path = MEDIA_DIR
-    db_path: Path = DB_PATH
+    data_dir: Path = field(default_factory=lambda: DATA_DIR)
+    media_dir: Path = field(default_factory=lambda: MEDIA_DIR)
+    db_path: Path = field(default_factory=lambda: DB_PATH)
     mock_mode_setting: str = field(default_factory=lambda: os.environ.get("STUDIO_MOCK_MODE", "auto").strip().lower())
     use_https_cookies: bool = field(
         default_factory=lambda: (

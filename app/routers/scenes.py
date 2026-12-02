@@ -12,7 +12,12 @@ from app.models import ReportSceneIssueRequest, UpdateSceneRequest
 from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
 from app.services.jobs import job_manager
 from app.services.planner import diagnose_and_patch_scene_failure
-from app.services.scene_studio import generate_scene_tts, generate_scene_video, recompile_scene
+from app.services.scene_studio import (
+    generate_scene_tts,
+    generate_scene_video,
+    recompile_scene,
+    run_scene_video_qa,
+)
 
 router = APIRouter(prefix="/api/projects/{project_id}/scenes", tags=["scenes"])
 
@@ -242,3 +247,24 @@ async def report_scene_issue(
         "saved_rule": saved_rule,
         "job": job,
     }
+
+
+@router.post("/{scene_id}/qa")
+async def trigger_scene_video_qa(
+    project_id: str,
+    scene_id: str,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Run offline axis-by-axis Clip QA (Identity / Style / Physics / Staging) on a rendered scene video."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(scene_id, "scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    scene = db.get_scene(scene_id)
+    if not scene or scene["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    if not scene.get("video_media_id"):
+        raise HTTPException(status_code=400, detail="Render this scene clip before running Clip QA.")
+
+    result = await asyncio.to_thread(run_scene_video_qa, project_id, scene_id)
+    return result

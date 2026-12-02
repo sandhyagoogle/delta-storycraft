@@ -11,8 +11,24 @@ from app.models import AssembleFilmRequest
 from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
 from app.services.assembler import assemble_project_film
 from app.services.jobs import job_manager
+from app.services.scene_studio import run_project_continuity_audit
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["assembly"])
+
+
+@router.post("/continuity-audit")
+async def trigger_continuity_audit(
+    project_id: str,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Audit cross-scene continuity (Scene N end frame -> Scene N+1 opening) before final film stitching."""
+    validate_uuid(project_id, "project_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
+    if not db.get_project(project_id):
+        raise HTTPException(status_code=404, detail="Project not found.")
+    report = await asyncio.to_thread(run_project_continuity_audit, project_id)
+    return {"continuity_report": report}
 
 
 @router.post("/assemble")

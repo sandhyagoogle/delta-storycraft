@@ -30,12 +30,20 @@ def isolated_studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(db_module.db, "db_path", test_db)
     monkeypatch.setattr(config, "MEDIA_DIR", test_media)
+    import app.routers.media as media_router
     import app.security as sec_mod
+    import app.services.asset_foundry as af_mod
     import app.services.storage as storage_mod
+    import app.services.style_studio as style_mod
 
+    local_store = lambda: storage_mod.LocalMediaStorage(root=test_media)
     monkeypatch.setattr(sec_mod, "MEDIA_DIR", test_media)
     monkeypatch.setattr(storage_mod, "MEDIA_DIR", test_media)
-    monkeypatch.setattr(storage_mod, "get_media_storage", lambda: storage_mod.LocalMediaStorage(root=test_media))
+    monkeypatch.setattr(storage_mod, "get_media_storage", local_store)
+    monkeypatch.setattr(af_mod, "get_media_storage", local_store)
+    monkeypatch.setattr(style_mod, "get_media_storage", local_store)
+    monkeypatch.setattr(media_router, "get_media_storage", local_store)
+    sec_mod.rate_limiter._hits.clear()
 
     db_module.db.init()
     return tmp_path
@@ -269,3 +277,199 @@ def test_visual_and_temporal_styles_prompts_images_videos_and_regeneration(isola
             json={"visual_prompt": "Should fail without CSRF"},
         )
         assert r_no_csrf.status_code == 403
+
+
+def test_cast_and_sets_strictly_follow_step2_visual_style(isolated_studio: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify Step 2 Visual Style governs Stage 3 Cast & Sets prompts, reference images, invalidation, and force regen."""
+    from app.services.asset_foundry import (
+        VisionQAReport,
+        _load_step2_visual_style,
+        build_style_conditioned_asset_prompt,
+        generate_asset_image,
+    )
+
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        project = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": "A young violinist explores a rain-soaked lantern harbor with a brass compass.",
+                "skip_intake_questions": True,
+            },
+        ).json()["project"]
+        pid = project["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+
+        ws = client.get(f"/api/projects/{pid}").json()
+        cast_assets = [a for a in ws["assets"] if a["kind"] != "style_key"]
+        assert len(cast_assets) >= 2
+        char_asset = next(a for a in cast_assets if a["kind"] == "character")
+
+        # --- Case 1: Prompt-only Step 2 Visual Style (no reference image yet) ---
+        r_upd = client.post(
+            f"/api/projects/{pid}/styles/update",
+            headers=headers,
+            json={"visual_prompt": "Tactile wool-felt stop-motion diorama with warm tungsten practical lights"},
+        )
+        assert r_upd.status_code == 200
+        proj_prompt_only = db_module.db.get_project(pid)
+        assert proj_prompt_only is not None
+        p_only = build_style_conditioned_asset_prompt(
+            proj_prompt_only, char_asset, char_asset["visual_prompt"], has_style_reference_image=False
+        )
+        assert "STRICT VISUAL STYLE:" in p_only
+        assert "Tactile wool-felt stop-motion diorama" in p_only
+        assert "zero text labels" in p_only
+
+        # --- Case 2: Prompt + generated Visual Style image ---
+        r_vis = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={"target": "visual", "prompt": "Soft 3D painterly gouache storybook with sunlit mango gold"},
+        )
+        assert r_vis.status_code == 200
+        _wait_for(
+            lambda: client.get(f"/api/projects/{pid}").json()["style_config"]["visual"]["media_id"]
+        )
+        proj_prompt_img = db_module.db.get_project(pid)
+        assert proj_prompt_img is not None
+        vis_cfg, ref_bytes = _load_step2_visual_style(proj_prompt_img)
+        assert vis_cfg["source_type"] == "prompt"
+        assert ref_bytes is not None
+        p_match = build_style_conditioned_asset_prompt(
+            proj_prompt_img, char_asset, char_asset["visual_prompt"], has_style_reference_image=True
+        )
+        assert "STRICT VISUAL STYLE MATCH:" in p_match
+        assert "Soft 3D painterly gouache storybook" in p_match
+
+        # --- Case 3: Uploaded Visual Style image (must NOT inject conflicting Step 2 prompt text) ---
+        png_bytes = _sample_png_bytes()
+        r_img = client.post(
+            f"/api/projects/{pid}/styles/upload?target=visual",
+            headers=headers,
+            files={"file": ("custom_look.png", png_bytes, "image/png")},
+        )
+        assert r_img.status_code == 200
+        proj_uploaded_img = db_module.db.get_project(pid)
+        assert proj_uploaded_img is not None
+        p_transfer = build_style_conditioned_asset_prompt(
+            proj_uploaded_img, char_asset, char_asset["visual_prompt"], has_style_reference_image=True
+        )
+        assert "STRICT VISUAL STYLE TRANSFER:" in p_transfer
+        assert "Soft 3D painterly gouache storybook" not in p_transfer
+
+        # --- Case 4: Verify non-mock generate_asset_image actually passes Step 2 reference image + conditioned prompt ---
+        captured: dict = {}
+
+        def _fake_generate_image(prompt, *, aspect_ratio="16:9", image_size="1K", reference_images=None):
+            captured["prompt"] = prompt
+            captured["reference_images"] = reference_images
+            return png_bytes, "image/png"
+
+        def _fake_qa(qa_prompt, schema_cls, *, style_key_bytes=None, candidate_bytes=None):
+            captured["qa_prompt"] = qa_prompt
+            captured["qa_style_key_bytes"] = style_key_bytes
+            return VisionQAReport(status="pass", style_consistency_score=96, summary="Matches Step 2 style cleanly.")
+
+        monkeypatch.setenv("STUDIO_MOCK_MODE", "false")
+        monkeypatch.setenv("GEMINI_API_KEY", "test-dummy-key-for-unit-test")
+        from app.services import asset_foundry as af_mod
+
+        monkeypatch.setattr(af_mod.gemini_service, "generate_image", _fake_generate_image)
+        monkeypatch.setattr(af_mod.gemini_service, "inspect_asset_vision_qa", _fake_qa)
+
+        gen_res = generate_asset_image(pid, char_asset["id"])
+        assert gen_res["qa_report"]["status"] == "pass"
+        assert "STRICT VISUAL STYLE TRANSFER:" in captured["prompt"]
+        assert captured["reference_images"] is not None and len(captured["reference_images"]) == 1
+        assert captured["qa_style_key_bytes"] is not None
+
+        # Switch back to mock mode for fast batch & invalidation checks
+        monkeypatch.setenv("STUDIO_MOCK_MODE", "true")
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+        # Mark all cast assets generated + approved so we can verify selective invalidation & force regen
+        for a in cast_assets:
+            db_module.db.update_asset(a["id"], media_id=gen_res["asset"]["media_id"], version=1, qa_status="pass", approved=1)
+
+        # Changing Temporal Style (video upload) must NOT invalidate approved Cast & Sets
+        sample_mp4, _, _ = render_mock_temporal_style_mp4("Slow gliding dolly", duration_sec=3, version=1)
+        r_tmp = client.post(
+            f"/api/projects/{pid}/styles/upload?target=temporal",
+            headers=headers,
+            files={"file": ("motion_only.mp4", sample_mp4, "video/mp4")},
+        )
+        assert r_tmp.status_code == 200
+        assert all(
+            a["approved"] == 1 for a in db_module.db.list_assets(pid) if a["kind"] != "style_key"
+        )
+
+        # Changing Audio Style must NOT invalidate approved Cast & Sets
+        r_aud = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={"target": "audio", "prompt": "Warm cello and gentle rain", "narrator_voice": "Charon"},
+        )
+        assert r_aud.status_code == 200
+        _wait_for(lambda: client.get(f"/api/projects/{pid}").json()["style_config"]["audio"]["media_id"])
+        assert all(
+            a["approved"] == 1 for a in db_module.db.list_assets(pid) if a["kind"] != "style_key"
+        )
+
+        # Changing Visual Style (prompt generation) MUST mark approved Cast & Sets for restyle
+        r_vis2 = client.post(
+            f"/api/projects/{pid}/styles/generate",
+            headers=headers,
+            json={"target": "visual", "prompt": "Crisp Japanese woodblock print in indigo and vermilion"},
+        )
+        assert r_vis2.status_code == 200
+        _wait_for(
+            lambda: (
+                client.get(f"/api/projects/{pid}").json()["style_config"]["visual"]["prompt"].startswith("Crisp Japanese")
+            )
+        )
+        after_vis_change = [a for a in db_module.db.list_assets(pid) if a["kind"] != "style_key"]
+        assert all(a["approved"] == 0 and a["qa_status"] == "pending" for a in after_vis_change)
+
+        # Re-approve all cast assets, then verify generate-all with force=True regenerates ALL of them
+        for a in after_vis_change:
+            db_module.db.update_asset(a["id"], approved=1, qa_status="pass")
+        versions_before = {a["id"]: a["version"] for a in after_vis_change}
+
+        r_force = client.post(
+            f"/api/projects/{pid}/assets/generate-all",
+            headers=headers,
+            json={"force": True},
+        )
+        assert r_force.status_code == 200
+        assert r_force.json()["job"] is not None
+
+        _wait_for(
+            lambda: all(
+                a["version"] > versions_before[a["id"]]
+                for a in db_module.db.list_assets(pid)
+                if a["kind"] != "style_key"
+            )
+        )
+
+        # Verify asset recategorization (e.g. moving a prop to location) works & protects style_key
+        prop_asset = next((a for a in after_vis_change if a["kind"] == "prop"), char_asset)
+        r_recat = client.post(
+            f"/api/projects/{pid}/assets/{prop_asset['id']}/update",
+            headers=headers,
+            json={"kind": "location"},
+        )
+        assert r_recat.status_code == 200
+        assert r_recat.json()["asset"]["kind"] == "location"
+
+        style_key = next(a for a in db_module.db.list_assets(pid) if a["kind"] == "style_key")
+        r_sk = client.post(
+            f"/api/projects/{pid}/assets/{style_key['id']}/update",
+            headers=headers,
+            json={"kind": "location"},
+        )
+        assert r_sk.status_code == 200
+        assert r_sk.json()["asset"]["kind"] == "style_key"

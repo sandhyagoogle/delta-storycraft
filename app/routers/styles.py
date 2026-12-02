@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Literal
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 
 from app.config import MAX_VIDEO_UPLOAD_BYTES
 from app.db import db
-from app.models import GenerateStyleRequest, UpdateStylesRequest
+from app.models import GenerateStyleRequest, SuggestStylesRequest, UpdateStylesRequest
 from app.security import (
     SessionRecord,
     rate_limiter,
@@ -21,11 +21,34 @@ from app.services.style_studio import (
     generate_audio_style_from_prompt,
     generate_temporal_style_from_prompt,
     generate_visual_style_from_prompt,
+    suggest_styles_from_story,
     update_project_styles,
     upload_style_reference,
 )
 
 router = APIRouter(prefix="/api/projects/{project_id}/styles", tags=["styles"])
+
+
+@router.post("/suggest")
+async def suggest_story_styles(
+    project_id: str,
+    request: Request,
+    body: Optional[SuggestStylesRequest] = Body(default=None),
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    validate_uuid(project_id, "project_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    if not db.get_project(project_id):
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    req = body or SuggestStylesRequest()
+    return await asyncio.to_thread(
+        suggest_styles_from_story,
+        project_id,
+        target=req.target,
+        feedback=req.feedback,
+        different_angle=req.different_angle,
+    )
 
 
 @router.post("/update")

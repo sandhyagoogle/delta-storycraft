@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import (
     ALLOWED_NARRATOR_VOICES,
+    GEMINI_TTS_VOICE_CATALOG,
     MODEL_IMAGE,
     MODEL_PLANNER,
     MODEL_TTS,
@@ -33,6 +34,7 @@ from app.security import (
     set_session_cookie,
 )
 from app.seed_rules import PACING_TEMPLATES
+from app.services.skill_registry import list_active_skills
 
 logging.basicConfig(
     level=logging.INFO,
@@ -104,6 +106,8 @@ async def security_headers_and_method_guard(request: Request, call_next):
 
     if request.url.path.startswith("/api/") and not request.url.path.startswith("/api/media/"):
         response.headers["Cache-Control"] = "no-store"
+    elif request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
 
     return response
 
@@ -140,6 +144,7 @@ async def health_check():
             "video": MODEL_VIDEO,
             "tts": MODEL_TTS,
         },
+        "skills": list_active_skills(),
     }
 
 
@@ -174,6 +179,7 @@ async def bootstrap_local_session(request: Request, response: Response):
         },
         "pacing_templates": list(PACING_TEMPLATES.values()),
         "narrator_voices": list(ALLOWED_NARRATOR_VOICES),
+        "voice_catalog": list(GEMINI_TTS_VOICE_CATALOG),
         "models": {
             "planner": MODEL_PLANNER,
             "vision_qa": MODEL_VISION_QA,
@@ -181,6 +187,7 @@ async def bootstrap_local_session(request: Request, response: Response):
             "video": MODEL_VIDEO,
             "tts": MODEL_TTS,
         },
+        "skills": list_active_skills(),
     }
 
 
