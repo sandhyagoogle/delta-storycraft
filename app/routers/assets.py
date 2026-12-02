@@ -158,8 +158,11 @@ async def trigger_generate_asset(
     if not asset or asset["project_id"] != project_id:
         raise HTTPException(status_code=404, detail="Asset not found.")
 
+    fast_img = body.image_quality == "fast"
+    engine_label = "Fast Flash Image" if fast_img else "Nano Banana Pro"
+
     async def _run(job_id: str):
-        u = db.update_job(job_id, progress_pct=35, message=f"Generating {asset['name']} with Nano Banana Pro...")
+        u = db.update_job(job_id, progress_pct=35, message=f"Generating {asset['name']} with {engine_label}...")
         if u:
             await job_manager.publish(project_id, "job_update", u)
         res = await asyncio.to_thread(
@@ -168,6 +171,7 @@ async def trigger_generate_asset(
             asset_id,
             prompt_override=body.prompt_override,
             use_qa_patch=body.use_qa_patch,
+            fast_image=fast_img,
         )
         return res
 
@@ -195,6 +199,7 @@ async def trigger_generate_all_assets(
         raise HTTPException(status_code=404, detail="Project not found.")
 
     force_all = bool(body and body.force)
+    fast_img = bool(body and body.image_quality == "fast")
 
     def _needs_generation(a: dict) -> bool:
         if a["kind"] == "style_key":
@@ -238,10 +243,26 @@ async def trigger_generate_all_assets(
     }
 
     async def _run(job_id: str):
+        from app.services.asset_foundry import _ensure_visual_style_dna, _load_step2_visual_style
+
         total = len(assets)
         fails = 0
         completed = 0
-        sem = asyncio.Semaphore(2)
+        sem = asyncio.Semaphore(6)
+        loop = asyncio.get_running_loop()
+
+        # Preload Step 2 style reference image & DNA ONCE for the entire batch (avoids redundant GCS RPCs)
+        preloaded_style = await asyncio.to_thread(_load_step2_visual_style, project)
+        await asyncio.to_thread(_ensure_visual_style_dna, project, preloaded_style[0], preloaded_style[1])
+
+        def _push_progressive_refresh() -> None:
+            try:
+                asyncio.run_coroutine_threadsafe(
+                    job_manager.publish(project_id, "project_refresh", {"project_id": project_id}),
+                    loop,
+                )
+            except RuntimeError:
+                pass
 
         def _snapshot_meta() -> dict:
             return {
@@ -280,9 +301,18 @@ async def trigger_generate_all_assets(
                             mode=char_mode,
                             include_video=False,
                             include_voice_preview=False,
+                            fast_image=fast_img,
+                            preloaded_style=preloaded_style,
+                            on_step_ready=_push_progressive_refresh,
                         )
                     else:
-                        res = await asyncio.to_thread(generate_asset_image, project_id, aid)
+                        res = await asyncio.to_thread(
+                            generate_asset_image,
+                            project_id,
+                            aid,
+                            fast_image=fast_img,
+                            preloaded_style=preloaded_style,
+                        )
                     if res["qa_report"]["status"] != "pass":
                         fails += 1
                     if aid in running_ids:
@@ -518,6 +548,17 @@ async def trigger_generate_character_persona(
     }
 
     async def _run(job_id: str):
+        loop = asyncio.get_running_loop()
+
+        def _push_progressive_refresh() -> None:
+            try:
+                asyncio.run_coroutine_threadsafe(
+                    job_manager.publish(project_id, "project_refresh", {"project_id": project_id}),
+                    loop,
+                )
+            except RuntimeError:
+                pass
+
         u = db.update_job(
             job_id,
             progress_pct=25,
@@ -536,6 +577,8 @@ async def trigger_generate_character_persona(
             include_video=req.include_video,
             include_voice_preview=req.include_voice_preview,
             duration_sec=req.duration_sec,
+            fast_image=(req.image_quality == "fast"),
+            on_step_ready=_push_progressive_refresh,
         )
 
     job = job_manager.spawn(

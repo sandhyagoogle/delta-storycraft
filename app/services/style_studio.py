@@ -519,6 +519,8 @@ def analyze_visual_style_reference(image_bytes: bytes, mime_type: str = "image/p
             VisualStyleAnalysis,
             model=MODEL_VISION_QA,
             images=[(image_bytes, mime_type)],
+            fast=True,
+            thinking_level="MINIMAL",
         )
         return res.model_dump()
     except Exception as exc:
@@ -552,6 +554,8 @@ def analyze_temporal_style_reference(video_bytes: bytes) -> dict[str, Any]:
             TemporalStyleAnalysis,
             model=MODEL_VISION_QA,
             images=frames,
+            fast=True,
+            thinking_level="MINIMAL",
         )
         return res.model_dump()
     except Exception as exc:
@@ -579,7 +583,12 @@ def _mark_cast_assets_for_restyle(project_id: str) -> None:
             db.update_asset(asset["id"], **upd_kwargs)
 
 
-def generate_visual_style_from_prompt(project_id: str, prompt: str) -> dict[str, Any]:
+def generate_visual_style_from_prompt(
+    project_id: str,
+    prompt: str,
+    *,
+    fast_image: bool = False,
+) -> dict[str, Any]:
     """Generate (or regenerate) a Visual Style reference image from a text prompt until satisfied."""
     from app.services.scene_studio import recompile_scene
 
@@ -608,10 +617,10 @@ def generate_visual_style_from_prompt(project_id: str, prompt: str) -> dict[str,
             clean_prompt,
             aspect_ratio=aspect_ratio,
             image_size="1K",
+            fast_image=fast_image,
         )
         ext = ".jpg" if "jpeg" in mime else (".webp" if "webp" in mime else ".png")
-        # Extract pure, subject-free Visual Style DNA directly from the rendered Master Style Key
-        # so Step 3 Cast/Props/Sets inherit the exact medium, palette & lighting with ZERO scene bleed!
+        # Fast (~1.8s) Flash Visual Style DNA extraction so Step 3 Cast/Props/Sets inherit exact medium & palette
         visual_analysis = analyze_visual_style_reference(img_bytes, mime) or None
 
     stored_name = get_media_storage().put_bytes(img_bytes, ext, mime_type=mime)
@@ -666,8 +675,11 @@ def generate_temporal_style_from_prompt(
     visual_keyframe_bytes: Optional[bytes] = None
     if visual_keyframe_id:
         kf_media = db.get_media_file(visual_keyframe_id)
-        if kf_media and storage.exists(kf_media["stored_filename"]):
-            visual_keyframe_bytes = storage.get_bytes(kf_media["stored_filename"])
+        if kf_media:
+            try:
+                visual_keyframe_bytes = storage.get_bytes(kf_media["stored_filename"])
+            except FileNotFoundError:
+                visual_keyframe_bytes = None
 
     visual_prompt_txt = cfg["visual"].get("prompt") or ""
     audio_prompt_txt = (
@@ -1114,6 +1126,8 @@ Keep your output cohesive with the story world (or iconic franchise/genre craft 
                 prompt,
                 VisualStylePromptSuggestion,
                 model=MODEL_PLANNER,
+                fast=True,
+                thinking_level="LOW",
             )
             suggestion = res.model_dump()
         elif target == "temporal":
@@ -1128,6 +1142,8 @@ Current Visual Style context (stay visually compatible): {cfg['visual'].get('pro
                 prompt,
                 TemporalStylePromptSuggestion,
                 model=MODEL_PLANNER,
+                fast=True,
+                thinking_level="LOW",
             )
             suggestion = res.model_dump()
         elif target == "audio":
@@ -1140,6 +1156,8 @@ Cast strictly from all 30 official Gemini studio voices in the skill roster abov
                 prompt,
                 AudioStylePromptSuggestion,
                 model=MODEL_PLANNER,
+                fast=True,
+                thinking_level="LOW",
             )
             suggestion = res.model_dump()
         else:
@@ -1158,6 +1176,8 @@ Execution Checklist:
                 prompt,
                 StoryStyleSuggestionsResponse,
                 model=MODEL_PLANNER,
+                fast=True,
+                thinking_level="LOW",
             )
             suggestion = res.model_dump()
 

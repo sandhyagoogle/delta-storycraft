@@ -67,6 +67,7 @@ const state = {
   tighteningSceneBatch: false,
   assemblingFilm: false,
   savingFilm: false,
+  imageQuality: "fast",
   editingDirection: false,
   creatingNew: false,
   eventSource: null,
@@ -1103,6 +1104,41 @@ function renderProjectList() {
       )
     );
   }
+}
+
+function buildImageSpeedToggle() {
+  const isFast = state.imageQuality !== "pro";
+  return el(
+    "div",
+    {
+      className: "speed-toggle-pill",
+      role: "group",
+      "aria-label": "Image speed mode",
+      title: "Switch between Fast Flash Image (~7s, Flow speed) and Nano Banana Pro (~15s, max fidelity)",
+    },
+    el("button", {
+      type: "button",
+      className: isFast ? "speed-toggle-btn active" : "speed-toggle-btn",
+      text: "⚡ Fast",
+      onClick: () => {
+        if (state.imageQuality !== "fast") {
+          state.imageQuality = "fast";
+          renderWorkspace();
+        }
+      },
+    }),
+    el("button", {
+      type: "button",
+      className: !isFast ? "speed-toggle-btn active" : "speed-toggle-btn",
+      text: "✨ Pro",
+      onClick: () => {
+        if (state.imageQuality !== "pro") {
+          state.imageQuality = "pro";
+          renderWorkspace();
+        }
+      },
+    })
+  );
 }
 
 function renderTopbar() {
@@ -2291,6 +2327,7 @@ function buildStage2StylesView() {
       const res = await apiPost(`/api/projects/${project.id}/styles/generate`, {
         target: "visual",
         prompt,
+        image_quality: state.imageQuality,
       });
       if (res && res.job) {
         registerStartedJob(res.job);
@@ -2473,7 +2510,7 @@ function buildStage2StylesView() {
             })
           : null
       ),
-      visualGenBtn
+      el("div", { className: "btn-row" }, buildImageSpeedToggle(), visualGenBtn)
     )
   );
 
@@ -3164,7 +3201,12 @@ function buildStage3CastView() {
     state.generatingAssetBatch = true;
     renderWorkspace();
     try {
-      const res = await apiPost(`/api/projects/${project.id}/assets/generate-all`, force ? { force: true } : {});
+      const res = await apiPost(
+        `/api/projects/${project.id}/assets/generate-all`,
+        force
+          ? { force: true, image_quality: state.imageQuality }
+          : { image_quality: state.imageQuality }
+      );
       if (res && res.job) {
         registerStartedJob(res.job);
         showToast(res.job.message || "Queued Cast & Sets generation...");
@@ -3438,7 +3480,7 @@ function buildStage3CastView() {
                 { role: "Asset Image Synthesis", model: m.image, detail: "Generates clean single-view Cast, Prop, and Set images conditioned on your Step 2 Visual Style." },
                 { role: "Automated Vision QA & View Split", model: m.vision_qa, detail: "Inspects each rendered asset for visual consistency, ghost people, text leaks, and multi-perspective cutaways." },
               ],
-              skillIds: ["nano-banana-assets", "rai-safe-prompt-craft", "video-qa-continuity", "reference-analyzer"],
+              skillIds: ["nano-banana-assets", "trademark-original-adaptation", "rai-safe-prompt-craft", "video-qa-continuity", "reference-analyzer"],
               playbookId: project.pacing_template,
               steps: [
                 "Wraps each asset prompt with strict single-perspective & kind-specific craft directives (zero turnarounds, zero cutaways, empty props/sets).",
@@ -3467,6 +3509,7 @@ function buildStage3CastView() {
       el(
         "div",
         { className: "btn-row" },
+        buildImageSpeedToggle(),
         anyGenerated
           ? el("button", {
               type: "button",
@@ -3556,7 +3599,10 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     state.generatingAssetModes.set(asset.id, "single");
     renderWorkspace();
     try {
-      const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/generate`, payload);
+      const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/generate`, {
+        ...payload,
+        image_quality: state.imageQuality,
+      });
       if (res && res.job) {
         registerStartedJob(res.job);
       }
@@ -3599,10 +3645,11 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       });
     }
     if (slotState === "failed") {
+      const errText = assetStatus.error ? String(assetStatus.error).slice(0, 140) : `Click Retry ${slotName} below`;
       return buildMediaStatusBlock({
         state: "failed",
         pillText: "! Failed",
-        subtitle: `Click Retry ${slotName} below`,
+        subtitle: errText,
         compact: true,
       });
     }
@@ -3886,6 +3933,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         include_video: mode === "reel" || Boolean(payload.include_video),
         include_voice_preview: Boolean(payload.include_voice_preview),
         duration_sec: 3,
+        image_quality: state.imageQuality,
       });
       if (res && res.job) {
         registerStartedJob(res.job);

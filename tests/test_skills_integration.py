@@ -79,7 +79,7 @@ def _sample_png() -> bytes:
 
 def test_all_gemini_adapted_skills_and_playbooks_loaded():
     summary = list_active_skills()
-    assert len(summary["core"]) == len(CORE_SKILLS) == 18
+    assert len(summary["core"]) == len(CORE_SKILLS) == 19
     assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 10
     assert all(s["loaded"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
     assert all(p["loaded"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
@@ -116,6 +116,7 @@ def test_all_gemini_adapted_skills_and_playbooks_loaded():
     assert "Character Acting & Physicality Direction" in planner_ctx
     assert "Character Dialogue Voice References & Off-Screen Narration Overlay" in planner_ctx
     assert "Responsible AI Prompt Craft" in planner_ctx
+    assert "Trademark Character & IP Replacement" in planner_ctx
 
     style_ctx = get_style_suggestion_skill_context("craft_storybook")
     assert "Story-Matched Visual & Temporal Style" in style_ctx
@@ -165,7 +166,7 @@ def test_asset_foundry_applies_nano_banana_location_and_prop_skill_directives():
 def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_skills_studio: Path):
     with TestClient(app) as client:
         health = client.get("/api/health").json()
-        assert len(health["skills"]["core"]) == 18
+        assert len(health["skills"]["core"]) == 19
         assert len(health["skills"]["playbooks"]) == 10
 
         sess = client.get("/api/auth/session").json()
@@ -1859,7 +1860,7 @@ def test_rai_safe_prompt_craft_skill_sanitizer_and_preflight_linter():
     assert "prohibited_content" in skill_txt
     char_dir = get_asset_kind_directive("character")
     assert "non-celebrity" in char_dir.lower()
-    assert "blood" in char_dir.lower()
+    assert "pg-13" in char_dir.lower()
 
     # 2. Sanitizer softens blood/bruise visual descriptors while preserving quoted character dialogue verbatim
     raw = (
@@ -1987,7 +1988,7 @@ def test_scene_video_auto_self_heals_on_prominent_individuals_rejection(
     monkeypatch.setattr(
         scene_studio.gemini_service,
         "generate_structured",
-        lambda prompt, schema, model=None: scene_studio.RenderErrorFixResponse(
+        lambda prompt, schema, model=None, **kw: scene_studio.RenderErrorFixResponse(
             diagnosis="Detached photorealistic face ref and stylized description.",
             patched_action_prompt='SEQUENCE: Single continuous stylized graphic-novel shot.\nShot 1 [0-6s]: Start frame: Rain rooftop. Action: Stylized adjuster says: "Time to talk." Ends on: Steady gaze.',
             detach_asset_names=[],  # Intentionally empty to also verify deterministic fallback detaches unverified char!
@@ -2057,6 +2058,146 @@ def test_upstream_step1_to_step3_rai_prevention_and_qa_axis5():
     assert _needs_auto_heal(bad_qa) is True
     healed = _build_heal_prompt(p_prompt, bad_qa, "character", view="portrait")
     assert "CRITICAL RAI NON-CELEBRITY & PG-13 FIX" in healed
+
+
+def test_trademark_to_original_auto_adaptation_recovers_from_third_party_ip_block(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Verify trademark-original-adaptation skill auto-replaces IP-blocked characters and syncs scenes."""
+    from app import config, db as db_module
+    from app.services import asset_foundry as af_mod
+    from app.services.asset_foundry import (
+        TrademarkAdaptationResponse,
+        VisionQAReport,
+        generate_character_portrait,
+    )
+    from app.services.gemini_client import _extract_vertex_no_image_reason
+    from app.services.skill_registry import get_planner_skill_digest
+    from app.services.storage import LocalMediaStorage
+
+    # 1. Compact planner digest is significantly smaller than full raw markdown while keeping core craft rules
+    digest = get_planner_skill_digest("comic_panel_storyboard")
+    assert 3000 < len(digest) < 16000
+    assert "Trademark" in digest
+    assert "Responsible AI" in digest
+
+    # 2. _extract_vertex_no_image_reason surfaces actionable third-party IP message
+    class _FakeCand:
+        finish_reason = "FinishReason.IMAGE_PROHIBITED_CONTENT"
+        finish_message = "Unable to show the generated image due to interests of third-party content providers."
+        content = None
+
+    class _FakeResp:
+        prompt_feedback = None
+        candidates = [_FakeCand()]
+
+    reason = _extract_vertex_no_image_reason(_FakeResp(), "gemini-3-pro-image")
+    assert "IMAGE_PROHIBITED_CONTENT" in reason
+    assert "third-party content providers" in reason
+
+    # 3. End-to-end auto-adaptation on third-party IP block during portrait generation
+    monkeypatch.setenv("STUDIO_MOCK_MODE", "false")
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
+    monkeypatch.setenv("GEMINI_API_KEY", "unit-test-key")
+    test_db = tmp_path / "ip_adapt.db"
+    test_media = tmp_path / "media"
+    test_media.mkdir()
+    monkeypatch.setattr(db_module.db, "db_path", test_db)
+    monkeypatch.setattr(config, "MEDIA_DIR", test_media)
+    local_store = lambda: LocalMediaStorage(root=test_media)
+    monkeypatch.setattr(af_mod, "get_media_storage", local_store)
+    db_module.db.init()
+
+    proj = db_module.db.create_project(
+        title="Cold Pizza & Hot Alarms",
+        premise="Spider-Man tries to eat cold pizza while alarms go off across the city.",
+        audience="General",
+        target_duration_sec=60,
+        pacing_template="comic_panel_storyboard",
+        aspect_ratio="16:9",
+        resolution="720p",
+        narrator_voice="Charon",
+        narrator_style="Warm witty narrator",
+        intake_questions=[],
+    )
+    asset = db_module.db.create_asset(
+        project_id=proj["id"],
+        kind="character",
+        name="Spider-Man",
+        description="Agile rooftop hero in crimson webbed mask.",
+        visual_prompt="Head-and-shoulders close-up portrait, crimson webbed mask with white-rimmed eye lenses.",
+        character_profile={
+            "mode": "character_persona",
+            "portrait_prompt": "Head-and-shoulders close-up portrait, crimson webbed mask with white-rimmed eye lenses.",
+            "full_body_prompt": "Full-body standing view in crimson and cobalt webbed suit.",
+            "acting_style": "Coiled springy rooftop posture.",
+            "base_voice": "Achird",
+        },
+    )
+    scene = db_module.db.create_scene(
+        project_id=proj["id"],
+        scene_index=1,
+        title="Spider-Man Eats Pizza",
+        beat_summary="Spider-Man bites a cold slice on a rooftop.",
+        narration_text="",
+        on_screen_text="",
+        action_prompt='SEQUENCE: Single shot. Shot 1 [0-6s]: Spider-Man sighs and says: "Just one warm slice, please."',
+        audio_prompt="Rooftop wind and distant city siren.",
+        asset_ids=[asset["id"]],
+        duration_sec=6,
+    )
+
+    gen_prompts: list[str] = []
+
+    def _fake_generate_image(prompt, **kwargs):
+        gen_prompts.append(prompt)
+        if len(gen_prompts) == 1:
+            raise RuntimeError(
+                "Image generation failed: Image blocked by Vertex AI (IMAGE_PROHIBITED_CONTENT): "
+                "Unable to show the generated image due to interests of third-party content providers."
+            )
+        return _sample_png(), "image/png"
+
+    def _fake_structured(prompt, schema_cls, **kwargs):
+        if schema_cls is TrademarkAdaptationResponse:
+            return TrademarkAdaptationResponse(
+                adapted_name="Skyline Kestrel",
+                description="Agile rooftop parkour hero in matte charcoal-slate jacket and amber visor goggles.",
+                visual_prompt="Original rooftop acrobat in charcoal-slate jacket and amber visor goggles.",
+                portrait_prompt="Head-and-shoulders portrait of Skyline Kestrel wearing a charcoal-slate parkour hood and amber visor goggles with generous headroom on a neutral studio backdrop.",
+                full_body_prompt="Head-to-toe standing view of Skyline Kestrel in charcoal-slate windbreaker, bronze grapple gauntlets, and grip sneakers on a neutral studio backdrop.",
+                adaptation_note="Replaced trademarked 'Spider-Man' with original rooftop hero 'Skyline Kestrel'.",
+            )
+        return VisionQAReport(
+            status="pass",
+            style_consistency_score=95,
+            summary="Clean original character portrait.",
+            issues=[],
+            suggested_prompt_patch="",
+        )
+
+    monkeypatch.setattr(af_mod.gemini_service, "generate_image", _fake_generate_image)
+    monkeypatch.setattr(af_mod.gemini_service, "generate_structured", _fake_structured)
+    monkeypatch.setattr(
+        af_mod.gemini_service,
+        "inspect_asset_vision_qa",
+        lambda *a, **kw: VisionQAReport(status="pass", style_consistency_score=95, summary="Pass", issues=[]),
+    )
+
+    res = generate_character_portrait(proj["id"], asset["id"])
+    assert len(gen_prompts) == 2
+    assert "Spider-Man" in gen_prompts[0]
+    assert "Spider-Man" not in gen_prompts[1]
+    assert "Skyline Kestrel" in gen_prompts[1]
+    assert res["trademark_adapted"] is True
+    assert res["asset"]["name"] == "Skyline Kestrel"
+    assert res["asset"]["media_id"] is not None
+
+    # Scene prompt also synced cleanly to the original non-trademarked character name
+    updated_scene = db_module.db.get_scene(scene["id"])
+    assert updated_scene is not None
+    assert "Skyline Kestrel" in updated_scene["action_prompt"]
+    assert "Spider-Man" not in updated_scene["action_prompt"]
 
 
 

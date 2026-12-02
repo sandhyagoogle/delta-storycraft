@@ -123,6 +123,12 @@ CORE_SKILLS: dict[str, dict[str, str]] = {
         "stage": "Step 1, Step 2, Step 3 & Step 4 — Prominent-Individual, Safety & API Error Prevention",
         "source": "StoryCraft Production RAI Failure Logs (Vertex AI gemini-omni-1.2-flash & gemini-3-pro-image)",
     },
+    "trademark-original-adaptation": {
+        "file": "trademark-original-adaptation.md",
+        "title": "Trademark-to-Original Character & IP Adaptation",
+        "stage": "Step 1, Step 3 & Step 4 — Automatic Replacement of Trademarked Characters with Original Designs",
+        "source": "StoryCraft Production IP/RAI Failure Logs (Vertex AI IMAGE_PROHIBITED_CONTENT third-party content provider blocks)",
+    },
 }
 
 PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
@@ -294,7 +300,7 @@ def get_playbook_skill_text(template_id: str) -> str:
 
 
 def get_planner_skill_context(template_id: str) -> str:
-    """Return compact Gemini-adapted direction rules for Stage 1 blueprint planning & scene patching."""
+    """Return full Gemini-adapted direction rules for Stage 1 blueprint planning & scene patching."""
     blocks = [
         get_core_skill_text("omni-cinematic-direction"),
         get_core_skill_text("ai-actor-performance"),
@@ -308,6 +314,7 @@ def get_planner_skill_context(template_id: str) -> str:
         get_core_skill_text("character-acting-physicality"),
         get_core_skill_text("voice-dialogue-and-narration"),
         get_core_skill_text("rai-safe-prompt-craft"),
+        get_core_skill_text("trademark-original-adaptation"),
     ]
     # Attach specialized craft skills selectively by playbook to keep planner prompts focused and crisp
     if template_id in {"anime_character_action"}:
@@ -319,6 +326,57 @@ def get_planner_skill_context(template_id: str) -> str:
     pb = get_playbook_skill_text(template_id)
     if pb:
         blocks.append(pb)
+    return "\n\n".join(b for b in blocks if b)
+
+
+def _compact_skill_block(raw: str, max_chars: int = 850) -> str:
+    """Condense a skill markdown body into its title + crisp bullet rules for low-latency LLM prompts."""
+    if not raw or len(raw) <= max_chars:
+        return raw.strip()
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    kept: list[str] = []
+    total = 0
+    for ln in lines:
+        if ln.startswith("## When to Use"):
+            continue
+        if ln.startswith("#") or ln.startswith("-") or ln.startswith("*") or re.match(r"^\d+\.", ln):
+            short = ln[:260]
+            if total + len(short) + 1 > max_chars:
+                break
+            kept.append(short)
+            total += len(short) + 1
+    return "\n".join(kept) if kept else raw[:max_chars].strip()
+
+
+@lru_cache(maxsize=32)
+def get_planner_skill_digest(template_id: str) -> str:
+    """Return a compact (~10KB) high-signal digest of all active planner skills + playbook for fast Step 1 planning."""
+    skill_ids = [
+        "omni-cinematic-direction",
+        "ai-actor-performance",
+        "camera-direction",
+        "nano-banana-assets",
+        "storyboard-and-shot-planning",
+        "two-character-blocking",
+        "causal-physics-world-lock",
+        "story-style-inspiration",
+        "narrator-voice-casting",
+        "character-acting-physicality",
+        "voice-dialogue-and-narration",
+        "rai-safe-prompt-craft",
+        "trademark-original-adaptation",
+    ]
+    if template_id in {"anime_character_action"}:
+        skill_ids.append("complex-motion-choreography")
+    if template_id in {"beat_synced_brand_ad", "app_promo_remix"}:
+        skill_ids.append("music-lipsync-timing")
+    if template_id in {"microdrama_series", "comic_panel_storyboard"}:
+        skill_ids.append("virtual-multicam-directing")
+
+    blocks = [_compact_skill_block(get_core_skill_text(sid), max_chars=700) for sid in skill_ids]
+    pb = get_playbook_skill_text(template_id)
+    if pb:
+        blocks.append(_compact_skill_block(pb, max_chars=1400))
     return "\n\n".join(b for b in blocks if b)
 
 
@@ -342,11 +400,11 @@ def get_asset_kind_directive(kind: str) -> str:
         )
     if kind == "character":
         return (
-            "Render ONE single original fictional character from ONE single coherent perspective (front or slight 3/4 view) "
-            "centered on a clean plain neutral studio background with generous headroom above hair or hat showing distinctive, "
-            "ordinary everyday non-celebrity facial proportions, hair, costume proportions, and exclusive markers — NEVER "
-            "resemble any real celebrity, actor, or public figure, NEVER depict blood, open wounds, or graphic injuries "
-            "(use soot smudges, rainwater, or scuffed fabric instead), and never draw a multi-angle turnaround lineup, "
+            "Render ONE single original non-trademarked fictional character from ONE single coherent perspective "
+            "(front or slight 3/4 view) centered on a clean plain neutral studio background with generous headroom above "
+            "hair or hat showing distinctive, ordinary everyday non-celebrity facial proportions, hair, original costume "
+            "design, clean uninjured PG-13 appearance, and exclusive markers — NEVER resemble any real celebrity, actor, "
+            "public figure, or copyrighted franchise character, and never draw a multi-angle turnaround lineup, "
             "split-screen, room/archway/candle background copied from a style key, duplicate figures, or extra people."
         )
     return ""
@@ -394,6 +452,10 @@ def get_voice_dialogue_skill_text() -> str:
 
 def get_rai_safety_skill_text() -> str:
     return get_core_skill_text("rai-safe-prompt-craft")
+
+
+def get_trademark_adaptation_skill_text() -> str:
+    return get_core_skill_text("trademark-original-adaptation")
 
 
 STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {

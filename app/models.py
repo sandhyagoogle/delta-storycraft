@@ -113,6 +113,7 @@ class GenerateStyleRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=2500)
     duration_sec: int = Field(default=4, ge=3, le=6)
     narrator_voice: Optional[VoiceName] = None
+    image_quality: Literal["fast", "pro"] = "pro"
 
 
 class SuggestStylesRequest(BaseModel):
@@ -148,15 +149,18 @@ class GenerateCharacterRequest(BaseModel):
     include_video: bool = False
     include_voice_preview: bool = False
     duration_sec: int = Field(default=3, ge=3, le=5)
+    image_quality: Literal["fast", "pro"] = "pro"
 
 
 class GenerateAssetRequest(BaseModel):
     prompt_override: Optional[str] = Field(default=None, max_length=2500)
     use_qa_patch: bool = False
+    image_quality: Literal["fast", "pro"] = "pro"
 
 
 class GenerateAllAssetsRequest(BaseModel):
     force: bool = False
+    image_quality: Literal["fast", "pro"] = "pro"
 
 
 class CreateAssetRequest(BaseModel):

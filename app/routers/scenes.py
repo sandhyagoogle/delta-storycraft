@@ -309,6 +309,8 @@ async def trigger_all_tts(
 
     async def _run(job_id: str):
         total = len(scenes)
+        sem = asyncio.Semaphore(6)
+        done_count = 0
 
         def _snap() -> dict:
             return {
@@ -319,36 +321,44 @@ async def trigger_all_tts(
                 "total": total,
             }
 
-        for idx, sc in enumerate(scenes, start=1):
+        async def _voice_one(sc: dict):
+            nonlocal done_count
             sid = sc["id"]
-            if sid in tts_queued:
-                tts_queued.remove(sid)
-            tts_running[:] = [sid]
-            pct = int(((idx - 1) / max(1, total)) * 90) + 5
-            u = db.update_job(
-                job_id,
-                progress_pct=pct,
-                message=f"Voicing Scene {sc['scene_index']} ({idx}/{total})...",
-                meta=_snap(),
-            )
-            if u:
-                await job_manager.publish(project_id, "job_update", u)
-            try:
-                await asyncio.to_thread(generate_scene_tts, project_id, sid)
-                tts_running.clear()
-                tts_completed.append(sid)
-            except Exception:
-                tts_running.clear()
-                tts_failed.append(sid)
-            u_done = db.update_job(
-                job_id,
-                progress_pct=int((idx / max(1, total)) * 95),
-                message=f"Voiced {len(tts_completed)}/{total} scenes...",
-                meta=_snap(),
-            )
-            if u_done:
-                await job_manager.publish(project_id, "job_update", u_done)
-            await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+            async with sem:
+                if sid in tts_queued:
+                    tts_queued.remove(sid)
+                if sid not in tts_running:
+                    tts_running.append(sid)
+                pct = max(5, int((done_count / max(1, total)) * 90))
+                u = db.update_job(
+                    job_id,
+                    progress_pct=pct,
+                    message=f"Voicing Scene {sc['scene_index']} ({done_count + 1}/{total})...",
+                    meta=_snap(),
+                )
+                if u:
+                    await job_manager.publish(project_id, "job_update", u)
+                try:
+                    await asyncio.to_thread(generate_scene_tts, project_id, sid)
+                    if sid in tts_running:
+                        tts_running.remove(sid)
+                    tts_completed.append(sid)
+                except Exception:
+                    if sid in tts_running:
+                        tts_running.remove(sid)
+                    tts_failed.append(sid)
+                done_count += 1
+                u_done = db.update_job(
+                    job_id,
+                    progress_pct=int((done_count / max(1, total)) * 95),
+                    message=f"Voiced {len(tts_completed)}/{total} scenes...",
+                    meta=_snap(),
+                )
+                if u_done:
+                    await job_manager.publish(project_id, "job_update", u_done)
+                await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+
+        await asyncio.gather(*[_voice_one(sc) for sc in scenes])
         return {
             "message": f"Voiced {len(tts_completed)}/{total} scenes with locked voice '{project['narrator_voice']}'",
             "meta": _snap(),
@@ -428,7 +438,7 @@ async def trigger_generate_all_scenes(
 
     async def _run(job_id: str):
         total = len(scenes)
-        sem = asyncio.Semaphore(2)
+        sem = asyncio.Semaphore(4)
         completed = 0
 
         def _snap() -> dict:
@@ -490,7 +500,7 @@ async def trigger_generate_all_scenes(
         project_id=project_id,
         job_type="scene_batch",
         target_id=None,
-        initial_message=f"Queued {len(scenes)} scenes for render (max 2 concurrent)...",
+        initial_message=f"Queued {len(scenes)} scenes for render (max 4 concurrent)...",
         coro_factory=_run,
         initial_meta=initial_meta,
     )

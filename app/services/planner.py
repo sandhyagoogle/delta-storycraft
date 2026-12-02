@@ -22,6 +22,7 @@ from app.services.prompt_compiler import (
 from app.services.skill_registry import (
     get_character_acting_skill_text,
     get_planner_skill_context,
+    get_planner_skill_digest,
     get_rai_safety_skill_text,
     get_style_suggestion_skill_ids,
     get_voice_dialogue_skill_text,
@@ -203,7 +204,13 @@ Pacing template: {template['name']} ({template['description']})
 
 Ask ONLY the 3 essential creative questions still needed (visual style & color mood, temporal/motion pacing style, and narrator tone) so we can generate a full production roadmap without overwhelming the creator. Provide 3-4 vivid, tactile quick-pick suggestions per question."""
 
-    res = gemini_service.generate_structured(prompt, IntakeQuestionsResponse, model=MODEL_PLANNER)
+    res = gemini_service.generate_structured(
+        prompt,
+        IntakeQuestionsResponse,
+        model=MODEL_PLANNER,
+        fast=True,
+        thinking_level="MINIMAL",
+    )
     return res.suggested_title, [q.model_dump() for q in res.questions]
 
 
@@ -413,7 +420,13 @@ Preserve the exact story facts, emotional arc, and natural storytelling rhythm �
 
 Scenes to tighten:
 {items_block}"""
-        res = gemini_service.generate_structured(prompt, BatchTightenedNarrationsResponse, model=MODEL_PLANNER)
+        res = gemini_service.generate_structured(
+            prompt,
+            BatchTightenedNarrationsResponse,
+            model=MODEL_PLANNER,
+            fast=True,
+            thinking_level="MINIMAL",
+        )
         by_idx = {int(item.scene_index): (item.narration_text or "").strip().strip('"').strip() for item in res.scenes}
         for idx, sc, _wc in over_budget:
             rewritten = by_idx.get(idx + 1, "")
@@ -457,7 +470,7 @@ def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dic
         bp = mock_blueprint(project, answers)
     else:
         rules_block = "\n".join(f"- [{r['category']}] {r['rule_instruction']}" for r in active_rules)
-        skills_context = get_planner_skill_context(project["pacing_template"])
+        skills_context = get_planner_skill_digest(project["pacing_template"])
         script_block = ""
         if source_script:
             script_label = project.get("script_filename") or "Uploaded Script"
@@ -501,7 +514,9 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
 - NEVER INVENT AN UNREQUESTED VISIBLE NARRATOR: Do NOT create a `"Narrator"` or `"Storyteller Host"` asset in `characters` unless the creator's premise or uploaded script explicitly includes an on-camera Host/presenter (e.g. `[HOST]` lines). Off-screen narration (`narration_text`) is spoken strictly off-screen — never shown visually.
 - STRICT NARRATION WORD BUDGET (NEVER EXCEED CLIP LENGTH): Expressive storytelling runs ~1.7–1.95 words/second, and Gemini Omni clips max out at 15 seconds (13.5s safe spoken window). Keep EVERY scene's `narration_text` to **12–19 crisp words (STRICT MAXIMUM 21 WORDS)** so voiceover ALWAYS finishes comfortably inside the video clip on the first try with breathing room before and after. If a story beat needs more narration, split it into two scenes rather than overloading one scene.
 - ON-SCREEN CHARACTER DIALOGUE (`voice-dialogue-and-narration`): Let characters speak on screen with real lip-sync whenever the story or script calls for dialogue (or an on-camera Host speaks to the audience)! Embed each speaking character's exact quoted dialogue directly inside `action_prompt` (`EACH SHOT`) beside their physical acting beat in clear natural language: e.g., `Juliet lifts the glowing cobalt phial steadily and says in a hushed, resolute voice: "Give it to me, Father. Fear shall not keep us apart." The monk nods solemnly and replies in a low, weathered baritone: "My courier rides to Romeo at once."` Keep turn-taking clean (one speaker at a time, silent reactive listener, <=22 spoken words total per clip) and **leave `narration_text` EMPTY (`""`) on pure character-speaking scenes** so the character's lip-synced voice shines cleanly with zero off-screen narrator overlap.
-- RESPONSIBLE AI & REJECTION-PROOF PROMPT CRAFT (`rai-safe-prompt-craft` — MANDATORY): Prevent `400 prohibited_content` / `certain prominent individuals` rejections BEFORE generation! Give every human character ordinary, completely original, non-celebrity facial features (never resembling living actors, politicians, or public figures; never use real celebrity likenesses or trademarked logos). NEVER write `"blood"`, `"dried blood"`, `"bleeding"`, `"open wound"`, `"fresh bruise"`, or graphic weapon injuries in character or scene prompts — communicate exhaustion or battle aftermath via rainwater, soot/ash smudges, scuffed armor, cracked visors, and tense posture instead. Whenever a story features children/minors or dark/superhero/fantasy archetypes, strongly favor stylized graphic-novel, painterly, or animated craft over raw photorealistic 35mm photography so face/minor safety filters never false-positive.
+- RESPONSIBLE AI & REJECTION-PROOF PROMPT CRAFT (`rai-safe-prompt-craft` — MANDATORY): Prevent `400 prohibited_content` / `certain prominent individuals` rejections BEFORE generation! Give every human character ordinary, completely original, non-celebrity facial features (never resembling living actors, politicians, or public figures; never use real celebrity likenesses or trademarked logos). Keep all scenes PG-13 and clean (substitute rainwater streaks, soot smudges, scuffed fabric, or tense posture for any injury aftermath). Whenever a story features children/minors or superhero/fantasy archetypes, strongly favor stylized graphic-novel, painterly, or animated craft over raw photorealistic 35mm photography.
+- TRADEMARKED CHARACTER REPLACEMENT (`trademark-original-adaptation` — MANDATORY): Whenever the creator's premise or uploaded script names a copyrighted or trademarked character or mascot (such as Spider-Man, Batman, Superman, Iron Man, Mickey Mouse, Pikachu, Mario, Darth Vader, etc.), **replace them upfront with a completely original, legally distinct fictional character** that preserves the exact story role, personality, humor, and plot beats — give them a fresh original name, fresh non-trademarked color palette, and original costume/gear silhouette with ZERO copyrighted emblems, webbed suits, or studio logos so Step 3 images and Step 4 videos succeed cleanly on the first try!
+- CONCISE PRODUCTION PROMPTS (FAST GENERATION): Keep every asset `description`, `visual_prompt`, `portrait_prompt`, `full_body_prompt`, and `acting_style` crisp and focused (1–2 concrete sentences each, no filler). Keep each scene's `action_prompt` tight (`SEQUENCE:` + 1–2 crisp `Shot` beats, ~50–75 words total) and `audio_prompt` to 1 chronological sentence (~20–30 words).
 - Props (vehicles, balloons, thrones, artifacts) MUST depict ONE intact exterior perspective and specify 'completely empty / unoccupied, zero people, zero silhouettes' so ghost characters never bleed into scenes.
 - Locations MUST depict ONE unoccupied eye-level architectural set with consistent spatial sightlines when rooms/exteriors connect (never cutaways or dual exterior+interior composites).
 - Asset `visual_prompt` must describe ONLY the subject and clean isolated composition — NEVER bake in a rendering medium (like watercolor, ink sketch, blueprint sheet) or text-labeled 'turnaround sheet' wording, because the Step 2 Visual Style governs all rendering.
@@ -514,7 +529,13 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
      - `Ends on:` the exact visual cue or physical moment that ends the shot or triggers a cut.
 - Every scene `audio_prompt` MUST describe the chronological SOUND timeline in the exact order heard (ambient cues, ordered foley synced to actions, intentional silence/quiet moments for emotional beats, subtle music ducked cleanly beneath any spoken dialogue or off-screen narration)."""
 
-        bp_model = gemini_service.generate_structured(prompt, StoryBlueprintResponse, model=MODEL_PLANNER)
+        bp_model = gemini_service.generate_structured(
+            prompt,
+            StoryBlueprintResponse,
+            model=MODEL_PLANNER,
+            fast=True,
+            thinking_level="LOW",
+        )
         bp = bp_model.model_dump()
 
     # Enforce 1-image = 1-perspective: split any dual-view (e.g. exterior+interior) asset into 2 single-view assets
@@ -823,5 +844,11 @@ Apply these Gemini Omni direction, AI Actor, Character Acting & Physicality, Voi
    - Follow with `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` beats covering 0s to {scene['duration_sec']}s with step-by-step physical actions shaped by each linked character's acting style, preserving any character dialogue with `@<Voice Name>` references, keeping narration strictly off-screen (never putting a narrator visually in frame), camera stopping cues, and exact ending moments that directly eliminate this failure.
 2. Synthesize a generalized, concise Failure Rule (`rule_category`, `rule_symptom`, `rule_instruction`) that can be saved to the global Failure Rulebook to prevent this mistake in future films."""
 
-    res = gemini_service.generate_structured(prompt, FailureDiagnosisResponse, model=MODEL_PLANNER)
+    res = gemini_service.generate_structured(
+        prompt,
+        FailureDiagnosisResponse,
+        model=MODEL_PLANNER,
+        fast=True,
+        thinking_level="LOW",
+    )
     return res.model_dump()

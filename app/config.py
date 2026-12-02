@@ -16,8 +16,10 @@ DB_PATH = DATA_DIR / "storycraft.db"
 
 # Current 2026 Gemini Interactions API & Vertex AI model identifiers
 MODEL_PLANNER = "gemini-4-hydrogen"
+MODEL_FAST = "gemini-3-flash-preview"  # Verified live on Vertex AI global (~1-2s Vision QA, intake, style DNA & fast planning)
 MODEL_VISION_QA = "gemini-4-hydrogen"
 MODEL_IMAGE = "gemini-3-pro-image"  # Nano Banana Pro (verified live on Vertex AI; superior identity, style & framing adherence)
+MODEL_IMAGE_FAST = "gemini-2.5-flash-image"  # Fast Flow-speed image engine (verified live on Vertex AI: ~6-8s with style refs)
 MODEL_IMAGE_FALLBACK = "gemini-nano-banana-2.1"
 MODEL_VIDEO = "gemini-omni-1.2-flash"
 MODEL_TTS = "gemini-3.8-flash-tts"

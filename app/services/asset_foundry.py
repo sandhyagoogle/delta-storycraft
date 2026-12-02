@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field
 
@@ -25,6 +25,7 @@ from app.services.skill_registry import (
     get_asset_kind_directive,
     get_character_acting_skill_text,
     get_core_skill_text,
+    get_trademark_adaptation_skill_text,
     get_video_qa_skill_text,
 )
 from app.services.storage import get_media_storage
@@ -232,9 +233,195 @@ def _load_step2_visual_style(project: dict[str, Any]) -> tuple[dict[str, Any], t
     ref_bytes: tuple[bytes, str] | None = None
     if ref_media_id:
         media = db.get_media_file(ref_media_id)
-        if media and storage.exists(media["stored_filename"]):
-            ref_bytes = (storage.get_bytes(media["stored_filename"]), media["mime_type"])
+        if media:
+            try:
+                ref_bytes = (storage.get_bytes(media["stored_filename"]), media["mime_type"])
+            except FileNotFoundError:
+                ref_bytes = None
     return visual_cfg, ref_bytes
+
+
+class TrademarkAdaptationResponse(BaseModel):
+    adapted_name: str = Field(
+        description="Completely original non-trademarked character or prop name (never reusing a copyrighted franchise name)."
+    )
+    description: str = Field(
+        description="Concise 1-2 sentence original physical/costume description using a fresh color palette and original motif."
+    )
+    visual_prompt: str = Field(
+        description="Subject-only original visual prompt for a single clean perspective (zero copyrighted emblems, patterns, or logos)."
+    )
+    portrait_prompt: str = Field(
+        default="",
+        description="For characters: head-and-shoulders close-up portrait prompt with generous headroom and completely original non-trademarked design.",
+    )
+    full_body_prompt: str = Field(
+        default="",
+        description="For characters: head-to-toe standing full-body prompt with original costume, color palette, and accessories.",
+    )
+    adaptation_note: str = Field(
+        description="Short 1-sentence note explaining what original character/prop replaced the trademarked one."
+    )
+
+
+def _is_trademark_or_ip_image_block(exc: Exception) -> bool:
+    """Detect Vertex AI third-party IP / trademark / prohibited-content image generation blocks."""
+    low = str(exc or "").lower()
+    return any(
+        tok in low
+        for tok in (
+            "third-party content",
+            "third party content",
+            "image_prohibited_content",
+            "prohibited_content",
+            "recitation",
+            "copyright",
+            "trademark",
+            "no image returned by",
+        )
+    )
+
+
+def _replace_name_in_text(text: str, old_name: str, new_name: str) -> str:
+    if not text or not old_name or not new_name or old_name.lower() == new_name.lower():
+        return text
+    pattern = re.compile(re.escape(old_name), re.IGNORECASE)
+    return pattern.sub(new_name, text)
+
+
+def adapt_trademark_asset_to_original(
+    project: dict[str, Any],
+    asset: dict[str, Any],
+    *,
+    error_message: str = "",
+) -> dict[str, Any]:
+    """Replace a trademarked/IP-blocked character or prop with a completely original, non-infringing design."""
+    from app.services.scene_studio import recompile_scene
+
+    project_id = project["id"]
+    asset_id = asset["id"]
+    old_name = (asset.get("name") or "Asset").strip()
+    kind = asset.get("kind") or "character"
+    desc = (asset.get("description") or "").strip()
+    vp = (asset.get("visual_prompt") or desc).strip()
+    profile = ensure_character_profile(asset, project) if kind == "character" else None
+
+    if get_settings().is_mock_mode:
+        new_name = f"Original {old_name.split()[-1]} Hero" if kind == "character" else f"Original {old_name}"
+        if "spider" in old_name.lower():
+            new_name = "Skyline Kestrel"
+        adapted = TrademarkAdaptationResponse(
+            adapted_name=new_name,
+            description=(
+                f"Original non-trademarked rooftop acrobat {new_name} wearing a matte charcoal-slate parkour "
+                "windbreaker, warm amber tactical visor goggles, and woven bronze kinetic grapple gauntlets."
+                if kind == "character"
+                else f"Original handcrafted fictional {new_name} in weathered brass and slate finish with zero brand logos."
+            ),
+            visual_prompt=(
+                f"Original fictional rooftop acrobat {new_name} in a matte charcoal-slate hooded windbreaker with "
+                "amber shoulder trim, sleek amber-tinted visor goggles, and bronze grapple gauntlets on a plain neutral studio backdrop."
+                if kind == "character"
+                else f"Single clean exterior view of original fictional {new_name} in weathered brass and slate on a plain neutral studio backdrop."
+            ),
+            portrait_prompt=(
+                f"Medium-close upper-chest portrait of {new_name}, an agile young rooftop hero wearing a matte "
+                "charcoal-slate collared parkour hood and sleek warm-amber visor goggles with generous headroom on a clean plain neutral studio backdrop."
+                if kind == "character"
+                else ""
+            ),
+            full_body_prompt=(
+                f"Head-to-toe standing full-body view of {new_name}, lean agile proportions in a matte charcoal-slate "
+                "and warm-amber parkour windbreaker, cargo utility joggers, woven bronze grapple gauntlets, and grip sneakers on a clean neutral studio backdrop."
+                if kind == "character"
+                else ""
+            ),
+            adaptation_note=f"Replaced trademarked '{old_name}' with original non-infringing design '{new_name}'.",
+        )
+    else:
+        skill = get_trademark_adaptation_skill_text()
+        extra_char = ""
+        if profile:
+            extra_char = (
+                f"\nCurrent Portrait Prompt: {profile.get('portrait_prompt', '')}"
+                f"\nCurrent Full-Body Prompt: {profile.get('full_body_prompt', '')}"
+                f"\nCurrent Acting Style: {profile.get('acting_style', '')}"
+            )
+        prompt = f"""Vertex AI blocked image generation for this asset due to third-party content / trademark IP policy.
+Error: {error_message[:300]}
+
+Apply the Trademark-to-Original Character & IP Adaptation skill strictly:
+{skill}
+
+Story Title: {project.get('title', 'Untitled Film')}
+Story Premise: {project.get('premise', '')[:500]}
+Asset Kind: {kind}
+Blocked Asset Name: {old_name}
+Current Description: {desc}
+Current Visual Prompt: {vp}{extra_char}
+
+TASK:
+Replace '{old_name}' with a COMPLETELY ORIGINAL, legally distinct fictional {kind} that preserves the exact story role, humor, personality, and physical energy while using:
+1. A fresh original name (`adapted_name` — NEVER reuse any part of the trademarked franchise name).
+2. A completely fresh, non-trademarked color palette (for example, replace red-and-blue webbed superhero suits with charcoal-slate & warm amber or teal & burnished brass).
+3. Completely original costume/gear/mask design with ZERO copyrighted webbing, chest emblems, masks, or studio logos.
+4. Keep prompts subject-only (Step 2 Visual Style supplies the rendering medium) with clean PG-13 uninjured appearance and generous headroom."""
+        adapted = gemini_service.generate_structured(
+            prompt,
+            TrademarkAdaptationResponse,
+            model=MODEL_PLANNER,
+            fast=True,
+            thinking_level="LOW",
+        )
+
+    new_name = (adapted.adapted_name or "").strip()[:120] or old_name
+    new_desc = (adapted.description or "").strip()[:1200] or desc
+    new_vp = sanitize_rai_visual_hazards((adapted.visual_prompt or "").strip()[:2500] or new_desc)
+
+    upd_kwargs: dict[str, Any] = {
+        "name": new_name,
+        "description": new_desc,
+        "visual_prompt": new_vp,
+    }
+    if kind == "character" and profile is not None:
+        new_pp = sanitize_rai_visual_hazards((adapted.portrait_prompt or "").strip()[:2500] or new_vp)
+        new_fb = sanitize_rai_visual_hazards((adapted.full_body_prompt or "").strip()[:2500] or new_vp)
+        profile["portrait_prompt"] = new_pp
+        profile["full_body_prompt"] = new_fb
+        profile["voice_name"] = f"{new_name} {profile.get('base_voice') or 'Achird'}"
+        profile["acting_style"] = _replace_name_in_text(str(profile.get("acting_style") or ""), old_name, new_name)
+        profile["trademark_adapted_from"] = old_name
+        profile["trademark_adaptation_note"] = (adapted.adaptation_note or "").strip()[:300]
+        upd_kwargs["visual_prompt"] = new_pp
+        upd_kwargs["character_profile_json"] = json.dumps(profile)
+
+    updated_asset = db.update_asset(asset_id, **upd_kwargs)
+    assert updated_asset is not None
+
+    # Synchronize scene prompts so Step 4 video generation also uses the original non-trademarked character cleanly
+    for sc in db.list_scenes(project_id):
+        sc_upd: dict[str, Any] = {}
+        for field in ("title", "beat_summary", "narration_text", "action_prompt", "audio_prompt"):
+            val = str(sc.get(field) or "")
+            replaced = _replace_name_in_text(val, old_name, new_name)
+            if replaced != val:
+                sc_upd[field] = replaced
+        if sc_upd:
+            db.update_scene(sc["id"], **sc_upd)
+        recompile_scene(project_id, sc["id"])
+
+    logger.info(
+        "Adapted trademark-blocked asset '%s' -> original '%s': %s",
+        old_name,
+        new_name,
+        adapted.adaptation_note,
+    )
+    return {
+        "asset": updated_asset,
+        "old_name": old_name,
+        "new_name": new_name,
+        "adaptation_note": (adapted.adaptation_note or "").strip(),
+    }
 
 
 def build_style_conditioned_asset_prompt(
@@ -519,6 +706,23 @@ def run_asset_vision_qa(
     return report
 
 
+def _call_generate_image(
+    prompt: str,
+    *,
+    aspect_ratio: str,
+    reference_images: list[tuple[bytes, str]] | None,
+    fast_image: bool = False,
+) -> tuple[bytes, str]:
+    kwargs: dict[str, Any] = {
+        "aspect_ratio": aspect_ratio,
+        "image_size": "1K",
+        "reference_images": reference_images or None,
+    }
+    if fast_image:
+        kwargs["fast_image"] = True
+    return gemini_service.generate_image(prompt, **kwargs)
+
+
 def generate_asset_image(
     project_id: str,
     asset_id: str,
@@ -526,8 +730,10 @@ def generate_asset_image(
     prompt_override: str | None = None,
     use_qa_patch: bool = False,
     auto_heal: bool = True,
+    fast_image: bool = False,
+    preloaded_style: tuple[dict[str, Any], tuple[bytes, str] | None] | None = None,
 ) -> dict[str, Any]:
-    """Generate (or regenerate) a Style Key or Style-Key-conditioned asset via Nano Banana Pro + Vision QA + auto-heal."""
+    """Generate (or regenerate) a Style Key or Style-Key-conditioned asset via Nano Banana Pro/Fast + Vision QA + auto-heal."""
     project = db.get_project(project_id)
     if not project:
         raise ValueError("Project not found.")
@@ -549,19 +755,25 @@ def generate_asset_image(
             asset_id,
             portrait_prompt=prompt,
             auto_heal=auto_heal,
+            fast_image=fast_image,
+            preloaded_style=preloaded_style,
         )
         qa_rep = res["qa_report"]
         heal_note = " (auto-healed)" if res.get("auto_healed") else ""
+        adapt_note = f" ({res['trademark_adaptation_note']})" if res.get("trademark_adaptation_note") else ""
         return {
             "asset": res["asset"],
             "qa_report": qa_rep,
             "auto_healed": bool(res.get("auto_healed")),
-            "message": f"Generated {asset['name']} Portrait with Nano Banana Pro (QA: {qa_rep['status'].upper()}){heal_note}",
+            "trademark_adapted": bool(res.get("trademark_adapted")),
+            "message": f"Generated {res['asset']['name']} Portrait (QA: {qa_rep['status'].upper()}){heal_note}{adapt_note}",
         }
 
     next_version = int(asset.get("version") or 0) + 1
     aspect_ratio = project.get("aspect_ratio") or "16:9"
     auto_healed = False
+    trademark_adapted = False
+    trademark_note = ""
     qa_report: dict[str, Any] | None = None
 
     if get_settings().is_mock_mode:
@@ -587,7 +799,7 @@ def generate_asset_image(
         visual_cfg: dict[str, Any] | None = None
         style_ref_bytes: tuple[bytes, str] | None = None
         if asset["kind"] != "style_key":
-            visual_cfg, style_ref_bytes = _load_step2_visual_style(project)
+            visual_cfg, style_ref_bytes = preloaded_style if preloaded_style is not None else _load_step2_visual_style(project)
             _ensure_visual_style_dna(project, visual_cfg, style_ref_bytes)
             if style_ref_bytes:
                 ref_images.append(style_ref_bytes)
@@ -597,12 +809,33 @@ def generate_asset_image(
                 prompt,
                 has_style_reference_image=bool(ref_images),
             )
-        img_bytes, mime = gemini_service.generate_image(
-            full_prompt,
-            aspect_ratio=aspect_ratio,
-            image_size="1K",
-            reference_images=ref_images or None,
-        )
+        try:
+            img_bytes, mime = _call_generate_image(
+                full_prompt,
+                aspect_ratio=aspect_ratio,
+                reference_images=ref_images,
+                fast_image=fast_image,
+            )
+        except Exception as gen_exc:
+            if asset["kind"] == "style_key" or not _is_trademark_or_ip_image_block(gen_exc):
+                raise
+            adapted = adapt_trademark_asset_to_original(project, asset, error_message=str(gen_exc))
+            asset = adapted["asset"]
+            prompt = asset["visual_prompt"]
+            trademark_adapted = True
+            trademark_note = adapted["adaptation_note"]
+            full_prompt = build_style_conditioned_asset_prompt(
+                project,
+                asset,
+                prompt,
+                has_style_reference_image=bool(ref_images),
+            )
+            img_bytes, mime = _call_generate_image(
+                full_prompt,
+                aspect_ratio=aspect_ratio,
+                reference_images=ref_images,
+                fast_image=fast_image,
+            )
         if asset["kind"] != "style_key":
             qa_report = _inspect_asset_bytes_qa(
                 project,
@@ -621,11 +854,11 @@ def generate_asset_image(
                 )
                 heal_prompt = _build_heal_prompt(full_prompt, qa_report, asset["kind"])
                 try:
-                    img2, mime2 = gemini_service.generate_image(
+                    img2, mime2 = _call_generate_image(
                         heal_prompt,
                         aspect_ratio=aspect_ratio,
-                        image_size="1K",
-                        reference_images=ref_images or None,
+                        reference_images=ref_images,
+                        fast_image=fast_image,
                     )
                     qa2 = _inspect_asset_bytes_qa(
                         project,
@@ -668,11 +901,15 @@ def generate_asset_image(
 
         sync_style_key_asset_to_config(project_id, refreshed, source_type="prompt")
     heal_note = " (auto-healed)" if auto_healed else ""
+    adapt_suffix = f" ({trademark_note})" if trademark_note else ""
+    engine_label = "Fast Flash Image" if fast_image else "Nano Banana Pro"
     return {
         "asset": refreshed,
         "qa_report": qa_report,
         "auto_healed": auto_healed,
-        "message": f"Generated {asset['name']} v{next_version} with Nano Banana Pro (QA: {qa_report['status'].upper()}){heal_note}",
+        "trademark_adapted": trademark_adapted,
+        "trademark_adaptation_note": trademark_note,
+        "message": f"Generated {asset['name']} v{next_version} with {engine_label} (QA: {qa_report['status'].upper()}){heal_note}{adapt_suffix}",
     }
 
 
@@ -769,7 +1006,13 @@ Split this cleanly into TWO separate single-perspective assets (`view_1` and `vi
   - `view_2` = clean single full-body Alternate/Back view (`kind: "character"`).
 - Do NOT bake an art medium (watercolor, gouache, 3D, etc.) into either `visual_prompt`; Step 2 Visual Style supplies the look.
 - Neither asset may mention cutaways, split-screens, cross-sections, or multiple angles."""
-        split = gemini_service.generate_structured(prompt, SplitAssetViewsResponse, model=MODEL_PLANNER)
+        split = gemini_service.generate_structured(
+            prompt,
+            SplitAssetViewsResponse,
+            model=MODEL_PLANNER,
+            fast=True,
+            thinking_level="LOW",
+        )
 
     # Update original asset in place as View 1 (resetting image/QA so fresh single-view renders cleanly)
     primary = db.update_asset(
@@ -1016,10 +1259,9 @@ def build_character_portrait_prompt(
         "15–20% empty open studio backdrop margin ABOVE the very highest tip of any pointed hat, crown, tall hair, or "
         "ears so NOTHING ever touches or clips the top edge of the widescreen frame. "
         "Clearly show exact facial geometry, eyes, age, hair, expression, skin/material texture, and collar/shoulders. "
-        "ORIGINAL NON-CELEBRITY LIKENESS & PG-13 SAFETY (CRITICAL): Depict a completely original fictional person with "
-        "ordinary, asymmetric everyday facial features — NEVER resemble any real celebrity, actor, politician, or public "
-        "figure; ZERO visible blood, open wounds, or graphic bruises (use subtle rainwater, soot smudges, or scuffed "
-        "fabric only). "
+        "ORIGINAL NON-CELEBRITY LIKENESS & PG-13 SAFETY (CRITICAL): Depict a completely original non-trademarked fictional "
+        "person with ordinary, asymmetric everyday facial features and a clean, uninjured PG-13 appearance — NEVER resemble "
+        "any real celebrity, actor, politician, public figure, or copyrighted franchise character. "
         "ANTI-SCENE-BLEED: NEVER copy rooms, stone arches, candles, bookshelves, furniture, or landscapes from the "
         "style reference into the background — keep the backdrop a pure uncluttered neutral studio surface. "
         "STRICT SINGLE PERSPECTIVE: zero split-screen, zero turnaround lineup, zero extra people, zero text labels or watermarks."
@@ -1104,8 +1346,8 @@ def build_character_full_body_prompt(
         "the character. Leave generous headroom above hair/hat and show full footwear standing on a simple neutral "
         "studio ground. Match the exact collar, tie, cardigan, robe, and any held item shown in the Portrait; do NOT "
         "invent unrequested extra handheld props (such as wands or staffs not requested). "
-        "ORIGINAL NON-CELEBRITY & PG-13 SAFETY: Preserve an original fictional everyday face (never resembling any real "
-        "public figure or celebrity) with ZERO visible blood, open wounds, or graphic bruises. "
+        "ORIGINAL NON-CELEBRITY & PG-13 SAFETY: Preserve an original non-trademarked fictional everyday face and clean, "
+        "uninjured PG-13 appearance (never resembling any real public figure, celebrity, or copyrighted franchise hero). "
         "STRICT SINGLE PERSPECTIVE: zero split-screen, zero turnaround lineup, zero inset portrait box, zero extra people, zero text labels."
     )
     return " ".join(ref_clauses + [framing_guard]) + f"\n\nCharacter Full Body ({name}): {clean_fb}"
@@ -1117,8 +1359,10 @@ def generate_character_portrait(
     *,
     portrait_prompt: str | None = None,
     auto_heal: bool = True,
+    fast_image: bool = False,
+    preloaded_style: tuple[dict[str, Any], tuple[bytes, str] | None] | None = None,
 ) -> dict[str, Any]:
-    """Generate Image 1 (Character Portrait) via Nano Banana Pro conditioned on Step 2 Style Key + View-Aware QA + auto-heal."""
+    """Generate Image 1 (Character Portrait) conditioned on Step 2 Style Key + View-Aware QA + auto-heal + IP adaptation."""
     from app.services.scene_studio import recompile_scene
 
     project = db.get_project(project_id)
@@ -1139,6 +1383,8 @@ def generate_character_portrait(
     next_ver = max(int(asset.get("version") or 0), int(profile.get("portrait_version") or 0)) + 1
     aspect_ratio = project.get("aspect_ratio") or "16:9"
     auto_healed = False
+    trademark_adapted = False
+    trademark_note = ""
     qa_report: dict[str, Any] | None = None
 
     if get_settings().is_mock_mode:
@@ -1152,7 +1398,7 @@ def generate_character_portrait(
         ext = ".png"
         mime = "image/png"
     else:
-        visual_cfg, style_ref_bytes = _load_step2_visual_style(project)
+        visual_cfg, style_ref_bytes = preloaded_style if preloaded_style is not None else _load_step2_visual_style(project)
         _ensure_visual_style_dna(project, visual_cfg, style_ref_bytes)
         ref_images = [style_ref_bytes] if style_ref_bytes else []
         compiled = build_character_portrait_prompt(
@@ -1161,12 +1407,34 @@ def generate_character_portrait(
             clean_p,
             has_style_reference_image=bool(style_ref_bytes),
         )
-        img_bytes, mime = gemini_service.generate_image(
-            compiled,
-            aspect_ratio=aspect_ratio,
-            image_size="1K",
-            reference_images=ref_images or None,
-        )
+        try:
+            img_bytes, mime = _call_generate_image(
+                compiled,
+                aspect_ratio=aspect_ratio,
+                reference_images=ref_images,
+                fast_image=fast_image,
+            )
+        except Exception as gen_exc:
+            if not _is_trademark_or_ip_image_block(gen_exc):
+                raise
+            adapted = adapt_trademark_asset_to_original(project, asset, error_message=str(gen_exc))
+            asset = adapted["asset"]
+            profile = ensure_character_profile(asset, project)
+            clean_p = profile["portrait_prompt"]
+            trademark_adapted = True
+            trademark_note = adapted["adaptation_note"]
+            compiled = build_character_portrait_prompt(
+                project,
+                asset,
+                clean_p,
+                has_style_reference_image=bool(style_ref_bytes),
+            )
+            img_bytes, mime = _call_generate_image(
+                compiled,
+                aspect_ratio=aspect_ratio,
+                reference_images=ref_images,
+                fast_image=fast_image,
+            )
         qa_report = _inspect_asset_bytes_qa(
             project,
             asset,
@@ -1184,11 +1452,11 @@ def generate_character_portrait(
             )
             heal_prompt = _build_heal_prompt(compiled, qa_report, "character", view="portrait")
             try:
-                img2, mime2 = gemini_service.generate_image(
+                img2, mime2 = _call_generate_image(
                     heal_prompt,
                     aspect_ratio=aspect_ratio,
-                    image_size="1K",
-                    reference_images=ref_images or None,
+                    reference_images=ref_images,
+                    fast_image=fast_image,
                 )
                 qa2 = _inspect_asset_bytes_qa(
                     project,
@@ -1237,6 +1505,8 @@ def generate_character_portrait(
         "asset": refreshed,
         "qa_report": qa_report,
         "auto_healed": auto_healed,
+        "trademark_adapted": trademark_adapted,
+        "trademark_adaptation_note": trademark_note,
         "character_profile": ensure_character_profile(refreshed, project),
     }
 
@@ -1247,8 +1517,10 @@ def generate_character_full_body(
     *,
     full_body_prompt: str | None = None,
     auto_heal: bool = True,
+    fast_image: bool = False,
+    preloaded_style: tuple[dict[str, Any], tuple[bytes, str] | None] | None = None,
 ) -> dict[str, Any]:
-    """Generate Image 2 (Full Body) via Nano Banana Pro anchored directly to Image 1 Portrait + Visual DNA + auto-heal."""
+    """Generate Image 2 (Full Body) anchored directly to Image 1 Portrait + Visual DNA + auto-heal + IP adaptation."""
     from app.services.scene_studio import recompile_scene
 
     project = db.get_project(project_id)
@@ -1261,7 +1533,12 @@ def generate_character_full_body(
     profile = ensure_character_profile(asset, project)
     # Always ensure Portrait exists first so Full Body locks exact face, hair, medium & studio backdrop from Portrait!
     if not (profile.get("portrait_media_id") or asset.get("media_id")):
-        p_res = generate_character_portrait(project_id, asset_id)
+        p_res = generate_character_portrait(
+            project_id,
+            asset_id,
+            fast_image=fast_image,
+            preloaded_style=preloaded_style,
+        )
         asset = p_res["asset"]
         profile = ensure_character_profile(asset, project)
 
@@ -1279,10 +1556,13 @@ def generate_character_full_body(
     portrait_bytes: tuple[bytes, str] | None = None
     if portrait_mid:
         pm = db.get_media_file(portrait_mid)
-        if pm and storage.exists(pm["stored_filename"]):
-            portrait_bytes = (storage.get_bytes(pm["stored_filename"]), pm["mime_type"])
+        if pm:
+            try:
+                portrait_bytes = (storage.get_bytes(pm["stored_filename"]), pm["mime_type"])
+            except FileNotFoundError:
+                portrait_bytes = None
 
-    visual_cfg, style_ref_bytes = _load_step2_visual_style(project)
+    visual_cfg, style_ref_bytes = preloaded_style if preloaded_style is not None else _load_step2_visual_style(project)
     _ensure_visual_style_dna(project, visual_cfg, style_ref_bytes)
 
     # CRITICAL ANTI-SCENE-BLEED: When Image 1 (Portrait) exists, pass ONLY [Portrait] as the visual reference!
@@ -1298,6 +1578,8 @@ def generate_character_full_body(
     )
 
     auto_healed = False
+    trademark_adapted = False
+    trademark_note = ""
     if get_settings().is_mock_mode:
         img_bytes = render_mock_image(
             kind="character",
@@ -1321,12 +1603,38 @@ def generate_character_full_body(
             ref_images.append(portrait_bytes)
         elif style_ref_bytes:
             ref_images.append(style_ref_bytes)
-        img_bytes, mime = gemini_service.generate_image(
-            compiled_fb,
-            aspect_ratio=aspect_ratio,
-            image_size="1K",
-            reference_images=ref_images or None,
-        )
+        try:
+            img_bytes, mime = _call_generate_image(
+                compiled_fb,
+                aspect_ratio=aspect_ratio,
+                reference_images=ref_images,
+                fast_image=fast_image,
+            )
+        except Exception as gen_exc:
+            if not _is_trademark_or_ip_image_block(gen_exc):
+                raise
+            adapted = adapt_trademark_asset_to_original(project, asset, error_message=str(gen_exc))
+            asset = adapted["asset"]
+            profile = ensure_character_profile(asset, project)
+            clean_fb = profile["full_body_prompt"]
+            trademark_adapted = True
+            trademark_note = adapted["adaptation_note"]
+            # Drop any blocked trademarked portrait ref if full-body failed IP check and condition on style key
+            retry_refs = [style_ref_bytes] if style_ref_bytes else []
+            compiled_fb = build_character_full_body_prompt(
+                project,
+                asset,
+                clean_fb,
+                has_style_reference_image=bool(retry_refs),
+                has_portrait_reference_image=False,
+            )
+            img_bytes, mime = _call_generate_image(
+                compiled_fb,
+                aspect_ratio=aspect_ratio,
+                reference_images=retry_refs,
+                fast_image=fast_image,
+            )
+            ref_images = retry_refs
         qa_skill = get_video_qa_skill_text()
         fb_qa_prompt = f"""You are auditing Image 2 (Full-Body Character Reference) against Image 1 (the Character's Portrait Reference).
 {qa_skill}
@@ -1353,11 +1661,11 @@ If warn/fail, write a concise subject-only `suggested_prompt_patch` (no hardcode
             )
             heal_fb = _build_heal_prompt(compiled_fb, fb_qa, "character", view="full_body")
             try:
-                img2, mime2 = gemini_service.generate_image(
+                img2, mime2 = _call_generate_image(
                     heal_fb,
                     aspect_ratio=aspect_ratio,
-                    image_size="1K",
-                    reference_images=ref_images or None,
+                    reference_images=ref_images,
+                    fast_image=fast_image,
                 )
                 qa2 = gemini_service.inspect_asset_vision_qa(
                     fb_qa_prompt,
@@ -1392,6 +1700,8 @@ If warn/fail, write a concise subject-only `suggested_prompt_patch` (no hardcode
         "asset": updated,
         "qa_report": fb_qa,
         "auto_healed": auto_healed,
+        "trademark_adapted": trademark_adapted,
+        "trademark_adaptation_note": trademark_note,
         "character_profile": ensure_character_profile(updated, project),
     }
 
@@ -1407,6 +1717,9 @@ def generate_character_persona(
     include_video: bool = False,
     include_voice_preview: bool = False,
     duration_sec: int = 3,
+    fast_image: bool = False,
+    preloaded_style: tuple[dict[str, Any], tuple[bytes, str] | None] | None = None,
+    on_step_ready: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Flow-style 2-Image Character Pipeline: Portrait -> Full Body (using Portrait as ref), plus optional 3s Reel & Voice."""
     from app.services.scene_studio import recompile_scene
@@ -1422,25 +1735,59 @@ def generate_character_persona(
 
     effective_portrait_prompt = portrait_prompt or prompt_override
     qa_report: dict[str, Any] = asset.get("qa_report") or {"status": asset.get("qa_status", "pass")}
+    adapt_note = ""
 
     if mode == "portrait":
-        p_res = generate_character_portrait(project_id, asset_id, portrait_prompt=effective_portrait_prompt)
+        p_res = generate_character_portrait(
+            project_id,
+            asset_id,
+            portrait_prompt=effective_portrait_prompt,
+            fast_image=fast_image,
+            preloaded_style=preloaded_style,
+        )
         asset = p_res["asset"]
         qa_report = p_res["qa_report"]
+        adapt_note = p_res.get("trademark_adaptation_note") or ""
     elif mode == "full_body":
-        fb_res = generate_character_full_body(project_id, asset_id, full_body_prompt=full_body_prompt)
+        fb_res = generate_character_full_body(
+            project_id,
+            asset_id,
+            full_body_prompt=full_body_prompt,
+            fast_image=fast_image,
+            preloaded_style=preloaded_style,
+        )
         asset = fb_res["asset"]
         qa_report = fb_res["qa_report"]
+        adapt_note = fb_res.get("trademark_adaptation_note") or ""
     else:
-        # mode == "both" or mode == "reel": Portrait first, then Full Body conditioned on [Style Key, Portrait]
+        # mode == "both" or mode == "reel": Portrait first, push progressive preview, then Full Body
         if mode == "both" or not asset.get("media_id") or effective_portrait_prompt:
-            p_res = generate_character_portrait(project_id, asset_id, portrait_prompt=effective_portrait_prompt)
+            p_res = generate_character_portrait(
+                project_id,
+                asset_id,
+                portrait_prompt=effective_portrait_prompt,
+                fast_image=fast_image,
+                preloaded_style=preloaded_style,
+            )
             asset = p_res["asset"]
             qa_report = p_res["qa_report"]
+            adapt_note = p_res.get("trademark_adaptation_note") or ""
+            if on_step_ready:
+                on_step_ready()
         profile_now = ensure_character_profile(asset, project)
-        if mode == "both" or not profile_now.get("full_body_media_id") or full_body_prompt:
-            fb_res = generate_character_full_body(project_id, asset_id, full_body_prompt=full_body_prompt)
+        # If Portrait adapted a trademarked character, use the adapted full_body_prompt rather than the stale input
+        eff_fb_prompt = None if adapt_note else full_body_prompt
+        if mode == "both" or not profile_now.get("full_body_media_id") or eff_fb_prompt:
+            fb_res = generate_character_full_body(
+                project_id,
+                asset_id,
+                full_body_prompt=eff_fb_prompt,
+                fast_image=fast_image,
+                preloaded_style=preloaded_style,
+            )
             asset = fb_res["asset"]
+            if fb_res.get("trademark_adaptation_note"):
+                adapt_note = fb_res["trademark_adaptation_note"]
             if fb_res["qa_report"].get("status") != "pass":
                 qa_report = fb_res["qa_report"]
 
@@ -1524,15 +1871,18 @@ def generate_character_persona(
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
 
+    adapt_suffix = f" — {adapt_note}" if adapt_note else ""
     msg_map = {
-        "portrait": f"Portrait generated for {updated['name']} — ready to generate Full Body using this face reference.",
-        "full_body": f"Full Body generated for {updated['name']} using the Portrait as facial reference.",
-        "reel": f"3s Living Character Reel ready for {updated['name']}.",
-        "both": f"Portrait & Full Body ready for {updated['name']} (Full Body locked to Portrait face).",
+        "portrait": f"Portrait generated for {updated['name']} — ready to generate Full Body using this face reference.{adapt_suffix}",
+        "full_body": f"Full Body generated for {updated['name']} using the Portrait as facial reference.{adapt_suffix}",
+        "reel": f"3s Living Character Reel ready for {updated['name']}.{adapt_suffix}",
+        "both": f"Portrait & Full Body ready for {updated['name']} (Full Body locked to Portrait face).{adapt_suffix}",
     }
     return {
         "asset": updated,
         "qa_report": qa_report,
+        "trademark_adapted": bool(adapt_note),
+        "trademark_adaptation_note": adapt_note,
         "character_profile": ensure_character_profile(updated, project),
         "message": msg_map.get(mode, msg_map["both"]),
     }
@@ -1632,7 +1982,13 @@ Mandatory Acting & Performance Craft Skills:
 {ai_actor_skill}
 
 Output 1–2 concrete physical sentences covering posture/weight, gait/tempo, 1–2 signature hand/eye mannerisms, and emotional reaction rhythm (strictly observable body mechanics, zero abstract adjectives alone)."""
-        res = gemini_service.generate_structured(prompt, CharacterActingSuggestion, model=MODEL_PLANNER)
+        res = gemini_service.generate_structured(
+            prompt,
+            CharacterActingSuggestion,
+            model=MODEL_PLANNER,
+            fast=True,
+            thinking_level="LOW",
+        )
         acting = res.acting_style.strip()[:600]
         rationale = res.rationale.strip()
 

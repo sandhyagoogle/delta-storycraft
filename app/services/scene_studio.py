@@ -355,7 +355,13 @@ STRICT RULES:
 1. Rewrite into AT MOST {target_words} crisp, evocative spoken words (aim for {max(5, target_words - 3)}–{target_words} words).
 2. Preserve the core story meaning, emotional resonance, and rhythm — do NOT truncate awkwardly mid-thought.
 3. Write clean, natural spoken prose (zero stage directions, zero brackets, zero speaker prefixes)."""
-        res = gemini_service.generate_structured(prompt, TightenedNarrationResponse, model=MODEL_PLANNER)
+        res = gemini_service.generate_structured(
+            prompt,
+            TightenedNarrationResponse,
+            model=MODEL_PLANNER,
+            fast=True,
+            thinking_level="MINIMAL",
+        )
         tightened = (res.narration_text or "").strip().strip('"').strip()
         # Safety word cap if the model slightly overshot
         t_words = tightened.split()
@@ -383,7 +389,13 @@ STRICT RULES:
             retry_prompt = f"""Condense this off-screen narration into AT MOST {shorter_words} crisp spoken words (target {max(5, shorter_words - 2)}–{shorter_words} words) so an unhurried narrator reads it in under 12 seconds.
 Keep the exact meaning and emotional impact; zero stage directions or brackets.
 Current text ({fit['effective_audio_sec']}s): "{tightened}" """
-            res2 = gemini_service.generate_structured(retry_prompt, TightenedNarrationResponse, model=MODEL_PLANNER)
+            res2 = gemini_service.generate_structured(
+                retry_prompt,
+                TightenedNarrationResponse,
+                model=MODEL_PLANNER,
+                fast=True,
+                thinking_level="MINIMAL",
+            )
             t2 = (res2.narration_text or "").strip().strip('"').strip()
             if t2 and len(t2.split()) < new_words:
                 tightened = t2
@@ -510,7 +522,13 @@ CRITICAL DIAGNOSTIC RULES:
    Line 2+: `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` (and optional `Shot 2 [X-{dur}s]: ...`)
    Keep total timecodes aligned with `{dur}s` and preserve rigid world-lock and clear visual storytelling."""
 
-        res = gemini_service.generate_structured(prompt, RenderErrorFixResponse, model=MODEL_PLANNER)
+        res = gemini_service.generate_structured(
+            prompt,
+            RenderErrorFixResponse,
+            model=MODEL_PLANNER,
+            fast=True,
+            thinking_level="LOW",
+        )
         diagnosis = (res.diagnosis or "").strip() or "Updated scene prompt based on render error."
         patched_action = sanitize_rai_visual_hazards((res.patched_action_prompt or "").strip() or (scene.get("action_prompt") or ""))
         patched_audio = (res.patched_audio_prompt or "").strip()
@@ -827,6 +845,8 @@ Audit strictly by axis (`identity_status`, `style_status`, `physics_status`, `st
             SceneVideoQAReport,
             model=MODEL_VISION_QA,
             images=imgs,
+            fast=True,
+            thinking_level="LOW",
         )
         report = res.model_dump()
 
@@ -891,8 +911,11 @@ def run_project_continuity_audit(project_id: str) -> dict[str, Any]:
         # Attach up to 6 continuity end-frames for direct visual comparison
         if len(attached_frames) < 6 and sc.get("continuity_frame_media_id"):
             ef = db.get_media_file(sc["continuity_frame_media_id"])
-            if ef and storage.exists(ef["stored_filename"]):
-                attached_frames.append((storage.get_bytes(ef["stored_filename"]), ef["mime_type"]))
+            if ef:
+                try:
+                    attached_frames.append((storage.get_bytes(ef["stored_filename"]), ef["mime_type"]))
+                except FileNotFoundError:
+                    pass
 
     qa_skill = get_video_qa_skill_text()
     prompt = f"""You are StoryCraft's Pre-Assembly Continuity Supervisor checking every adjacent scene junction before final film stitching.
@@ -908,5 +931,7 @@ Inspect the attached scene ending frames (in scene order) and scene descriptions
         ContinuityAuditResponse,
         model=MODEL_VISION_QA,
         images=attached_frames or None,
+        fast=True,
+        thinking_level="LOW",
     )
     return res.model_dump()

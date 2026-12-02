@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import io
 import logging
 import re
+import threading
 import time
 import wave
 from typing import Any, Optional, Type, TypeVar
@@ -18,8 +21,10 @@ from app.config import (
     MAX_OMNI_REFERENCE_IMAGES,
     MAX_OMNI_REFERENCE_VIDEOS_LONG,
     MAX_OMNI_REFERENCE_VIDEOS_SHORT,
+    MODEL_FAST,
     MODEL_IMAGE,
     MODEL_IMAGE_FALLBACK,
+    MODEL_IMAGE_FAST,
     MODEL_PLANNER,
     MODEL_TTS,
     MODEL_VIDEO,
@@ -78,8 +83,41 @@ def _download_gcs_uri_bytes(gcs_uri: str, project_id: Optional[str] = None) -> b
     return blob.download_as_bytes()
 
 
+def _extract_vertex_no_image_reason(resp: Any, model_id: str) -> str:
+    """Extract an actionable user-facing message when Vertex AI blocks or omits an image."""
+    pf = getattr(resp, "prompt_feedback", None)
+    block_reason = getattr(pf, "block_reason", None) if pf else None
+    block_msg = getattr(pf, "block_reason_message", None) if pf else None
+    if block_reason:
+        detail = f": {block_msg}" if block_msg else ""
+        return f"Image blocked by Vertex AI ({block_reason}){detail}"
+
+    for cand in getattr(resp, "candidates", None) or []:
+        finish_reason = getattr(cand, "finish_reason", None)
+        finish_msg = getattr(cand, "finish_message", None)
+        reason_str = str(finish_reason or "")
+        if finish_msg or (reason_str and "STOP" not in reason_str.upper()):
+            clean_reason = reason_str.replace("FinishReason.", "")
+            if "third-party" in str(finish_msg or "").lower() or "prohibited_content" in clean_reason.lower():
+                hint = " Try redesigning the subject as an original non-trademarked character/design, or upload your own authorized reference image."
+            else:
+                hint = ""
+            msg_part = f": {finish_msg}" if finish_msg else ""
+            return f"Image blocked by Vertex AI ({clean_reason}){msg_part}{hint}"
+        content = getattr(cand, "content", None)
+        for part in getattr(content, "parts", None) or []:
+            txt = (getattr(part, "text", None) or "").strip()
+            if txt:
+                return f"{model_id} returned text instead of an image: {txt[:240]}"
+    return f"No image returned by {model_id} on Vertex AI."
+
+
 class GeminiService:
     """Server-side BFF wrapper supporting both GCP Vertex/Enterprise ADC and Gemini Developer API Key."""
+
+    def __init__(self) -> None:
+        self._client_lock = threading.Lock()
+        self._client_cache: dict[tuple[Any, ...], genai.Client] = {}
 
     def _resolve_api_key(self) -> Optional[str]:
         settings = get_settings()
@@ -90,23 +128,26 @@ class GeminiService:
         return None
 
     def _client(self, *, api_version: Optional[str] = None, timeout_sec: int = 300) -> genai.Client:
-        """Create Interactions API client (Vertex Enterprise ADC or Developer API Key)."""
+        """Return a cached Interactions API client (Vertex Enterprise ADC or Developer API Key)."""
         settings = get_settings()
-        opts: dict[str, Any] = {"timeout": timeout_sec * 1000}
         mode = settings.resolved_auth_mode
-        if api_version and mode != "vertex":
-            opts["api_version"] = api_version
-        http_opts = types.HttpOptions(**opts)
 
         if mode == "vertex":
             if not settings.gcp_project_id:
                 raise RuntimeError("GCP_PROJECT_ID must be set when using GCP Vertex/Enterprise ADC auth.")
-            return genai.Client(
-                enterprise=True,
-                project=settings.gcp_project_id,
-                location=settings.gcp_location,
-                http_options=http_opts,
-            )
+            cache_key = ("enterprise", settings.gcp_project_id, settings.gcp_location, timeout_sec)
+            with self._client_lock:
+                cached = self._client_cache.get(cache_key)
+                if cached is not None:
+                    return cached
+                client = genai.Client(
+                    enterprise=True,
+                    project=settings.gcp_project_id,
+                    location=settings.gcp_location,
+                    http_options=types.HttpOptions(timeout=timeout_sec * 1000),
+                )
+                self._client_cache[cache_key] = client
+                return client
 
         key = self._resolve_api_key()
         if not key:
@@ -114,19 +155,37 @@ class GeminiService:
                 "No Gemini credentials found. Set GCP_PROJECT_ID (for GCP ADC) or GEMINI_API_KEY "
                 "(or enable GCP Secret Manager)."
             )
-        return genai.Client(api_key=key, http_options=http_opts)
+        key_fp = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+        cache_key = ("apikey", key_fp, api_version or "", timeout_sec)
+        with self._client_lock:
+            cached = self._client_cache.get(cache_key)
+            if cached is not None:
+                return cached
+            opts: dict[str, Any] = {"timeout": timeout_sec * 1000}
+            if api_version:
+                opts["api_version"] = api_version
+            client = genai.Client(api_key=key, http_options=types.HttpOptions(**opts))
+            self._client_cache[cache_key] = client
+            return client
 
     def _vertex_models_client(self, *, timeout_sec: int = 240) -> genai.Client:
-        """Create standard Vertex AI client for models not yet exposed on Enterprise Interactions (image & TTS)."""
+        """Return a cached standard Vertex AI client (reuses HTTP/2 connections and ADC tokens)."""
         settings = get_settings()
         if not settings.gcp_project_id:
             raise RuntimeError("GCP_PROJECT_ID must be set when using GCP Vertex ADC auth.")
-        return genai.Client(
-            vertexai=True,
-            project=settings.gcp_project_id,
-            location=settings.gcp_location,
-            http_options=types.HttpOptions(timeout=timeout_sec * 1000),
-        )
+        cache_key = ("vertex_models", settings.gcp_project_id, settings.gcp_location, timeout_sec)
+        with self._client_lock:
+            cached = self._client_cache.get(cache_key)
+            if cached is not None:
+                return cached
+            client = genai.Client(
+                vertexai=True,
+                project=settings.gcp_project_id,
+                location=settings.gcp_location,
+                http_options=types.HttpOptions(timeout=timeout_sec * 1000),
+            )
+            self._client_cache[cache_key] = client
+            return client
 
     def generate_structured(
         self,
@@ -136,8 +195,50 @@ class GeminiService:
         model: str = MODEL_PLANNER,
         system_instruction: Optional[str] = None,
         images: Optional[list[tuple[bytes, str]]] = None,
+        fast: bool = False,
+        thinking_level: Optional[str] = None,
     ) -> T:
-        """Invoke Gemini 4 Hydrogen with strict JSON Schema output (text or multimodal)."""
+        """Invoke Gemini with strict JSON Schema output (fast Flash routing on Vertex AI or Enterprise Hydrogen)."""
+        settings = get_settings()
+
+        # Fast-lane structured generation on Vertex AI via gemini-3-flash-preview (~1-2s QA/helpers, ~12-16s blueprints)
+        if fast and settings.resolved_auth_mode == "vertex" and MODEL_FAST:
+            try:
+                vclient = self._vertex_models_client(timeout_sec=180)
+                contents: Any
+                if images:
+                    contents = [prompt]
+                    for img_bytes, mime in images:
+                        contents.append(types.Part.from_bytes(data=img_bytes, mime_type=mime))
+                else:
+                    contents = prompt
+                lvl = (thinking_level or "LOW").strip().upper()
+                if lvl not in ("MINIMAL", "LOW", "MEDIUM", "HIGH"):
+                    lvl = "LOW"
+                cfg_kwargs: dict[str, Any] = {
+                    "response_mime_type": "application/json",
+                    "response_schema": schema_cls,
+                    "thinking_config": types.ThinkingConfig(thinking_level=lvl),
+                }
+                if system_instruction:
+                    cfg_kwargs["system_instruction"] = system_instruction
+                resp = vclient.models.generate_content(
+                    model=MODEL_FAST,
+                    contents=contents,
+                    config=types.GenerateContentConfig(**cfg_kwargs),
+                )
+                text = getattr(resp, "text", None) or ""
+                if not text:
+                    raise RuntimeError("Empty structured output received from fast Gemini model.")
+                return schema_cls.model_validate_json(text)
+            except Exception as fast_exc:
+                logger.warning(
+                    "Fast model %s failed; falling back to %s: %s",
+                    MODEL_FAST,
+                    model,
+                    sanitize_error(fast_exc),
+                )
+
         client = self._client(timeout_sec=180)
         if images:
             input_payload: Any = [{"type": "text", "text": prompt}]
@@ -155,6 +256,7 @@ class GeminiService:
         kwargs: dict[str, Any] = {
             "model": model,
             "input": input_payload,
+            "generation_config": {"thinking_level": (thinking_level or "low").strip().lower()},
             "response_format": {
                 "type": "text",
                 "mime_type": "application/json",
@@ -181,14 +283,19 @@ class GeminiService:
         aspect_ratio: str = "16:9",
         image_size: str = "1K",
         reference_images: Optional[list[tuple[bytes, str]]] = None,
+        fast_image: bool = False,
     ) -> tuple[bytes, str]:
-        """Generate a Visual Style image or Style-conditioned asset via Nano Banana Pro (gemini-3-pro-image)."""
+        """Generate a Visual Style image or Style-conditioned asset via Nano Banana Pro (or Fast Flash Image)."""
         settings = get_settings()
-        model_candidates = [MODEL_IMAGE]
-        if MODEL_IMAGE_FALLBACK and MODEL_IMAGE_FALLBACK != MODEL_IMAGE:
+        model_candidates: list[str] = []
+        if fast_image and MODEL_IMAGE_FAST:
+            model_candidates.append(MODEL_IMAGE_FAST)
+        if MODEL_IMAGE and MODEL_IMAGE not in model_candidates:
+            model_candidates.append(MODEL_IMAGE)
+        if MODEL_IMAGE_FALLBACK and MODEL_IMAGE_FALLBACK not in model_candidates:
             model_candidates.append(MODEL_IMAGE_FALLBACK)
 
-        # On GCP Vertex AI, Nano Banana Pro (gemini-3-pro-image) runs on models.generate_content (vertexai=True)
+        # On GCP Vertex AI, image models run on models.generate_content (vertexai=True)
         if settings.resolved_auth_mode == "vertex":
             client = self._vertex_models_client(timeout_sec=240)
             contents: Any
@@ -222,7 +329,7 @@ class GeminiService:
                                 raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
                                 mime = getattr(inline, "mime_type", None) or "image/png"
                                 return raw, mime
-                    raise RuntimeError(f"No image returned by {model_id} on Vertex AI.")
+                    raise RuntimeError(_extract_vertex_no_image_reason(resp, model_id))
                 except Exception as exc:
                     last_exc = exc
                     err_str = str(exc)
@@ -234,7 +341,7 @@ class GeminiService:
                             sanitize_error(exc),
                         )
                         continue
-                    logger.error("Nano Banana Pro (%s, Vertex) generation failed: %s", model_id, sanitize_error(exc))
+                    logger.error("Image generation (%s, Vertex) failed: %s", model_id, sanitize_error(exc))
                     raise RuntimeError(f"Image generation failed: {sanitize_error(exc)}") from exc
             raise RuntimeError(f"Image generation failed: {sanitize_error(last_exc or RuntimeError('unknown'))}")
 
@@ -452,11 +559,16 @@ class GeminiService:
         settings = get_settings()
         is_vertex = settings.resolved_auth_mode == "vertex"
 
-        input_parts: list[dict[str, Any]] = []
-        for mid in reference_media_ids:
-            input_parts.append(self._build_omni_media_part(mid, "image"))
-        for vid_mid in video_refs:
-            input_parts.append(self._build_omni_media_part(vid_mid, "video"))
+        all_ref_specs: list[tuple[str, str]] = [(mid, "image") for mid in reference_media_ids] + [
+            (vid_mid, "video") for vid_mid in video_refs
+        ]
+        if len(all_ref_specs) > 1:
+            with ThreadPoolExecutor(max_workers=min(6, len(all_ref_specs))) as pool:
+                input_parts: list[dict[str, Any]] = list(
+                    pool.map(lambda spec: self._build_omni_media_part(spec[0], spec[1]), all_ref_specs)
+                )
+        else:
+            input_parts = [self._build_omni_media_part(mid, ptype) for mid, ptype in all_ref_specs]
         input_parts.append({"type": "text", "text": compiled_prompt})
 
         response_format: dict[str, Any] = {
@@ -509,7 +621,7 @@ class GeminiService:
         style_key_bytes: Optional[tuple[bytes, str]],
         candidate_bytes: tuple[bytes, str],
     ) -> T:
-        """Compare a generated asset image against the locked Style Key via Gemini 4 Hydrogen."""
+        """Compare a generated asset image against the locked Style Key via fast Flash Vision QA (~1.8s)."""
         imgs: list[tuple[bytes, str]] = []
         if style_key_bytes:
             imgs.append(style_key_bytes)
@@ -519,6 +631,8 @@ class GeminiService:
             schema_cls,
             model=MODEL_VISION_QA,
             images=imgs,
+            fast=True,
+            thinking_level="LOW",
         )
 
 

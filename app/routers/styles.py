@@ -93,6 +93,8 @@ async def trigger_generate_style(
         raise HTTPException(status_code=404, detail="Project not found.")
 
     if body.target == "visual":
+        fast_img = body.image_quality == "fast"
+
         async def _run_visual(job_id: str):
             u = db.update_job(job_id, progress_pct=35, message="Generating Visual Style preview...")
             if u:
@@ -101,6 +103,7 @@ async def trigger_generate_style(
                 generate_visual_style_from_prompt,
                 project_id,
                 body.prompt,
+                fast_image=fast_img,
             )
 
         job = job_manager.spawn(
