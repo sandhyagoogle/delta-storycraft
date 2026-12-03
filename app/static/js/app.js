@@ -3537,6 +3537,130 @@ function assetNeedsAttention(asset) {
   return qaStatus === "fail" || qaStatus === "warn" || needsRestyle;
 }
 
+const MULTI_VIEW_SUFFIX_RE = /\s*\(([^)]{1,32})\)\s*$/;
+const LEGACY_VIEW_LABEL_RE = /^(?:exterior|interior|closed|open|front|back|rear|wide|detail|cockpit|cabin|inside|outside|view\s*\d+)$/i;
+
+function extractViewLabelFromAsset(asset, fallbackIdx = 1) {
+  const vg = (asset && asset.view_group && typeof asset.view_group === "object") ? asset.view_group : {};
+  if (vg.view_label) return String(vg.view_label);
+  const m = MULTI_VIEW_SUFFIX_RE.exec(String((asset && asset.name) || "").trim());
+  if (m && m[1]) return m[1].trim();
+  return `View ${fallbackIdx}`;
+}
+
+function groupStage3Assets(allAssets) {
+  const buckets = new Map();
+  for (const cat of ASSET_CATEGORIES) {
+    buckets.set(cat.kind, []);
+  }
+  const otherEntries = [];
+
+  // 1. Collect explicit view_group.group_id siblings + legacy "(Exterior)"/"(Interior)" sibling pairs
+  const byGroupKey = new Map();
+  const keyOrder = [];
+  const legacyBuckets = new Map();
+
+  for (const a of allAssets) {
+    if (a.kind === "character") continue;
+    const vg = (a.view_group && typeof a.view_group === "object") ? a.view_group : {};
+    if (vg.group_id) {
+      const gKey = `id:${vg.group_id}`;
+      if (!byGroupKey.has(gKey)) {
+        byGroupKey.set(gKey, []);
+        keyOrder.push(gKey);
+      }
+      byGroupKey.get(gKey).push(a);
+    } else {
+      const m = MULTI_VIEW_SUFFIX_RE.exec(String(a.name || "").trim());
+      if (m && LEGACY_VIEW_LABEL_RE.test(m[1].trim())) {
+        const base = String(a.name || "").replace(MULTI_VIEW_SUFFIX_RE, "").trim();
+        if (base) {
+          const lKey = `legacy:${base.toLowerCase()}`;
+          if (!legacyBuckets.has(lKey)) legacyBuckets.set(lKey, { base, items: [] });
+          legacyBuckets.get(lKey).items.push(a);
+        }
+      }
+    }
+  }
+
+  const groupedAssetIds = new Set();
+  const groupForFirstId = new Map();
+
+  for (const gKey of keyOrder) {
+    const items = byGroupKey.get(gKey) || [];
+    if (items.length >= 2) {
+      items.sort((a, b) => {
+        const oa = Number((a.view_group && a.view_group.view_order) || 99);
+        const ob = Number((b.view_group && b.view_group.view_order) || 99);
+        return oa - ob;
+      });
+      const vg0 = items[0].view_group || {};
+      const entry = {
+        type: "group",
+        groupId: String(vg0.group_id || gKey),
+        groupName: String(vg0.group_name || String(items[0].name || "").replace(MULTI_VIEW_SUFFIX_RE, "").trim() || items[0].name),
+        groupKind: vg0.group_kind === "location" || vg0.group_kind === "prop" ? vg0.group_kind : items[0].kind,
+        rationale: String(vg0.rationale || "Grouped single-perspective views for the same subject."),
+        views: items,
+      };
+      for (const it of items) groupedAssetIds.add(it.id);
+      groupForFirstId.set(items[0].id, entry);
+    }
+  }
+
+  for (const [lKey, info] of legacyBuckets.entries()) {
+    if (info.items.length >= 2) {
+      const entry = {
+        type: "group",
+        groupId: lKey,
+        groupName: info.base,
+        groupKind: info.items[0].kind === "location" ? "location" : "prop",
+        rationale: "Grouped single-perspective views for the same subject.",
+        views: info.items,
+      };
+      for (const it of info.items) groupedAssetIds.add(it.id);
+      groupForFirstId.set(info.items[0].id, entry);
+    }
+  }
+
+  // 2. Place entries into their category buckets preserving order
+  for (const a of allAssets) {
+    if (groupedAssetIds.has(a.id)) {
+      const grp = groupForFirstId.get(a.id);
+      if (grp) {
+        if (buckets.has(grp.groupKind)) {
+          buckets.get(grp.groupKind).push(grp);
+        } else {
+          otherEntries.push(grp);
+        }
+      }
+      continue;
+    }
+    const single = { type: "single", asset: a };
+    if (buckets.has(a.kind)) {
+      buckets.get(a.kind).push(single);
+    } else {
+      otherEntries.push(single);
+    }
+  }
+
+  return { buckets, otherEntries };
+}
+
+function stage3EntryNeedsAttention(entry) {
+  if (entry.type === "group") {
+    return entry.views.some(assetNeedsAttention);
+  }
+  return assetNeedsAttention(entry.asset);
+}
+
+function stage3EntryIsReady(entry) {
+  if (entry.type === "group") {
+    return entry.views.every((v) => v.qa_status === "pass" && Boolean(v.approved));
+  }
+  return entry.asset.qa_status === "pass" && Boolean(entry.asset.approved);
+}
+
 function buildStage3CastView() {
   const { project, assets, scenes } = state.workspace;
   const styleCfg = state.workspace.style_config || project.style_config || {};
@@ -3652,34 +3776,28 @@ function buildStage3CastView() {
     el("span", { text: visualThumbId ? "Style Key" : "Edit Style" })
   );
 
-  // Bucket assets by category
-  const buckets = new Map();
-  for (const cat of ASSET_CATEGORIES) {
-    buckets.set(cat.kind, []);
-  }
-  const otherAssets = [];
-  for (const asset of allAssets) {
-    if (buckets.has(asset.kind)) {
-      buckets.get(asset.kind).push(asset);
-    } else {
-      otherAssets.push(asset);
-    }
-  }
+  // Bucket assets by category (grouping multi-view Props & Sets into unified cards like Cast cards!)
+  const { buckets, otherEntries } = groupStage3Assets(allAssets);
+  const allEntriesCount =
+    Array.from(buckets.values()).reduce((sum, list) => sum + list.length, 0) + otherEntries.length;
+  const attentionEntryCount =
+    Array.from(buckets.values()).reduce((sum, list) => sum + list.filter(stage3EntryNeedsAttention).length, 0) +
+    otherEntries.filter(stage3EntryNeedsAttention).length;
 
   // Category filter bar
   const filterTabs = [
-    { id: "all", label: "All", count: allAssets.length },
+    { id: "all", label: "All", count: allEntriesCount },
     ...ASSET_CATEGORIES.map((cat) => ({
       id: cat.kind,
       label: cat.shortLabel,
-      count: buckets.get(cat.kind).length,
+      count: (buckets.get(cat.kind) || []).length,
     })),
   ];
-  if (attentionCount > 0) {
+  if (attentionEntryCount > 0) {
     filterTabs.push({
       id: "attention",
       label: "Review",
-      count: attentionCount,
+      count: attentionEntryCount,
       warn: true,
     });
   }
@@ -3725,13 +3843,13 @@ function buildStage3CastView() {
   for (const cat of visibleCategories) {
     const rawItems = buckets.get(cat.kind) || [];
     const items =
-      state.activeAssetCategory === "attention" ? rawItems.filter(assetNeedsAttention) : rawItems;
+      state.activeAssetCategory === "attention" ? rawItems.filter(stage3EntryNeedsAttention) : rawItems;
 
     if (state.activeAssetCategory === "attention" && items.length === 0) {
       continue;
     }
 
-    const catReady = rawItems.filter((a) => a.qa_status === "pass" && Boolean(a.approved)).length;
+    const catReady = rawItems.filter(stage3EntryIsReady).length;
     const sectionHeader = el(
       "div",
       { className: "asset-section-header" },
@@ -3756,10 +3874,15 @@ function buildStage3CastView() {
 
     const sectionEl = el("section", { className: "asset-category-section" }, sectionHeader);
     if (items.length > 0) {
-      const gridCls = cat.kind === "character" ? "asset-gallery asset-gallery-characters" : "asset-gallery";
+      const hasMultiView = cat.kind === "character" || items.some((it) => it.type === "group");
+      const gridCls = hasMultiView ? "asset-gallery asset-gallery-characters" : "asset-gallery";
       const grid = el("div", { className: gridCls });
-      for (const asset of items) {
-        grid.appendChild(buildCleanAssetCard(project.id, asset, sceneUsage.get(asset.id) || []));
+      for (const entry of items) {
+        if (entry.type === "group") {
+          grid.appendChild(buildGroupedMultiViewAssetCard(project.id, entry, sceneUsage));
+        } else {
+          grid.appendChild(buildCleanAssetCard(project.id, entry.asset, sceneUsage.get(entry.asset.id) || []));
+        }
       }
       sectionEl.appendChild(grid);
     } else {
@@ -3768,13 +3891,17 @@ function buildStage3CastView() {
     sectionsWrap.appendChild(sectionEl);
   }
 
-  if (otherAssets.length > 0 && (state.activeAssetCategory === "all" || state.activeAssetCategory === "attention")) {
+  if (otherEntries.length > 0 && (state.activeAssetCategory === "all" || state.activeAssetCategory === "attention")) {
     const filteredOther =
-      state.activeAssetCategory === "attention" ? otherAssets.filter(assetNeedsAttention) : otherAssets;
+      state.activeAssetCategory === "attention" ? otherEntries.filter(stage3EntryNeedsAttention) : otherEntries;
     if (filteredOther.length > 0) {
       const grid = el("div", { className: "asset-gallery" });
-      for (const asset of filteredOther) {
-        grid.appendChild(buildCleanAssetCard(project.id, asset, sceneUsage.get(asset.id) || []));
+      for (const entry of filteredOther) {
+        if (entry.type === "group") {
+          grid.appendChild(buildGroupedMultiViewAssetCard(project.id, entry, sceneUsage));
+        } else {
+          grid.appendChild(buildCleanAssetCard(project.id, entry.asset, sceneUsage.get(entry.asset.id) || []));
+        }
       }
       sectionsWrap.appendChild(
         el(
@@ -3835,9 +3962,10 @@ function buildStage3CastView() {
               skillIds: ["nano-banana-assets", "trademark-original-adaptation", "rai-safe-prompt-craft", "video-qa-continuity", "reference-analyzer"],
               playbookId: project.pacing_template,
               steps: [
+                "Automatically analyzes props & sets before generating to proactively split multi-perspective subjects (e.g. Exterior + Interior, Closed + Open) into grouped single-view cards.",
                 "Passes the Step 2 Visual Style keyframe + Visual DNA to lock lighting, texture, and palette across all assets.",
                 "Characters render Image 1 (Portrait) first, then Image 2 (Full Body) anchored to Portrait for face consistency.",
-                "Runs Gemini Vision QA automatically after render; click Edit or expand Prompts & Acting on any card to customize.",
+                "Runs Gemini Vision QA automatically after render; click Edit or expand Prompts on any card to customize.",
               ],
               facts: [
                 ["Total Assets", `${allAssets.length} (${readyCount} ready)`],
@@ -4712,6 +4840,500 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
           )
         : null
     )
+  );
+}
+
+function buildGroupedMultiViewAssetCard(projectId, groupEntry, sceneUsage) {
+  const views = groupEntry.views || [];
+  const groupName = groupEntry.groupName || (views[0] && views[0].name) || "Multi-View Asset";
+  const viewStatuses = views.map((v) => getAssetMediaStatus(v));
+
+  const anyRunning = viewStatuses.some((s) => s.state === "running");
+  const anyQueued = viewStatuses.some((s) => s.state === "queued");
+  const anyBusy = anyRunning || anyQueued;
+  const anyFailed = viewStatuses.some((s) => s.state === "failed");
+  const anyQaFail = views.some((v) => v.qa_status === "fail");
+  const anyQaWarn = views.some((v) => v.qa_status === "warn");
+  const anyRestyle = views.some((v) => v.qa_status === "pending" && Boolean(v.media_id) && !v.approved);
+  const generatedCount = views.filter((v) => Boolean(v.media_id)).length;
+  const readyCount = views.filter((v) => v.qa_status === "pass" && Boolean(v.approved)).length;
+  const allReady = views.length > 0 && readyCount === views.length;
+  const allGenerated = views.length > 0 && generatedCount === views.length;
+
+  const cardCls = anyRunning
+    ? "asset-card asset-card-grouped is-running"
+    : anyQueued
+    ? "asset-card asset-card-grouped is-queued"
+    : anyFailed || anyQaFail
+    ? "asset-card asset-card-grouped qa-fail"
+    : allReady
+    ? "asset-card asset-card-grouped qa-pass"
+    : "asset-card asset-card-grouped";
+
+  let badgeText = "";
+  let badgeCls = "";
+  if (anyRunning) {
+    badgeText = "Generating…";
+    badgeCls = "badge badge-running";
+  } else if (anyQueued) {
+    badgeText = "Queued";
+    badgeCls = "badge badge-queued";
+  } else if (anyFailed) {
+    badgeText = "! Failed";
+    badgeCls = "badge badge-fail";
+  } else if (anyQaFail) {
+    badgeText = "! Issue";
+    badgeCls = "badge badge-fail";
+  } else if (anyQaWarn) {
+    badgeText = "! Review";
+    badgeCls = "badge badge-warn";
+  } else if (anyRestyle) {
+    badgeText = "Restyle";
+    badgeCls = "badge badge-warn";
+  } else if (allReady) {
+    badgeText = `✓ ${views.length}/${views.length} Ready`;
+    badgeCls = "badge badge-pass";
+  } else if (generatedCount > 0) {
+    badgeText = `${generatedCount}/${views.length}`;
+    badgeCls = "badge badge-action";
+  }
+
+  async function triggerGenerateAllViews() {
+    if (anyBusy) return;
+    ensureEventsConnected(projectId);
+    for (const v of views) {
+      state.generatingAssetIds.add(v.id);
+      state.generatingAssetModes.set(v.id, "single");
+    }
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${projectId}/assets/generate-group`, {
+        asset_ids: views.map((v) => v.id),
+        image_quality: state.imageQuality,
+      });
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast(`Generating ${views.length} views for ${groupName}…`);
+    } catch (err) {
+      for (const v of views) {
+        state.generatingAssetIds.delete(v.id);
+        state.generatingAssetModes.delete(v.id);
+      }
+      renderWorkspace();
+      showToast(err.message || `Failed to generate views for ${groupName}.`, true);
+    }
+  }
+
+  async function triggerSingleViewGenerate(view, payload = {}) {
+    const vSt = getAssetMediaStatus(view);
+    if (vSt.isBusy) return;
+    ensureEventsConnected(projectId);
+    state.generatingAssetIds.add(view.id);
+    state.generatingAssetModes.set(view.id, "single");
+    renderWorkspace();
+    try {
+      const res = await apiPost(`/api/projects/${projectId}/assets/${view.id}/generate`, {
+        ...payload,
+        skip_multiview_check: true,
+        image_quality: state.imageQuality,
+      });
+      if (res && res.job) {
+        registerStartedJob(res.job);
+      }
+      showToast(`Generating ${view.name}…`);
+    } catch (err) {
+      state.generatingAssetIds.delete(view.id);
+      state.generatingAssetModes.delete(view.id);
+      renderWorkspace();
+      showToast(err.message || `Failed to generate ${view.name}.`, true);
+    }
+  }
+
+  // Build side-by-side visual view slots (matches Cast Portrait + Full Body card style!)
+  const gridCls = views.length >= 3 ? "multi-view-grid-3" : "char-dual-grid";
+  const thumbGrid = el("div", { className: gridCls });
+  const uploadInputs = [];
+  const promptBlocks = [];
+  const qaAlerts = [];
+  const combinedSceneNums = new Set();
+
+  views.forEach((view, idx) => {
+    const vLabel = extractViewLabelFromAsset(view, idx + 1);
+    const vSt = viewStatuses[idx];
+    const vBusy = vSt.isBusy;
+    const vScenes = sceneUsage.get(view.id) || [];
+    for (const sNum of vScenes) combinedSceneNums.add(sNum);
+
+    const upInp = el("input", {
+      type: "file",
+      accept: "image/png,image/jpeg,image/webp",
+      className: "file-input-hidden",
+    });
+    upInp.addEventListener("change", async () => {
+      const file = upInp.files && upInp.files[0];
+      upInp.value = "";
+      if (!file) return;
+      try {
+        await apiUpload(`/api/projects/${projectId}/assets/${view.id}/upload`, file);
+        await refreshWorkspace();
+        showToast(`Uploaded ${vLabel} for ${groupName}.`);
+      } catch (err) {
+        showToast(err.message || "Upload failed.", true);
+      }
+    });
+    uploadInputs.push(upInp);
+
+    const slotCls = [
+      "char-view-slot",
+      view.media_id ? "" : "char-view-empty",
+      vSt.state === "running" ? "media-state-running" : vSt.state === "queued" ? "media-state-queued" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const slot = el("div", {
+      className: slotCls,
+      onClick: view.media_id || vBusy ? null : () => upInp.click(),
+    });
+    slot.appendChild(el("span", { className: "char-media-pill", text: vLabel }));
+
+    if (view.media_id) {
+      slot.appendChild(
+        el("img", {
+          src: `/api/media/${view.media_id}?v=${view.version || 1}`,
+          alt: `${groupName} — ${vLabel}`,
+        })
+      );
+      if (vBusy) {
+        slot.appendChild(
+          buildMediaBusyOverlay({
+            state: vSt.state,
+            label: vSt.state === "queued" ? "Queued…" : "Generating…",
+          })
+        );
+      }
+    } else if (vSt.state === "running") {
+      slot.appendChild(
+        buildMediaStatusBlock({
+          state: "running",
+          pillText: "Generating…",
+          subtitle: "No action needed",
+          compact: true,
+        })
+      );
+    } else if (vSt.state === "queued") {
+      slot.appendChild(
+        buildMediaStatusBlock({
+          state: "queued",
+          pillText: "Queued",
+          subtitle: "Waiting in queue",
+          compact: true,
+        })
+      );
+    } else if (vSt.state === "failed") {
+      slot.appendChild(
+        buildMediaStatusBlock({
+          state: "failed",
+          pillText: "! Failed",
+          subtitle: vSt.error ? String(vSt.error).slice(0, 90) : `Retry ${vLabel}`,
+          compact: true,
+        })
+      );
+    } else {
+      slot.appendChild(el("span", { className: "asset-empty-label", text: `+ Upload ${vLabel}` }));
+    }
+    thumbGrid.appendChild(slot);
+
+    // Per-view QA alert if needed
+    const qa = view.qa_report || {};
+    if ((view.qa_status === "fail" || view.qa_status === "warn") && qa.summary) {
+      qaAlerts.push(
+        el(
+          "div",
+          { className: "qa-alert" },
+          el("div", { text: `[${vLabel}] ${qa.summary}` }),
+          el(
+            "div",
+            { className: "btn-row" },
+            qa.suggested_prompt_patch
+              ? el("button", {
+                  type: "button",
+                  className: "btn btn-primary btn-sm",
+                  disabled: vBusy,
+                  text: vBusy ? "Fixing…" : `Fix ${vLabel}`,
+                  onClick: () => triggerSingleViewGenerate(view, { use_qa_patch: true }),
+                })
+              : null,
+            el("button", {
+              type: "button",
+              className: "btn btn-ghost btn-sm",
+              disabled: vBusy,
+              text: "✓ Keep Anyway",
+              onClick: async () => {
+                try {
+                  await apiPost(`/api/projects/${projectId}/assets/${view.id}/update`, { approved: true });
+                  await refreshWorkspace();
+                  showToast(`Approved ${groupName} (${vLabel}).`);
+                } catch (err) {
+                  showToast(err.message || "Could not approve view.", true);
+                }
+              },
+            })
+          )
+        )
+      );
+    }
+
+    // Per-view prompt editor inside collapsed drawer
+    const vPromptInp = el("textarea", {
+      className: "char-mini-prompt",
+      value: view.visual_prompt || "",
+      placeholder: `Single-perspective prompt for ${groupName} (${vLabel})…`,
+    });
+    vPromptInp.addEventListener("blur", async () => {
+      const val = vPromptInp.value.trim();
+      if (val && val !== (view.visual_prompt || "").trim()) {
+        try {
+          await apiPost(`/api/projects/${projectId}/assets/${view.id}/update`, { visual_prompt: val });
+          markWorkspaceUnsavedLocally();
+        } catch {
+          // saved on generate
+        }
+      }
+    });
+    const vSceneTag = vScenes.length ? ` • Sc ${vScenes.join(", ")}` : "";
+    promptBlocks.push(
+      el(
+        "div",
+        { className: "char-prompt-block" },
+        el(
+          "div",
+          { className: "style-prompt-bar" },
+          el("span", { className: "style-prompt-label", text: `${vLabel}${vSceneTag}` }),
+          el(
+            "div",
+            { className: "btn-row" },
+            el("button", {
+              type: "button",
+              className: "btn btn-ghost btn-xs",
+              text: "Upload",
+              onClick: () => upInp.click(),
+            }),
+            el("button", {
+              type: "button",
+              className: "btn btn-secondary btn-xs",
+              disabled: vBusy,
+              text: vBusy ? "Generating…" : view.media_id ? `↻ ${vLabel}` : `Gen ${vLabel}`,
+              onClick: () => triggerSingleViewGenerate(view, { prompt_override: vPromptInp.value.trim() || undefined }),
+            })
+          )
+        ),
+        vPromptInp
+      )
+    );
+  });
+
+  for (const inp of uploadInputs) thumbGrid.appendChild(inp);
+
+  const sortedScenes = Array.from(combinedSceneNums).sort((a, b) => a - b);
+  const sceneLabel =
+    sortedScenes.length === 1
+      ? `Scene ${sortedScenes[0]}`
+      : sortedScenes.length > 1
+      ? `Scenes ${sortedScenes.join(", ")}`
+      : "";
+
+  return el(
+    "div",
+    { className: cardCls },
+    thumbGrid,
+    el(
+      "div",
+      { className: "asset-body" },
+      el(
+        "div",
+        { className: "asset-top-row" },
+        el(
+          "div",
+          { className: "flex-truncate" },
+          el(
+            "div",
+            { className: "title-with-info" },
+            el("h4", { className: "asset-name", text: groupName }),
+            infoIcon(() => {
+              const m = activeModels();
+              const project = state.workspace && state.workspace.project;
+              return {
+                title: `${groupName} • ${views.length}-View Grouped ${groupEntry.groupKind === "location" ? "Set" : "Prop"}`,
+                stageLabel: `Step 3 of 5 • Multi-View Group (${views.map((v, i) => extractViewLabelFromAsset(v, i + 1)).join(" + ")})`,
+                summary:
+                  groupEntry.rationale ||
+                  "Automatically split into separate single-perspective views before image generation so Nano Banana Pro never renders a cutaway or split-screen composite, and each Step 4 scene receives the exact view it needs.",
+                models: [
+                  { role: "Pre-Generation View Analyzer", model: m.planner, detail: "Detects multi-perspective needs across asset prompts & linked scenes before image generation." },
+                  { role: "Single-View Renderer", model: m.image, detail: "Renders each perspective cleanly anchored to your Step 2 Master Style Key." },
+                  { role: "Vision QA", model: m.vision_qa, detail: "Audits each view individually for style consistency and clean single-perspective framing." },
+                ],
+                skillIds: ["nano-banana-assets", "video-qa-continuity"],
+                playbookId: project && project.pacing_template,
+                facts: views.map((v, i) => [
+                  `View ${i + 1} (${extractViewLabelFromAsset(v, i + 1)})`,
+                  v.media_id
+                    ? `v${v.version || 1} • ${(v.qa_status || "pending").toUpperCase()}`
+                    : "Not generated yet",
+                ]),
+                promptLabel: `Inspect ${extractViewLabelFromAsset(views[0], 1)} Prompt`,
+                promptText: (views[0] && views[0].visual_prompt) || "",
+                secondaryPromptLabel: views[1] ? `Inspect ${extractViewLabelFromAsset(views[1], 2)} Prompt` : "",
+                secondaryPromptText: (views[1] && views[1].visual_prompt) || "",
+              };
+            })
+          ),
+          el(
+            "div",
+            { className: "asset-meta-row" },
+            sceneLabel ? el("span", { className: "asset-scene-meta", text: sceneLabel }) : null,
+            el("span", { className: "multi-view-count-chip", text: `${views.length} views` })
+          )
+        ),
+        badgeText ? el("span", { className: badgeCls, text: badgeText }) : null
+      ),
+      ...qaAlerts,
+      el(
+        "div",
+        { className: "row-between asset-card-actions" },
+        el("button", {
+          type: "button",
+          className: allGenerated ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
+          disabled: anyBusy,
+          text: anyRunning ? "Generating…" : anyQueued ? "Queued…" : allGenerated ? "Regenerate" : "Generate",
+          title: `Generate all ${views.length} single-perspective views for ${groupName}`,
+          onClick: triggerGenerateAllViews,
+        }),
+        el(
+          "div",
+          { className: "btn-row" },
+          el("button", {
+            type: "button",
+            className: "btn btn-ghost btn-sm",
+            text: "Edit",
+            onClick: () => openMultiViewGroupModal(projectId, groupEntry),
+          })
+        )
+      ),
+      el(
+        "details",
+        { className: "style-more-toggle" },
+        el("summary", { text: "Prompts & Views" }),
+        el("div", { className: "style-more-body char-prompts-stack" }, ...promptBlocks)
+      )
+    )
+  );
+}
+
+function openMultiViewGroupModal(projectId, groupEntry) {
+  const views = groupEntry.views || [];
+  const groupName = groupEntry.groupName || "Multi-View Asset";
+  const editors = views.map((v, idx) => {
+    const lbl = extractViewLabelFromAsset(v, idx + 1);
+    const pInp = el("textarea", {
+      className: "prompt-textarea-sm",
+      value: v.visual_prompt || "",
+    });
+    const upInp = el("input", {
+      type: "file",
+      accept: "image/png,image/jpeg,image/webp",
+      className: "file-input-hidden",
+    });
+    upInp.addEventListener("change", async () => {
+      const file = upInp.files && upInp.files[0];
+      upInp.value = "";
+      if (!file) return;
+      try {
+        await apiUpload(`/api/projects/${projectId}/assets/${v.id}/upload`, file);
+        closeModal();
+        await refreshWorkspace();
+        showToast(`Uploaded ${lbl} for ${groupName}.`);
+      } catch (err) {
+        showToast(err.message || "Upload failed.", true);
+      }
+    });
+    return { view: v, label: lbl, promptInp: pInp, uploadInp: upInp };
+  });
+
+  const modalBody = [];
+  for (const ed of editors) {
+    modalBody.push(
+      el(
+        "div",
+        { className: "field" },
+        el(
+          "div",
+          { className: "row-between" },
+          el("label", { text: `${ed.label} Prompt` }),
+          el("button", {
+            type: "button",
+            className: "btn btn-ghost btn-xs",
+            text: `Upload ${ed.label}`,
+            onClick: () => ed.uploadInp.click(),
+          })
+        ),
+        ed.promptInp,
+        ed.uploadInp
+      )
+    );
+  }
+
+  openModal(
+    `Edit ${groupName} (${views.length} Views)`,
+    modalBody,
+    [
+      el("button", {
+        type: "button",
+        className: "btn btn-primary",
+        text: "Save & Regenerate All",
+        onClick: async () => {
+          try {
+            for (const ed of editors) {
+              const pVal = ed.promptInp.value.trim();
+              if (pVal) {
+                await apiPost(`/api/projects/${projectId}/assets/${ed.view.id}/update`, { visual_prompt: pVal });
+              }
+            }
+            ensureEventsConnected(projectId);
+            const res = await apiPost(`/api/projects/${projectId}/assets/generate-group`, {
+              asset_ids: views.map((v) => v.id),
+              image_quality: state.imageQuality,
+            });
+            if (res && res.job) registerStartedJob(res.job);
+            closeModal();
+            await refreshWorkspace();
+          } catch (err) {
+            showToast(err.message || "Could not regenerate views.", true);
+          }
+        },
+      }),
+      el("button", {
+        type: "button",
+        className: "btn btn-secondary",
+        text: "Save",
+        onClick: async () => {
+          try {
+            for (const ed of editors) {
+              const pVal = ed.promptInp.value.trim();
+              if (pVal) {
+                await apiPost(`/api/projects/${projectId}/assets/${ed.view.id}/update`, { visual_prompt: pVal });
+              }
+            }
+            closeModal();
+            await refreshWorkspace();
+            showToast(`Updated ${groupName} views.`);
+          } catch (err) {
+            showToast(err.message || "Could not save views.", true);
+          }
+        },
+      }),
+    ]
   );
 }
 

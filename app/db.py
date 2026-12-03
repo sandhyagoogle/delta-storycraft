@@ -82,6 +82,7 @@ class Database:
                     qa_status TEXT NOT NULL DEFAULT 'pending',
                     qa_report_json TEXT NOT NULL DEFAULT '{}',
                     character_profile_json TEXT NOT NULL DEFAULT '{}',
+                    view_group_json TEXT NOT NULL DEFAULT '{}',
                     approved INTEGER NOT NULL DEFAULT 0,
                     version INTEGER NOT NULL DEFAULT 0,
                     created_at REAL NOT NULL,
@@ -219,6 +220,8 @@ class Database:
             }
             if "character_profile_json" not in asset_cols:
                 conn.execute("ALTER TABLE assets ADD COLUMN character_profile_json TEXT NOT NULL DEFAULT '{}'")
+            if "view_group_json" not in asset_cols:
+                conn.execute("ALTER TABLE assets ADD COLUMN view_group_json TEXT NOT NULL DEFAULT '{}'")
 
             job_cols = {
                 row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()
@@ -439,19 +442,21 @@ class Database:
         description: str,
         visual_prompt: str,
         character_profile: Optional[dict[str, Any]] = None,
+        view_group: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         aid = str(uuid.uuid4())
         now = time.time()
         profile_json = json.dumps(character_profile or {})
+        vg_json = json.dumps(view_group or {})
         with self.connect() as conn:
             conn.execute(
                 """
                 INSERT INTO assets (
                     id, project_id, kind, name, description, visual_prompt,
-                    qa_status, qa_report_json, character_profile_json, approved, version, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    qa_status, qa_report_json, character_profile_json, view_group_json, approved, version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (aid, project_id, kind, name, description, visual_prompt, "pending", "{}", profile_json, 0, 0, now, now),
+                (aid, project_id, kind, name, description, visual_prompt, "pending", "{}", profile_json, vg_json, 0, 0, now, now),
             )
             conn.commit()
         return self.get_asset(aid)  # type: ignore[return-value]
@@ -483,6 +488,7 @@ class Database:
             "qa_status",
             "qa_report_json",
             "character_profile_json",
+            "view_group_json",
             "approved",
             "version",
         }
@@ -512,6 +518,7 @@ class Database:
         d = dict(row)
         d["qa_report"] = json.loads(d.pop("qa_report_json", "{}") or "{}")
         d["character_profile"] = json.loads(d.pop("character_profile_json", "{}") or "{}")
+        d["view_group"] = json.loads(d.pop("view_group_json", "{}") or "{}")
         d["approved"] = bool(d.get("approved", 0))
         return d
 

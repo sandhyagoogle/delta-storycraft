@@ -166,6 +166,12 @@ class GenerateAssetRequest(BaseModel):
     prompt_override: Optional[str] = Field(default=None, max_length=2500)
     use_qa_patch: bool = False
     image_quality: Literal["fast", "pro"] = "pro"
+    skip_multiview_check: bool = False
+
+
+class GenerateAssetGroupRequest(BaseModel):
+    asset_ids: list[str] = Field(..., min_length=1, max_length=6)
+    image_quality: Literal["fast", "pro"] = "pro"
 
 
 class GenerateAllAssetsRequest(BaseModel):

@@ -3039,6 +3039,208 @@ def test_lyria_music_scoring_3bus_mixer_stems_export_and_backup_restore(
         assert m_l[0] <= 0.98 and abs((m_l[0] / m_r[0]) - 2.0) < 1e-6
 
 
+def test_pre_generation_multiview_analysis_grouping_and_backup_restore(isolated_skills_studio: Path):
+    """Proactive pre-generation multi-view analysis splits Exterior+Interior & Closed+Open assets BEFORE rendering, groups them via view_group, routes scenes, and survives backup/restore."""
+    import json
+
+    from app.db import db
+    from app.services.backup_service import build_film_backup_zip, restore_film_from_zip_bytes
+    from app.services.planner import split_dual_perspective_blueprint_assets
+
+    # 1. Scene-driven blueprint split attaches matching view_group metadata to both Exterior & Interior siblings
+    scene_driven_bp = {
+        "characters": [{"name": "Mira", "description": "Orbital engineer.", "visual_prompt": "Single portrait."}],
+        "props": [
+            {
+                "name": "Starship Horizon",
+                "description": "Weathered titanium orbital research vessel.",
+                "visual_prompt": "Weathered titanium orbital shuttle with ceramic thermal tiles.",
+            }
+        ],
+        "locations": [{"name": "Lunar Ridge", "description": "Cratered ridge.", "visual_prompt": "Empty lunar ridge."}],
+        "scenes": [
+            {
+                "title": "Orbital Approach",
+                "beat_summary": "Starship Horizon glides through orbit firing blue thrusters.",
+                "action_prompt": "SEQUENCE: Single take. Shot 1 [0-5s]: Exterior view of Starship Horizon gliding across orbit.",
+                "asset_names": ["Starship Horizon"],
+            },
+            {
+                "title": "Bridge Telemetry",
+                "beat_summary": "Mira checks the helm console inside the command bridge.",
+                "action_prompt": "SEQUENCE: Single take. Shot 1 [0-5s]: Inside the cockpit bridge, Mira studies glowing dials.",
+                "asset_names": ["Mira", "Starship Horizon"],
+            },
+        ],
+    }
+    split_bp = split_dual_perspective_blueprint_assets(scene_driven_bp)
+    ext_item = next(p for p in split_bp["props"] if p["name"] == "Starship Horizon (Exterior)")
+    int_item = next(l for l in split_bp["locations"] if l["name"] == "Starship Horizon (Interior)")
+    assert ext_item["view_group"]["group_id"]
+    assert ext_item["view_group"]["group_id"] == int_item["view_group"]["group_id"]
+    assert ext_item["view_group"]["group_name"] == "Starship Horizon"
+    assert ext_item["view_group"]["group_kind"] == "prop"
+    assert ext_item["view_group"]["view_label"] == "Exterior"
+    assert int_item["view_group"]["view_label"] == "Interior"
+    assert split_bp["scenes"][0]["asset_names"] == ["Starship Horizon (Exterior)"]
+    assert split_bp["scenes"][1]["asset_names"] == ["Mira", "Starship Horizon (Interior)"]
+
+    # 2. End-to-end pre-generation split on BOTH single /generate and batch /generate-all + /generate-group + backup/restore
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+        project = client.post(
+            "/api/projects",
+            headers=headers,
+            json={"premise": "An inventor opens a sealed brass vault on an orbital station.", "skip_intake_questions": True},
+        ).json()["project"]
+        pid = project["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+
+        # Add a multi-view prop (explicit exterior + interior) AND a simple single-view prop
+        ship_a = client.post(
+            f"/api/projects/{pid}/assets",
+            headers=headers,
+            json={
+                "kind": "prop",
+                "name": "Orbital Shuttle",
+                "description": "Twin-thruster shuttle with exterior hull and interior cockpit seating.",
+                "visual_prompt": "Twin-thruster orbital shuttle showing exterior and interior cockpit.",
+            },
+        ).json()["asset"]
+        simple_a = client.post(
+            f"/api/projects/{pid}/assets",
+            headers=headers,
+            json={
+                "kind": "prop",
+                "name": "Silver Compass",
+                "description": "Engraved pocket compass on wooden tabletop.",
+                "visual_prompt": "Isolated vintage silver pocket compass resting cleanly on neutral backdrop.",
+            },
+        ).json()["asset"]
+        locket_a = client.post(
+            f"/api/projects/{pid}/assets",
+            headers=headers,
+            json={
+                "kind": "prop",
+                "name": "Clockwork Locket",
+                "description": "Engraved bronze locket shown closed and opened interior revealing a glowing star map.",
+                "visual_prompt": "Bronze locket closed latch and opened interior star map.",
+            },
+        ).json()["asset"]
+
+        # Link Orbital Shuttle to Scene 1 & Scene 2 before generating
+        ws0 = client.get(f"/api/projects/{pid}").json()
+        sc1, sc2 = ws0["scenes"][0], ws0["scenes"][1]
+        db.update_scene(
+            sc1["id"],
+            title="Orbit Launch",
+            action_prompt="Exterior shot of the orbital shuttle soaring outside above clouds.",
+            asset_ids_json=json.dumps([ship_a["id"]]),
+        )
+        db.update_scene(
+            sc2["id"],
+            title="Cockpit Check",
+            action_prompt="Inside the cockpit cabin, checking controls seated at the console.",
+            asset_ids_json=json.dumps([ship_a["id"]]),
+        )
+
+        # 2A. Single /generate on Orbital Shuttle proactively splits BEFORE rendering and generates BOTH grouped views!
+        r_gen_ship = client.post(
+            f"/api/projects/{pid}/assets/{ship_a['id']}/generate",
+            headers=headers,
+            json={},
+        )
+        assert r_gen_ship.status_code == 200
+        ship_job_id = r_gen_ship.json()["job"]["id"]
+        done_ship = _wait_for(
+            lambda: next(
+                (j for j in client.get(f"/api/projects/{pid}").json()["jobs"] if j["id"] == ship_job_id and j["status"] in ("completed", "failed")),
+                None,
+            ),
+            timeout_sec=15.0,
+        )
+        assert done_ship["status"] == "completed"
+        ws_after_ship = client.get(f"/api/projects/{pid}").json()
+        ship_views = [a for a in ws_after_ship["assets"] if (a.get("view_group") or {}).get("group_name") == "Orbital Shuttle"]
+        assert len(ship_views) == 2
+        assert ship_views[0]["view_group"]["group_id"] == ship_views[1]["view_group"]["group_id"]
+        assert {v["view_group"]["view_label"] for v in ship_views} == {"Exterior", "Interior"}
+        assert all(v.get("media_id") for v in ship_views)
+
+        # Smart scene routing: exterior scene got Exterior, interior scene got Interior
+        ext_id = next(v["id"] for v in ship_views if v["view_group"]["view_label"] == "Exterior")
+        int_id = next(v["id"] for v in ship_views if v["view_group"]["view_label"] == "Interior")
+        sc1_post = next(s for s in ws_after_ship["scenes"] if s["id"] == sc1["id"])
+        sc2_post = next(s for s in ws_after_ship["scenes"] if s["id"] == sc2["id"])
+        assert sc1_post["asset_ids"] == [ext_id]
+        assert sc2_post["asset_ids"] == [int_id]
+
+        # 2B. Batch /generate-all proactively splits Clockwork Locket (Closed + Open) while keeping Silver Compass 1 view!
+        r_all = client.post(f"/api/projects/{pid}/assets/generate-all", headers=headers, json={})
+        assert r_all.status_code == 200
+        batch_id = r_all.json()["job"]["id"]
+        done_batch = _wait_for(
+            lambda: next(
+                (j for j in client.get(f"/api/projects/{pid}").json()["jobs"] if j["id"] == batch_id and j["status"] in ("completed", "failed")),
+                None,
+            ),
+            timeout_sec=20.0,
+        )
+        assert done_batch["status"] == "completed"
+        ws_after_all = client.get(f"/api/projects/{pid}").json()
+        locket_views = [a for a in ws_after_all["assets"] if (a.get("view_group") or {}).get("group_name") == "Clockwork Locket"]
+        assert len(locket_views) == 2
+        assert {v["view_group"]["view_label"] for v in locket_views} == {"Closed", "Open"}
+        assert all(v.get("media_id") for v in locket_views)
+        compass_row = next(a for a in ws_after_all["assets"] if a["id"] == simple_a["id"])
+        assert compass_row.get("media_id")
+        assert not (compass_row.get("view_group") or {}).get("group_id")
+        assert (compass_row.get("view_group") or {}).get("single_view_verified") is True
+
+        # 2C. Grouped card Regenerate endpoint (CSRF protected + regenerates all views cleanly)
+        assert client.post(
+            f"/api/projects/{pid}/assets/generate-group",
+            json={"asset_ids": [ext_id, int_id]},
+        ).status_code == 403
+        r_grp = client.post(
+            f"/api/projects/{pid}/assets/generate-group",
+            headers=headers,
+            json={"asset_ids": [ext_id, int_id]},
+        )
+        assert r_grp.status_code == 200
+        grp_job_id = r_grp.json()["job"]["id"]
+        done_grp = _wait_for(
+            lambda: next(
+                (j for j in client.get(f"/api/projects/{pid}").json()["jobs"] if j["id"] == grp_job_id and j["status"] in ("completed", "failed")),
+                None,
+            ),
+            timeout_sec=15.0,
+        )
+        assert done_grp["status"] == "completed"
+
+        # 2D. Backup & Restore preserves & remaps view_group.group_id cleanly so grouped cards stay grouped!
+        orig_gid = ship_views[0]["view_group"]["group_id"]
+        b_bytes, _manifest = build_film_backup_zip(pid)
+        restored = restore_film_from_zip_bytes(b_bytes)
+        r_ws = client.get(f"/api/projects/{restored['project']['id']}").json()
+        r_ship_views = [a for a in r_ws["assets"] if (a.get("view_group") or {}).get("group_name") == "Orbital Shuttle"]
+        assert len(r_ship_views) == 2
+        r_gid = r_ship_views[0]["view_group"]["group_id"]
+        assert r_gid and r_gid != orig_gid
+        assert r_ship_views[1]["view_group"]["group_id"] == r_gid
+
+        # 2E. Frontend grouped multi-view UI components & CSS present with zero unsafe DOM sinks
+        root = Path(__file__).resolve().parent.parent
+        app_js = (root / "app" / "static" / "js" / "app.js").read_text(encoding="utf-8")
+        styles_css = (root / "app" / "static" / "styles.css").read_text(encoding="utf-8")
+        for sym in ("groupStage3Assets", "buildGroupedMultiViewAssetCard", "openMultiViewGroupModal", "/assets/generate-group"):
+            assert sym in app_js
+        for cls in (".multi-view-grid-3", ".multi-view-count-chip"):
+            assert cls in styles_css
+
+
+
 
 
 

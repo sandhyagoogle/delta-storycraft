@@ -9,6 +9,7 @@ import os
 import re
 import tempfile
 import time
+import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -510,18 +511,26 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
                 return None
             return media_id_map.get(str(old_val))
 
-        # 2. Restore assets with remapped media IDs
+        # 2. Restore assets with remapped media IDs & view_group IDs
         asset_id_map: dict[str, str] = {}
+        view_group_id_map: dict[str, str] = {}
         for a in manifest.assets:
             kind = str(a.get("kind") or "prop")
             if kind not in ("style_key", "character", "prop", "location"):
                 kind = "prop"
+            vgroup = json.loads(json.dumps(a.get("view_group") or {}))
+            if isinstance(vgroup, dict) and vgroup.get("group_id"):
+                old_gid = str(vgroup["group_id"])
+                if old_gid not in view_group_id_map:
+                    view_group_id_map[old_gid] = f"vg_{uuid.uuid4().hex[:12]}"
+                vgroup["group_id"] = view_group_id_map[old_gid]
             created_a = db.create_asset(
                 project_id=new_pid,
                 kind=kind,
                 name=str(a.get("name") or "Asset")[:120],
                 description=str(a.get("description") or "")[:1200],
                 visual_prompt=str(a.get("visual_prompt") or "")[:3000],
+                view_group=vgroup if isinstance(vgroup, dict) else {},
             )
             cprof = json.loads(json.dumps(a.get("character_profile") or {}))
             if isinstance(cprof, dict):
@@ -534,6 +543,7 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
                 qa_status=str(a.get("qa_status") or "pending")[:20],
                 qa_report_json=json.dumps(a.get("qa_report") or {}),
                 character_profile_json=json.dumps(cprof if isinstance(cprof, dict) else {}),
+                view_group_json=json.dumps(vgroup if isinstance(vgroup, dict) else {}),
                 approved=1 if a.get("approved") else 0,
                 version=max(0, int(a.get("version") or 0)),
             )

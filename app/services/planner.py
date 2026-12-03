@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -253,8 +254,10 @@ _EXPLICIT_DUAL_VIEW_RE = re.compile(
 )
 
 _EXTERIOR_VESSEL_OR_BUILDING_RE = re.compile(
-    r"\b(?:airplane|jetliner|aircraft|airliner|plane|train|locomotive|ship|boat|submarine|spaceship|rocket|"
-    r"bus|coach|carriage|car|van|house|castle|palace|cottage|mansion|lighthouse|workshop|tower|tent)\b",
+    r"\b(?:airplane|jetliner|aircraft|airliner|plane|train|locomotive|ship|starship|shuttle|freighter|cruiser|"
+    r"space\s+station|orbital\s+station|capsule|rover|airship|boat|submarine|spaceship|rocket|"
+    r"bus|coach|carriage|car|van|house|castle|palace|cottage|mansion|lighthouse|workshop|tower|tent|"
+    r"temple|observatory|laboratory|greenhouse|tavern|library|hangar|cathedral|vault)\b",
     re.IGNORECASE,
 )
 
@@ -262,22 +265,24 @@ _INTERIOR_SPACE_OR_SEATING_RE = re.compile(
     r"\b(?:passenger\s+seats?|cabin\s+seats?|cabin\s+interior|cockpit\s+interior|interior\s+cabin|"
     r"inside\s+(?:the\s+)?cabin|fabric\s+passenger\s+seats?|leather\s+seats?|aisle\s+and\s+seats?|"
     r"seating\s+area|dining\s+room|throne\s+room|living\s+room|control\s+room|bridge\s+interior|"
-    r"sleeping\s+quarters|cabin\s+windows?\s+and\s+[^.;]*seats?)\b",
+    r"command\s+bridge|helm\s+console|sleeping\s+quarters|cabin\s+windows?\s+and\s+[^.;]*seats?)\b",
     re.IGNORECASE,
 )
 
 _ALREADY_SINGLE_VIEW_NAME_RE = re.compile(
-    r"\b(?:exterior|interior|cabin|inside|outside|cockpit|room|hall|deck|front|back|close-?up)\b",
+    r"\b(?:exterior|interior|cabin|inside|outside|cockpit|room|hall|deck|front|back|close-?up|closed|open)\b",
     re.IGNORECASE,
 )
 
 _SCENE_INTERIOR_CUE_RE = re.compile(
-    r"\b(?:inside|interior|cabin|seat|seated|window\s+seat|cockpit|aisle|aboard|room|hall|indoors|buckle|tray\s+table)\b",
+    r"\b(?:inside|interior|cabin|seat|seated|window\s+seat|cockpit|aisle|aboard|room|hall|indoors|"
+    r"buckle|tray\s+table|bridge|control\s+console|corridor|helm|airlock\s+interior|chamber)\b",
     re.IGNORECASE,
 )
 
 _SCENE_EXTERIOR_CUE_RE = re.compile(
-    r"\b(?:outside|exterior|flying|flies|soaring|sky|clouds|runway|takeoff|taking\s+off|landing|wing|fuselage|approach|facade|aerial)\b",
+    r"\b(?:outside|exterior|flying|flies|soaring|sky|clouds|runway|takeoff|taking\s+off|landing|"
+    r"wing|fuselage|approach|facade|aerial|orbit|orbital|hull|thrusters|silhouette|approaching)\b",
     re.IGNORECASE,
 )
 
@@ -296,6 +301,31 @@ def asset_demands_dual_perspectives(name: str, description: str, visual_prompt: 
     )
 
 
+def scenes_demand_dual_perspectives(
+    name: str,
+    description: str,
+    visual_prompt: str,
+    linked_scenes: list[dict[str, Any]],
+) -> bool:
+    """Return True when a vessel/building/space asset is used in BOTH exterior AND interior scenes."""
+    if not linked_scenes or _ALREADY_SINGLE_VIEW_NAME_RE.search(name or ""):
+        return False
+    combined = f"{name or ''} {description or ''} {visual_prompt or ''}"
+    if not _EXTERIOR_VESSEL_OR_BUILDING_RE.search(combined):
+        return False
+    has_ext_scene = False
+    has_int_scene = False
+    for sc in linked_scenes:
+        stext = f"{sc.get('title', '')} {sc.get('beat_summary', '')} {sc.get('action_prompt', '')}"
+        ext_hit = bool(_SCENE_EXTERIOR_CUE_RE.search(stext))
+        int_hit = bool(_SCENE_INTERIOR_CUE_RE.search(stext))
+        if ext_hit:
+            has_ext_scene = True
+        if int_hit:
+            has_int_scene = True
+    return has_ext_scene and has_int_scene
+
+
 def _strip_cutaway_words(text: str) -> str:
     cleaned = re.sub(
         r"\b(?:with\s+(?:an?\s+)?)?(?:cutaway|cross[\s-]?section|split[\s-]?screen|exterior\s+and\s+interior|"
@@ -308,7 +338,7 @@ def _strip_cutaway_words(text: str) -> str:
 
 
 def split_dual_perspective_blueprint_assets(bp: dict[str, Any]) -> dict[str, Any]:
-    """Deterministically split any prop/location demanding two perspectives (e.g. exterior + interior) into 2 separate assets."""
+    """Deterministically split any prop/location demanding two perspectives (e.g. exterior + interior) into grouped single-view assets."""
     props = list(bp.get("props") or [])
     locations = list(bp.get("locations") or [])
     scenes = [dict(sc) for sc in (bp.get("scenes") or [])]
@@ -317,12 +347,20 @@ def split_dual_perspective_blueprint_assets(bp: dict[str, Any]) -> dict[str, Any
     new_locations: list[dict[str, Any]] = []
     split_map: dict[str, tuple[str, str]] = {}  # old_lower_name -> (ext_name, int_name)
 
-    def _make_pair(item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _linked_scenes_for(asset_name: str) -> list[dict[str, Any]]:
+        key = (asset_name or "").strip().lower()
+        return [
+            sc for sc in scenes
+            if any(str(n).strip().lower() == key for n in (sc.get("asset_names") or []))
+        ]
+
+    def _make_pair(item: dict[str, Any], orig_kind: str, rationale: str) -> tuple[dict[str, Any], dict[str, Any]]:
         base_name = (item.get("name") or "Subject").strip()
         clean_desc = _strip_cutaway_words(item.get("description") or "")
         clean_vp = _strip_cutaway_words(item.get("visual_prompt") or clean_desc)
         ext_name = f"{base_name} (Exterior)"
         int_name = f"{base_name} (Interior)"
+        group_id = f"vg_{uuid.uuid4().hex[:12]}"
         ext_item = {
             "name": ext_name,
             "description": f"Exterior view of {base_name}: {clean_desc}" if clean_desc else f"Clean single exterior view of {base_name}.",
@@ -331,6 +369,15 @@ def split_dual_perspective_blueprint_assets(bp: dict[str, Any]) -> dict[str, Any
                 "Show ONLY the complete outer exterior on an uncluttered backdrop — completely unoccupied, "
                 "zero cutaway, zero cross-section, zero floating interior view, zero people."
             ),
+            "view_group": {
+                "group_id": group_id,
+                "group_name": base_name,
+                "group_kind": orig_kind,
+                "view_label": "Exterior",
+                "view_order": 1,
+                "total_views": 2,
+                "rationale": rationale,
+            },
         }
         int_item = {
             "name": int_name,
@@ -340,24 +387,51 @@ def split_dual_perspective_blueprint_assets(bp: dict[str, Any]) -> dict[str, Any
                 "Frame edge-to-edge from inside the space showing interior architecture, windows, and seating/details — "
                 "completely unoccupied with zero people, zero exterior hull cutaway, zero split-screen."
             ),
+            "view_group": {
+                "group_id": group_id,
+                "group_name": base_name,
+                "group_kind": orig_kind,
+                "view_label": "Interior",
+                "view_order": 2,
+                "total_views": 2,
+                "rationale": rationale,
+            },
         }
         return ext_item, int_item
 
     for item in props:
-        if asset_demands_dual_perspectives(item.get("name", ""), item.get("description", ""), item.get("visual_prompt", "")):
-            ext_item, int_item = _make_pair(item)
+        a_name = item.get("name", "")
+        linked = _linked_scenes_for(a_name)
+        prompt_dual = asset_demands_dual_perspectives(a_name, item.get("description", ""), item.get("visual_prompt", ""))
+        scene_dual = scenes_demand_dual_perspectives(a_name, item.get("description", ""), item.get("visual_prompt", ""), linked)
+        if prompt_dual or scene_dual:
+            reason = (
+                "Pre-split before generation because linked scenes require both exterior and interior views."
+                if scene_dual and not prompt_dual
+                else "Pre-split before generation to prevent cutaway/split-screen defects across exterior and interior views."
+            )
+            ext_item, int_item = _make_pair(item, "prop", reason)
             new_props.append(ext_item)
             new_locations.append(int_item)
-            split_map[item["name"].strip().lower()] = (ext_item["name"], int_item["name"])
+            split_map[a_name.strip().lower()] = (ext_item["name"], int_item["name"])
         else:
             new_props.append(item)
 
     for item in locations:
-        if asset_demands_dual_perspectives(item.get("name", ""), item.get("description", ""), item.get("visual_prompt", "")):
-            ext_item, int_item = _make_pair(item)
+        a_name = item.get("name", "")
+        linked = _linked_scenes_for(a_name)
+        prompt_dual = asset_demands_dual_perspectives(a_name, item.get("description", ""), item.get("visual_prompt", ""))
+        scene_dual = scenes_demand_dual_perspectives(a_name, item.get("description", ""), item.get("visual_prompt", ""), linked)
+        if prompt_dual or scene_dual:
+            reason = (
+                "Pre-split before generation because linked scenes require both exterior and interior views."
+                if scene_dual and not prompt_dual
+                else "Pre-split before generation to prevent cutaway/split-screen defects across exterior and interior views."
+            )
+            ext_item, int_item = _make_pair(item, "location", reason)
             new_locations.append(ext_item)
             new_locations.append(int_item)
-            split_map[item["name"].strip().lower()] = (ext_item["name"], int_item["name"])
+            split_map[a_name.strip().lower()] = (ext_item["name"], int_item["name"])
         else:
             new_locations.append(item)
 
@@ -637,6 +711,7 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
                 description=item["description"],
                 visual_prompt=(char_profile["portrait_prompt"] if char_profile else item["visual_prompt"]),
                 character_profile=char_profile,
+                view_group=item.get("view_group") if isinstance(item.get("view_group"), dict) else None,
             )
             name_to_asset[item["name"].strip().lower()] = created
 

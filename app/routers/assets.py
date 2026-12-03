@@ -13,6 +13,7 @@ from app.db import db
 from app.models import (
     CreateAssetRequest,
     GenerateAllAssetsRequest,
+    GenerateAssetGroupRequest,
     GenerateAssetRequest,
     GenerateCharacterRequest,
     SuggestCharacterActingRequest,
@@ -27,6 +28,7 @@ from app.security import (
     validate_uuid,
 )
 from app.services.asset_foundry import (
+    analyze_and_presplit_multiview_assets,
     ensure_character_profile,
     generate_asset_image,
     generate_character_persona,
@@ -154,14 +156,70 @@ async def trigger_generate_asset(
     validate_uuid(project_id, "project_id")
     validate_uuid(asset_id, "asset_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 30)
+    project = db.get_project(project_id)
     asset = db.get_asset(asset_id)
-    if not asset or asset["project_id"] != project_id:
+    if not project or not asset or asset["project_id"] != project_id:
         raise HTTPException(status_code=404, detail="Asset not found.")
 
     fast_img = body.image_quality == "fast"
     engine_label = "Fast Flash Image" if fast_img else "Nano Banana Pro"
+    should_check_multiview = (
+        asset["kind"] in ("prop", "location")
+        and not asset.get("media_id")
+        and not (asset.get("view_group") or {}).get("group_id")
+        and not body.use_qa_patch
+        and not body.skip_multiview_check
+    )
 
     async def _run(job_id: str):
+        if should_check_multiview:
+            if body.prompt_override and body.prompt_override.strip():
+                db.update_asset(asset_id, visual_prompt=body.prompt_override.strip())
+            u0 = db.update_job(
+                job_id,
+                progress_pct=15,
+                message=f"Analyzing if {asset['name']} needs multiple single-perspective views...",
+            )
+            if u0:
+                await job_manager.publish(project_id, "job_update", u0)
+            presplit = await asyncio.to_thread(analyze_and_presplit_multiview_assets, project_id, [asset_id])
+            if presplit.get("split_groups"):
+                grp = presplit["split_groups"][0]
+                v_ids = grp["asset_ids"]
+                labels_str = " + ".join(grp["view_labels"])
+                u1 = db.update_job(
+                    job_id,
+                    progress_pct=30,
+                    message=f"Pre-split {grp['group_name']} ({labels_str}) — generating {len(v_ids)} clean views...",
+                    meta={"running_ids": list(v_ids), "queued_ids": []},
+                )
+                if u1:
+                    await job_manager.publish(project_id, "job_update", u1)
+                await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+
+                from app.services.asset_foundry import _ensure_visual_style_dna, _load_step2_visual_style
+
+                preloaded_style = await asyncio.to_thread(_load_step2_visual_style, project)
+                await asyncio.to_thread(_ensure_visual_style_dna, project, preloaded_style[0], preloaded_style[1])
+
+                async def _gen_view(vid: str):
+                    res_v = await asyncio.to_thread(
+                        generate_asset_image,
+                        project_id,
+                        vid,
+                        fast_image=fast_img,
+                        preloaded_style=preloaded_style,
+                    )
+                    await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+                    return res_v
+
+                results = await asyncio.gather(*[_gen_view(vid) for vid in v_ids])
+                return {
+                    "split_group": grp,
+                    "results": results,
+                    "message": f"Pre-split {grp['group_name']} into {labels_str} & generated all {len(v_ids)} views",
+                }
+
         u = db.update_job(job_id, progress_pct=35, message=f"Generating {asset['name']} with {engine_label}...")
         if u:
             await job_manager.publish(project_id, "job_update", u)
@@ -181,6 +239,98 @@ async def trigger_generate_asset(
         target_id=asset_id,
         initial_message=f"Queued image generation for {asset['name']}",
         coro_factory=_run,
+    )
+    return {"job": job}
+
+
+@router.post("/generate-group")
+async def trigger_generate_asset_group(
+    project_id: str,
+    body: GenerateAssetGroupRequest,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Generate or regenerate all views of a grouped multi-view Prop or Set in parallel."""
+    validate_uuid(project_id, "project_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    project = db.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    valid_assets: list[dict] = []
+    seen: set[str] = set()
+    for raw_id in body.asset_ids:
+        validate_uuid(raw_id, "asset_id")
+        if raw_id in seen:
+            continue
+        seen.add(raw_id)
+        row = db.get_asset(raw_id)
+        if not row or row["project_id"] != project_id or row["kind"] == "style_key":
+            raise HTTPException(status_code=404, detail="Asset not found in project.")
+        valid_assets.append(row)
+
+    if not valid_assets:
+        raise HTTPException(status_code=400, detail="No valid views specified.")
+
+    fast_img = body.image_quality == "fast"
+    vg0 = valid_assets[0].get("view_group") if isinstance(valid_assets[0].get("view_group"), dict) else {}
+    group_name = str(vg0.get("group_name") or valid_assets[0]["name"])
+    v_ids = [a["id"] for a in valid_assets]
+
+    async def _run(job_id: str):
+        from app.services.asset_foundry import _ensure_visual_style_dna, _load_step2_visual_style
+
+        preloaded_style = await asyncio.to_thread(_load_step2_visual_style, project)
+        await asyncio.to_thread(_ensure_visual_style_dna, project, preloaded_style[0], preloaded_style[1])
+
+        u = db.update_job(
+            job_id,
+            progress_pct=25,
+            message=f"Generating {len(valid_assets)} views for {group_name}...",
+            meta={"running_ids": list(v_ids), "queued_ids": []},
+        )
+        if u:
+            await job_manager.publish(project_id, "job_update", u)
+
+        running = list(v_ids)
+        done: list[str] = []
+
+        async def _one(a_row: dict):
+            res_v = await asyncio.to_thread(
+                generate_asset_image,
+                project_id,
+                a_row["id"],
+                fast_image=fast_img,
+                preloaded_style=preloaded_style,
+            )
+            if a_row["id"] in running:
+                running.remove(a_row["id"])
+            done.append(a_row["id"])
+            pct = min(95, 25 + int((len(done) / max(1, len(valid_assets))) * 70))
+            uj = db.update_job(
+                job_id,
+                progress_pct=pct,
+                message=f"Generated {len(done)}/{len(valid_assets)} views for {group_name}...",
+                meta={"running_ids": list(running), "queued_ids": [], "completed_ids": list(done)},
+            )
+            if uj:
+                await job_manager.publish(project_id, "job_update", uj)
+            await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+            return res_v
+
+        results = await asyncio.gather(*[_one(a) for a in valid_assets])
+        return {
+            "results": results,
+            "message": f"Generated all {len(valid_assets)} views for {group_name}",
+        }
+
+    job = job_manager.spawn(
+        project_id=project_id,
+        job_type="asset_split_generate",
+        target_id=valid_assets[0]["id"],
+        initial_message=f"Queued {len(valid_assets)} views for {group_name}...",
+        coro_factory=_run,
+        initial_meta={"running_ids": list(v_ids), "queued_ids": []},
     )
     return {"job": job}
 
@@ -251,6 +401,58 @@ async def trigger_generate_all_assets(
         sem = asyncio.Semaphore(6)
         loop = asyncio.get_running_loop()
 
+        def _snapshot_meta() -> dict:
+            return {
+                "queued_ids": list(queued_ids),
+                "running_ids": list(running_ids),
+                "completed_ids": list(completed_ids),
+                "failed_ids": list(failed_ids),
+                "total": total,
+                "item_modes": item_modes,
+            }
+
+        # Step 0: Proactively analyze Props & Sets for multi-view needs BEFORE generating images!
+        prop_loc_ids = [a["id"] for a in assets if a["kind"] in ("prop", "location")]
+        presplit_note = ""
+        if prop_loc_ids:
+            u_pre = db.update_job(
+                job_id,
+                progress_pct=5,
+                message="Analyzing props & sets for multi-view needs before generating...",
+                meta=_snapshot_meta(),
+            )
+            if u_pre:
+                await job_manager.publish(project_id, "job_update", u_pre)
+            presplit_res = await asyncio.to_thread(
+                analyze_and_presplit_multiview_assets,
+                project_id,
+                prop_loc_ids,
+            )
+            if presplit_res.get("split_groups"):
+                # Refresh existing assets (View 1 prompts/names updated) and append new sibling views to batch
+                refreshed_by_id = {a["id"]: a for a in db.list_assets(project_id)}
+                assets[:] = [refreshed_by_id.get(a["id"], a) for a in assets]
+                for new_aid in presplit_res.get("new_asset_ids") or []:
+                    new_row = refreshed_by_id.get(new_aid)
+                    if new_row and new_aid not in queued_ids:
+                        assets.append(new_row)
+                        queued_ids.append(new_aid)
+                        item_modes[new_aid] = "single"
+                total = len(assets)
+                split_names = ", ".join(
+                    f"{g['group_name']} ({'+'.join(g['view_labels'])})" for g in presplit_res["split_groups"][:3]
+                )
+                presplit_note = f" (pre-split {split_names})"
+                u_split = db.update_job(
+                    job_id,
+                    progress_pct=8,
+                    message=f"Pre-split multi-view assets: {split_names} — generating {total} references...",
+                    meta=_snapshot_meta(),
+                )
+                if u_split:
+                    await job_manager.publish(project_id, "job_update", u_split)
+                await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+
         # Preload Step 2 style reference image & DNA ONCE for the entire batch (avoids redundant GCS RPCs)
         preloaded_style = await asyncio.to_thread(_load_step2_visual_style, project)
         await asyncio.to_thread(_ensure_visual_style_dna, project, preloaded_style[0], preloaded_style[1])
@@ -263,16 +465,6 @@ async def trigger_generate_all_assets(
                 )
             except RuntimeError:
                 pass
-
-        def _snapshot_meta() -> dict:
-            return {
-                "queued_ids": list(queued_ids),
-                "running_ids": list(running_ids),
-                "completed_ids": list(completed_ids),
-                "failed_ids": list(failed_ids),
-                "total": total,
-                "item_modes": item_modes,
-            }
 
         async def _one(asset: dict):
             nonlocal fails, completed
@@ -338,9 +530,9 @@ async def trigger_generate_all_assets(
         await asyncio.gather(*[_one(a) for a in assets])
 
         summary = (
-            f"Generated {total} assets ({fails} flagged or failed — review below)"
+            f"Generated {total} assets{presplit_note} ({fails} flagged or failed — review below)"
             if fails
-            else f"Generated {total} assets — all matched Step 2 Visual Style"
+            else f"Generated {total} assets{presplit_note} — all matched Step 2 Visual Style"
         )
         return {"message": summary, "meta": _snapshot_meta()}
 

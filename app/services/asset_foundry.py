@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
+import uuid
 from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field
@@ -1087,8 +1089,468 @@ class SplitAssetViewsResponse(BaseModel):
     view_2: SplitAssetViewItem = Field(description="Second clean single-perspective asset (e.g., Interior Cabin/Room or Alternate View).")
 
 
+class PlannedAssetViewSpec(BaseModel):
+    view_label: str = Field(
+        description="Short 1-3 word perspective label, e.g. 'Exterior', 'Interior', 'Closed', 'Open', 'Wide', 'Cockpit'."
+    )
+    kind: Literal["prop", "location"] = Field(
+        description="'prop' for standalone exterior objects/vehicles; 'location' for interior cabins/rooms/sets."
+    )
+    description: str = Field(description="Concise 1-2 sentence description covering ONLY this single perspective.")
+    visual_prompt: str = Field(
+        description=(
+            "Complete subject-only narrative visual prompt for ONE single coherent camera perspective. "
+            "Zero cutaway, zero split-screen, zero cross-section, zero art-medium words, zero stray people."
+        )
+    )
+    scene_indices: list[int] = Field(
+        default_factory=list,
+        description="Scene index integers from the provided linked scenes that require THIS specific view.",
+    )
+
+
+class MultiViewAssetDecision(BaseModel):
+    asset_id: str = Field(description="Exact asset_id from the input list.")
+    needs_multiple_views: bool = Field(
+        description=(
+            "True ONLY if 1 single coherent camera perspective cannot serve this asset's prompt and linked scenes "
+            "without a cutaway, split-screen, or missing interior/alternate state."
+        )
+    )
+    rationale: str = Field(default="", description="Brief 1-sentence reason why multiple views are needed or why 1 view suffices.")
+    views: list[PlannedAssetViewSpec] = Field(
+        default_factory=list,
+        description="When needs_multiple_views is True, provide 2 (or at most 3) distinct single-perspective views.",
+    )
+
+
+class BatchMultiViewAnalysisResponse(BaseModel):
+    decisions: list[MultiViewAssetDecision] = Field(default_factory=list)
+
+
+_GROUP_SUFFIX_RE = re.compile(r"\s*\([^)]{1,32}\)\s*$")
+_DUAL_STATE_OBJ_RE = re.compile(
+    r"\b(?:box|chest|locket|book|journal|grimoire|vault|safe|case|briefcase|amulet|artifact|capsule|coffin|portal|gate|door)\b",
+    re.IGNORECASE,
+)
+_CLOSED_CUE_RE = re.compile(r"\b(?:closed|shut|sealed|locked|latched|clasped)\b", re.IGNORECASE)
+_OPEN_CUE_RE = re.compile(r"\b(?:opened|open\s+interior|inside\s+the\s+(?:box|chest|locket|vault|book|case)|reveals?\s+inside|unfolded)\b", re.IGNORECASE)
+
+
+def _clean_group_base_name(name: str) -> str:
+    return _GROUP_SUFFIX_RE.sub("", (name or "Asset").strip()).strip() or (name or "Asset").strip()
+
+
+def _extract_view_label(full_name: str, fallback: str) -> str:
+    m = re.search(r"\(([^)]{1,32})\)\s*$", (full_name or "").strip())
+    if m:
+        lbl = m.group(1).strip()
+        if lbl:
+            return lbl[:28]
+    return fallback
+
+
+def _multiview_analysis_hash(asset: dict[str, Any], linked_scenes: list[dict[str, Any]]) -> str:
+    parts = [
+        str(asset.get("kind") or ""),
+        str(asset.get("name") or ""),
+        str(asset.get("description") or ""),
+        str(asset.get("visual_prompt") or ""),
+    ]
+    for sc in linked_scenes:
+        parts.append(f"{sc.get('scene_index')}:{sc.get('title', '')}:{sc.get('beat_summary', '')}:{sc.get('action_prompt', '')}")
+    return hashlib.sha256("|".join(parts).encode("utf-8", errors="ignore")).hexdigest()[:12]
+
+
+def _detect_closed_open_dual_state(
+    name: str,
+    description: str,
+    visual_prompt: str,
+    linked_scenes: list[dict[str, Any]],
+) -> bool:
+    combined = f"{name} {description} {visual_prompt}"
+    if not _DUAL_STATE_OBJ_RE.search(combined):
+        return False
+    all_text = combined + " " + " ".join(
+        f"{sc.get('title', '')} {sc.get('beat_summary', '')} {sc.get('action_prompt', '')}"
+        for sc in linked_scenes
+    )
+    return bool(_CLOSED_CUE_RE.search(all_text) and _OPEN_CUE_RE.search(all_text))
+
+
+def _build_heuristic_multiview_specs(
+    asset: dict[str, Any],
+    linked_scenes: list[dict[str, Any]],
+    *,
+    dual_state_closed_open: bool = False,
+) -> tuple[list[PlannedAssetViewSpec], str]:
+    from app.services.planner import _SCENE_EXTERIOR_CUE_RE, _SCENE_INTERIOR_CUE_RE, _strip_cutaway_words
+
+    base_name = _clean_group_base_name(asset.get("name") or "Asset")
+    orig_kind: Literal["prop", "location"] = "location" if asset.get("kind") == "location" else "prop"
+    clean_desc = _strip_cutaway_words(asset.get("description") or "")
+    clean_vp = _strip_cutaway_words(asset.get("visual_prompt") or clean_desc)
+
+    if dual_state_closed_open:
+        closed_scenes: list[int] = []
+        open_scenes: list[int] = []
+        for sc in linked_scenes:
+            stext = f"{sc.get('title', '')} {sc.get('beat_summary', '')} {sc.get('action_prompt', '')}"
+            s_idx = int(sc.get("scene_index") or 0)
+            c_hit = bool(_CLOSED_CUE_RE.search(stext))
+            o_hit = bool(_OPEN_CUE_RE.search(stext))
+            if c_hit and not o_hit:
+                closed_scenes.append(s_idx)
+            elif o_hit and not c_hit:
+                open_scenes.append(s_idx)
+            else:
+                closed_scenes.append(s_idx)
+                open_scenes.append(s_idx)
+        return (
+            [
+                PlannedAssetViewSpec(
+                    view_label="Closed",
+                    kind=orig_kind,
+                    description=f"Closed exterior view of {base_name}: {clean_desc}" if clean_desc else f"Closed view of {base_name}.",
+                    visual_prompt=(
+                        f"Single coherent exterior view of {base_name} completely closed and shut ({clean_vp}). "
+                        "Isolated clean single perspective — zero split-screen, zero open cutaway, zero stray hands."
+                    ),
+                    scene_indices=closed_scenes,
+                ),
+                PlannedAssetViewSpec(
+                    view_label="Open",
+                    kind=orig_kind,
+                    description=f"Opened interior view of {base_name}: {clean_desc}" if clean_desc else f"Opened view of {base_name}.",
+                    visual_prompt=(
+                        f"Single coherent view of {base_name} opened to reveal its interior details ({clean_vp}). "
+                        "Isolated clean single perspective — zero split-screen, zero duplicate closed copy, zero stray hands."
+                    ),
+                    scene_indices=open_scenes,
+                ),
+            ],
+            f"Pre-split {base_name} into Closed and Open single-perspective views before generating.",
+        )
+
+    ext_scenes: list[int] = []
+    int_scenes: list[int] = []
+    for sc in linked_scenes:
+        stext = f"{sc.get('title', '')} {sc.get('beat_summary', '')} {sc.get('action_prompt', '')}"
+        s_idx = int(sc.get("scene_index") or 0)
+        e_hit = bool(_SCENE_EXTERIOR_CUE_RE.search(stext))
+        i_hit = bool(_SCENE_INTERIOR_CUE_RE.search(stext))
+        if e_hit and not i_hit:
+            ext_scenes.append(s_idx)
+        elif i_hit and not e_hit:
+            int_scenes.append(s_idx)
+        else:
+            ext_scenes.append(s_idx)
+            int_scenes.append(s_idx)
+
+    return (
+        [
+            PlannedAssetViewSpec(
+                view_label="Exterior",
+                kind=orig_kind,
+                description=f"Exterior view of {base_name}: {clean_desc}" if clean_desc else f"Clean exterior view of {base_name}.",
+                visual_prompt=(
+                    f"Single coherent intact exterior perspective of {base_name} ({clean_vp}). "
+                    "Show ONLY the complete outer exterior on an uncluttered backdrop — completely unoccupied, "
+                    "zero cutaway, zero cross-section, zero floating interior view, zero people."
+                ),
+                scene_indices=ext_scenes,
+            ),
+            PlannedAssetViewSpec(
+                view_label="Interior",
+                kind="location",
+                description=f"Eye-level interior view inside {base_name}: {clean_desc}" if clean_desc else f"Clean interior view inside {base_name}.",
+                visual_prompt=(
+                    f"Single coherent eye-level interior perspective inside {base_name} ({clean_vp}). "
+                    "Frame edge-to-edge inside the interior space showing architecture, windows, and seating/details — "
+                    "completely unoccupied with zero people, zero exterior hull cutaway, zero split-screen."
+                ),
+                scene_indices=int_scenes,
+            ),
+        ],
+        f"Pre-split {base_name} into Exterior and Interior single-perspective views before generating.",
+    )
+
+
+def _apply_multiview_split_to_db(
+    project_id: str,
+    asset: dict[str, Any],
+    views: list[PlannedAssetViewSpec],
+    rationale: str,
+    all_scenes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Update original asset as View 1, create grouped sibling view assets, and route linked scenes to the matching view(s)."""
+    from app.services.planner import _SCENE_EXTERIOR_CUE_RE, _SCENE_INTERIOR_CUE_RE
+    from app.services.scene_studio import recompile_scene
+
+    trimmed_views = views[:3]
+    if len(trimmed_views) < 2:
+        return {}
+
+    base_name = _clean_group_base_name(asset.get("name") or "Asset")
+    group_id = f"vg_{uuid.uuid4().hex[:12]}"
+    group_kind = "location" if asset.get("kind") == "location" else "prop"
+    total_views = len(trimmed_views)
+    clean_rationale = (rationale or "Pre-split into separate single-perspective views before generating.").strip()[:280]
+
+    created_views: list[tuple[dict[str, Any], PlannedAssetViewSpec]] = []
+    seen_labels: set[str] = set()
+    for idx, vspec in enumerate(trimmed_views, start=1):
+        lbl = (vspec.view_label or f"View {idx}").strip()[:28]
+        if lbl.lower() in seen_labels:
+            lbl = f"{lbl} {idx}"
+        seen_labels.add(lbl.lower())
+        full_name = f"{base_name} ({lbl})"
+        vg_meta = {
+            "group_id": group_id,
+            "group_name": base_name,
+            "group_kind": group_kind,
+            "view_label": lbl,
+            "view_order": idx,
+            "total_views": total_views,
+            "rationale": clean_rationale,
+        }
+        v_kind = vspec.kind if vspec.kind in ("prop", "location") else group_kind
+        v_desc = (vspec.description or f"{lbl} view of {base_name}.").strip()[:1200]
+        v_prompt = (vspec.visual_prompt or v_desc).strip()[:2500]
+        if idx == 1:
+            row = db.update_asset(
+                asset["id"],
+                kind=v_kind,
+                name=full_name,
+                description=v_desc,
+                visual_prompt=v_prompt,
+                media_id=None,
+                qa_status="pending",
+                qa_report_json="{}",
+                view_group_json=json.dumps(vg_meta),
+                approved=0,
+            )
+            assert row is not None
+        else:
+            row = db.create_asset(
+                project_id=project_id,
+                kind=v_kind,
+                name=full_name,
+                description=v_desc,
+                visual_prompt=v_prompt,
+                view_group=vg_meta,
+            )
+        created_views.append((row, vspec))
+
+    # Smart scene re-linking: replace original asset_id with the view(s) needed by each linked scene
+    orig_id = asset["id"]
+    max_scene_assets = MAX_OMNI_REFERENCE_IMAGES - 1
+    for sc in all_scenes:
+        aids = list(sc.get("asset_ids") or [])
+        if orig_id not in aids:
+            continue
+        s_idx = int(sc.get("scene_index") or 0)
+        matched_ids = [row["id"] for row, vspec in created_views if s_idx in (vspec.scene_indices or [])]
+        if not matched_ids:
+            # Fallback cue routing by exterior/interior keywords in the scene
+            stext = f"{sc.get('title', '')} {sc.get('beat_summary', '')} {sc.get('action_prompt', '')}"
+            wants_int = bool(_SCENE_INTERIOR_CUE_RE.search(stext))
+            wants_ext = bool(_SCENE_EXTERIOR_CUE_RE.search(stext))
+            int_rows = [r["id"] for r, v in created_views if "interior" in v.view_label.lower() or "inside" in v.view_label.lower() or "open" in v.view_label.lower()]
+            ext_rows = [r["id"] for r, v in created_views if r["id"] not in int_rows]
+            if wants_int and not wants_ext and int_rows:
+                matched_ids = int_rows[:1]
+            elif wants_ext and not wants_int and ext_rows:
+                matched_ids = ext_rows[:1]
+            else:
+                matched_ids = [r["id"] for r, _ in created_views[:2]]
+
+        new_aids: list[str] = []
+        for aid in aids:
+            if aid == orig_id:
+                for mid in matched_ids:
+                    if mid not in new_aids and len(new_aids) < max_scene_assets:
+                        new_aids.append(mid)
+            else:
+                if aid not in new_aids and len(new_aids) < max_scene_assets:
+                    new_aids.append(aid)
+        db.update_scene(sc["id"], asset_ids_json=json.dumps(new_aids))
+        recompile_scene(project_id, sc["id"])
+
+    return {
+        "group_id": group_id,
+        "group_name": base_name,
+        "group_kind": group_kind,
+        "original_asset_id": orig_id,
+        "asset_ids": [r["id"] for r, _ in created_views],
+        "new_asset_ids": [r["id"] for r, _ in created_views[1:]],
+        "view_labels": [r["view_group"]["view_label"] for r, _ in created_views],
+        "rationale": clean_rationale,
+    }
+
+
+def analyze_and_presplit_multiview_assets(
+    project_id: str,
+    asset_ids: list[str] | None = None,
+    *,
+    force_reanalyze: bool = False,
+) -> dict[str, Any]:
+    """Proactively analyze Prop & Set assets BEFORE generating images and split multi-perspective needs into grouped single-view assets."""
+    from app.services.planner import (
+        _ALREADY_SINGLE_VIEW_NAME_RE,
+        _EXPLICIT_DUAL_VIEW_RE,
+        _NEGATED_MULTI_VIEW_RE,
+        asset_demands_dual_perspectives,
+        scenes_demand_dual_perspectives,
+    )
+
+    project = db.get_project(project_id)
+    if not project:
+        raise ValueError("Project not found.")
+
+    all_assets = db.list_assets(project_id)
+    all_scenes = db.list_scenes(project_id)
+    filter_ids = set(asset_ids) if asset_ids is not None else None
+
+    candidates: list[tuple[dict[str, Any], list[dict[str, Any]], str, bool, bool]] = []
+    for a in all_assets:
+        if a["kind"] not in ("prop", "location"):
+            continue
+        if filter_ids is not None and a["id"] not in filter_ids:
+            continue
+        vg = a.get("view_group") if isinstance(a.get("view_group"), dict) else {}
+        if vg.get("group_id"):
+            continue  # Already part of a multi-view group
+        if not force_reanalyze and a.get("media_id"):
+            continue  # Already rendered
+        linked = [sc for sc in all_scenes if a["id"] in (sc.get("asset_ids") or [])]
+        prompt_hash = _multiview_analysis_hash(a, linked)
+        if not force_reanalyze and vg.get("single_view_verified") and vg.get("analyzed_prompt_hash") == prompt_hash:
+            continue
+
+        # Skip names already scoped to a single view unless the prompt explicitly requests a cutaway/split
+        scrubbed_vp = _NEGATED_MULTI_VIEW_RE.sub("", f"{a.get('description', '')} {a.get('visual_prompt', '')}")
+        explicit_cutaway = bool(_EXPLICIT_DUAL_VIEW_RE.search(scrubbed_vp))
+        if _ALREADY_SINGLE_VIEW_NAME_RE.search(a.get("name") or "") and not explicit_cutaway:
+            db.update_asset(
+                a["id"],
+                view_group_json=json.dumps({"single_view_verified": True, "analyzed_prompt_hash": prompt_hash}),
+            )
+            continue
+
+        ext_int_hit = asset_demands_dual_perspectives(a["name"], a["description"], a["visual_prompt"]) or scenes_demand_dual_perspectives(
+            a["name"], a["description"], a["visual_prompt"], linked
+        )
+        closed_open_hit = _detect_closed_open_dual_state(a["name"], a["description"], a["visual_prompt"], linked)
+        candidates.append((a, linked, prompt_hash, ext_int_hit, closed_open_hit))
+
+    if not candidates:
+        return {"split_groups": [], "new_asset_ids": [], "analyzed_count": 0}
+
+    llm_decisions: dict[str, MultiViewAssetDecision] = {}
+    if not get_settings().is_mock_mode:
+        # Run ONE fast batched Gemini call to analyze all candidate props & sets with their scene usage!
+        items_payload = []
+        for a, linked, _h, _ei, _co in candidates:
+            items_payload.append(
+                {
+                    "asset_id": a["id"],
+                    "kind": a["kind"],
+                    "name": a["name"],
+                    "description": a["description"][:400],
+                    "visual_prompt": a["visual_prompt"][:800],
+                    "linked_scenes": [
+                        {
+                            "scene_index": sc["scene_index"],
+                            "title": sc.get("title", ""),
+                            "beat_summary": (sc.get("beat_summary") or "")[:240],
+                            "action_prompt": (sc.get("action_prompt") or "")[:450],
+                        }
+                        for sc in linked
+                    ],
+                }
+            )
+        analysis_prompt = f"""You are a Film Production Asset Supervisor preparing Step 3 Props & Sets BEFORE image generation in Nano Banana Pro (gemini-3-pro-image).
+
+CRITICAL RULE: Nano Banana Pro MUST render strictly ONE single coherent camera perspective per image (zero cutaways, zero cross-sections, zero split-screens, zero two-in-one exterior+interior composites).
+
+Inspect EVERY candidate Prop or Set below together with its `linked_scenes`.
+Decide for each asset whether 1 single reference image is enough (`needs_multiple_views: false`) OR whether it MUST be proactively split into 2 (or at most 3) separate single-perspective views BEFORE generating (`needs_multiple_views: true`):
+- SPLIT when:
+  1. The asset's prompt/description combines two incompatible perspectives (e.g. exterior hull/facade AND interior cabin/rooms/seats, or cutaway/cross-section, or front AND back details).
+  2. Linked scenes clearly require BOTH an Exterior/outside view AND an Interior/inside view of the same vehicle, ship, building, or set (e.g. Scene 1 shows a starship flying in orbit, Scene 3 takes place inside its bridge/cockpit).
+  3. Linked scenes clearly require BOTH a Closed/sealed state AND an Open/revealed interior state of a key hero prop (e.g. antique locket, puzzle box, vault, sacred book).
+  4. A complex set needs two distinct areas referenced across scenes (e.g. Courtyard Exterior + Throne Room Interior).
+- DO NOT SPLIT when:
+  - A simple standalone object (a cup, sword, lantern, badge, tool) or single-room/outdoor landscape (sunny meadow, narrow alley, single library room) works cleanly with 1 coherent view. Be disciplined — only split when multiple perspectives are genuinely required!
+
+For every asset with `needs_multiple_views: true`:
+- Provide 2 (or at most 3) clean `views`, each with a short `view_label` (e.g. 'Exterior', 'Interior', 'Closed', 'Open', 'Wide', 'Cockpit'), appropriate `kind` ('prop' for standalone exterior vehicles/objects, 'location' for interior rooms/sets), a clean single-perspective `visual_prompt` (ZERO cutaway/split-screen, ZERO art-medium words like watercolor/oil/3D, ZERO stray people), and `scene_indices` listing which linked scenes need that view.
+
+CANDIDATE ASSETS JSON:
+{json.dumps(items_payload, ensure_ascii=False)}"""
+        try:
+            batch_res = gemini_service.generate_structured(
+                analysis_prompt,
+                BatchMultiViewAnalysisResponse,
+                model=MODEL_PLANNER,
+                fast=True,
+                thinking_level="LOW",
+            )
+            for dec in batch_res.decisions or []:
+                if dec.asset_id:
+                    llm_decisions[dec.asset_id] = dec
+        except Exception as exc:
+            logger.warning("Batched pre-generation multi-view LLM analysis failed (%s); falling back to deterministic heuristic.", exc)
+
+    split_groups: list[dict[str, Any]] = []
+    new_asset_ids: list[str] = []
+    for a, linked, prompt_hash, ext_int_hit, closed_open_hit in candidates:
+        dec = llm_decisions.get(a["id"])
+        should_split = False
+        chosen_views: list[PlannedAssetViewSpec] = []
+        rationale = ""
+
+        if dec and dec.needs_multiple_views and len(dec.views or []) >= 2:
+            should_split = True
+            chosen_views = list(dec.views)[:3]
+            rationale = dec.rationale or "Pre-split into separate single-perspective views before generating."
+        elif ext_int_hit or closed_open_hit:
+            should_split = True
+            chosen_views, rationale = _build_heuristic_multiview_specs(
+                a,
+                linked,
+                dual_state_closed_open=(closed_open_hit and not ext_int_hit),
+            )
+
+        if should_split and len(chosen_views) >= 2:
+            # Refresh scenes list so sequential splits stay consistent
+            cur_scenes = db.list_scenes(project_id)
+            group_info = _apply_multiview_split_to_db(project_id, a, chosen_views, rationale, cur_scenes)
+            if group_info:
+                split_groups.append(group_info)
+                new_asset_ids.extend(group_info.get("new_asset_ids") or [])
+                logger.info(
+                    "Pre-split multi-view asset '%s' into %d grouped views: %s",
+                    a["name"],
+                    len(group_info["asset_ids"]),
+                    ", ".join(group_info["view_labels"]),
+                )
+        else:
+            db.update_asset(
+                a["id"],
+                view_group_json=json.dumps({"single_view_verified": True, "analyzed_prompt_hash": prompt_hash}),
+            )
+
+    return {
+        "split_groups": split_groups,
+        "new_asset_ids": new_asset_ids,
+        "analyzed_count": len(candidates),
+    }
+
+
 def split_asset_into_two_views(project_id: str, asset_id: str) -> dict[str, Any]:
-    """Split a multi-perspective asset (e.g. exterior+interior cutaway) into 2 separate single-view assets."""
+    """Split a multi-perspective asset (e.g. exterior+interior cutaway) into 2 grouped single-view assets."""
     project = db.get_project(project_id)
     if not project:
         raise ValueError("Project not found.")
@@ -1098,7 +1560,7 @@ def split_asset_into_two_views(project_id: str, asset_id: str) -> dict[str, Any]
     if asset["kind"] == "style_key":
         raise ValueError("Cannot split Master Style Key.")
 
-    base_name = (asset.get("name") or "Asset").strip()
+    base_name = _clean_group_base_name(asset.get("name") or "Asset")
     desc = (asset.get("description") or "").strip()
     vp = (asset.get("visual_prompt") or desc).strip()
     orig_kind = asset["kind"]
@@ -1169,6 +1631,38 @@ Split this cleanly into TWO separate single-perspective assets (`view_1` and `vi
             thinking_level="LOW",
         )
 
+    existing_vg = asset.get("view_group") if isinstance(asset.get("view_group"), dict) else {}
+    group_id = str(existing_vg.get("group_id") or f"vg_{uuid.uuid4().hex[:12]}")
+    group_kind = str(existing_vg.get("group_kind") or (orig_kind if orig_kind in ("prop", "location") else "prop"))
+    lbl_1 = _extract_view_label(split.view_1.name, "View 1")
+    lbl_2 = _extract_view_label(split.view_2.name, "View 2")
+    vg_1 = (
+        {
+            "group_id": group_id,
+            "group_name": base_name,
+            "group_kind": group_kind,
+            "view_label": lbl_1,
+            "view_order": 1,
+            "total_views": 2,
+            "rationale": "Split into 2 single-perspective views.",
+        }
+        if orig_kind != "character"
+        else {}
+    )
+    vg_2 = (
+        {
+            "group_id": group_id,
+            "group_name": base_name,
+            "group_kind": group_kind,
+            "view_label": lbl_2,
+            "view_order": 2,
+            "total_views": 2,
+            "rationale": "Split into 2 single-perspective views.",
+        }
+        if orig_kind != "character"
+        else {}
+    )
+
     # Update original asset in place as View 1 (resetting image/QA so fresh single-view renders cleanly)
     primary = db.update_asset(
         asset_id,
@@ -1179,6 +1673,7 @@ Split this cleanly into TWO separate single-perspective assets (`view_1` and `vi
         media_id=None,
         qa_status="pending",
         qa_report_json="{}",
+        view_group_json=json.dumps(vg_1),
         approved=0,
     )
     assert primary is not None
@@ -1190,6 +1685,7 @@ Split this cleanly into TWO separate single-perspective assets (`view_1` and `vi
         name=split.view_2.name.strip(),
         description=split.view_2.description.strip(),
         visual_prompt=split.view_2.visual_prompt.strip(),
+        view_group=vg_2,
     )
 
     # Link secondary asset cleanly to any scenes that referenced the original asset (respecting Omni's 5-asset cap)

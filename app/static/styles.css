@@ -1516,6 +1516,26 @@ html, body {
   border-bottom: 1px solid var(--border-hairline);
 }
 
+.multi-view-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  background: var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.multi-view-count-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .char-view-slot {
   position: relative;
   aspect-ratio: 4 / 3;
