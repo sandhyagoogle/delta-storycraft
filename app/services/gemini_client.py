@@ -405,15 +405,17 @@ class GeminiService:
         voice: str = "Charon",
         style: str = "Warm, clear, unhurried documentary storyteller",
     ) -> tuple[bytes, str]:
-        """Generate locked-voice WAV narration via Gemini 3.8 Flash TTS."""
+        """Generate locked-voice WAV narration via Gemini 3.8 Flash TTS (with normalized expressive vocal tags)."""
+        from app.services.prompt_compiler import normalize_tts_markup_tags
+
         settings = get_settings()
+        clean_narration = normalize_tts_markup_tags(narration_text.strip())
 
         # On GCP Vertex AI, Gemini 3.8 Flash TTS runs on models.generate_content (vertexai=True)
         # Pass style via Part.speech_metadata (NOT concatenated into Part.text!) so the style
         # direction is never spoken aloud before the narration.
         if settings.resolved_auth_mode == "vertex":
             client = self._vertex_models_client(timeout_sec=180)
-            clean_narration = narration_text.strip()
             clean_style = (style or "").strip()
             part_kwargs: dict[str, Any] = {"text": clean_narration}
             if clean_style:
@@ -429,7 +431,7 @@ class GeminiService:
             )
             tts_attempts: list[tuple[str, Any]] = [(MODEL_TTS, tts_content)]
             if MODEL_TTS_FALLBACK and MODEL_TTS_FALLBACK != MODEL_TTS:
-                fb_prompt = f"Speak with this emotional delivery ({clean_style}): {narration_text}" if clean_style else narration_text
+                fb_prompt = f"Speak with this emotional delivery ({clean_style}): {clean_narration}" if clean_style else clean_narration
                 tts_attempts.append((MODEL_TTS_FALLBACK, fb_prompt))
 
             last_tts_exc: Exception | None = None
@@ -471,7 +473,7 @@ class GeminiService:
                         "content": [
                             {
                                 "type": "text",
-                                "text": narration_text,
+                                "text": clean_narration,
                                 "annotations": [
                                     {
                                         "type": "speech_metadata",

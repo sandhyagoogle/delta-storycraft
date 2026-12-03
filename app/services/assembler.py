@@ -16,7 +16,11 @@ import av
 from PIL import Image, ImageDraw, ImageFont
 
 from app.db import db
-from app.services.prompt_compiler import extract_character_dialogue_lines, resolve_scene_audio_mode
+from app.services.prompt_compiler import (
+    extract_character_dialogue_lines,
+    resolve_scene_audio_mode,
+    strip_vocal_markup_tags,
+)
 from app.services.storage import get_media_storage
 
 logger = logging.getLogger("storycraft.assembler")
@@ -45,11 +49,11 @@ def build_srt_text(scenes: list[dict[str, Any]], crossfade_sec: float = 0.0) -> 
         eff_mode = resolve_scene_audio_mode(sc)
         text = ""
         if eff_mode == "narration":
-            text = (sc.get("narration_text") or "").strip()
+            text = strip_vocal_markup_tags((sc.get("narration_text") or "").strip())
         elif eff_mode == "dialogue":
             dial_lines = extract_character_dialogue_lines(sc.get("action_prompt") or "")
             if dial_lines:
-                text = " ".join(dial_lines)
+                text = strip_vocal_markup_tags(" ".join(dial_lines))
         start_t = cursor
         end_t = max(start_t + 0.5, start_t + dur - 0.15)
         if text:

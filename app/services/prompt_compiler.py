@@ -209,6 +209,65 @@ TTS_BREATH_TAIL_SEC = 0.55
 NARRATION_EST_WPS = 1.95
 MAX_SAFE_SPOKEN_SEC = round(MAX_CLIP_DURATION_SEC - TTS_LEAD_IN_SEC - 0.35, 1)  # 14.4s inside 15s max Omni clip
 
+# Empirically verified Gemini 3.8 Flash TTS / 2.5 Pro TTS inline vocal tags (STRICTLY angle brackets <...>)
+_VOCAL_TAG_TOKENS = (
+    r"short\s+pause|medium\s+pause|long\s+pause|pause|"
+    r"breath|sigh|gasp|chuckle|laughing|laugh|whispering|whispers|cough|throat-?clearing"
+)
+VERIFIED_ANGLE_VOCAL_TAG_RE = re.compile(rf"<\s*(?:{_VOCAL_TAG_TOKENS})\s*>", re.IGNORECASE)
+SQUARE_VOCAL_TAG_RE = re.compile(rf"\[\s*({_VOCAL_TAG_TOKENS})\s*\]", re.IGNORECASE)
+_ANY_VOCAL_TAG_RE = re.compile(rf"(?:<\s*(?:{_VOCAL_TAG_TOKENS})\s*>|\[\s*(?:{_VOCAL_TAG_TOKENS})\s*\])", re.IGNORECASE)
+
+_CANONICAL_TTS_TAG_MAP = {
+    "pause": "short pause",
+    "medium pause": "short pause",
+    "whispers": "whispering",
+    "laughing": "laugh",
+    "throat clearing": "throat-clearing",
+}
+
+
+def strip_vocal_markup_tags(text: str) -> str:
+    """Strip inline TTS vocal tags (<short pause>, <sigh>, <whispering>, etc.) for clean SRT captions, word counts, and Omni prompts."""
+    if not text:
+        return ""
+    cleaned = _ANY_VOCAL_TAG_RE.sub(" ", text)
+    cleaned = re.sub(r"\s+([.,!?;:])", r"\1", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def normalize_tts_markup_tags(text: str) -> str:
+    """Normalize inline vocal cues to verified Gemini TTS angle-bracket syntax so tags are performed natively and NEVER spoken aloud."""
+    if not text:
+        return ""
+
+    def _canon(raw_token: str) -> str:
+        key = re.sub(r"\s+", " ", raw_token.strip().lower())
+        key = _CANONICAL_TTS_TAG_MAP.get(key, key)
+        return f"<{key}>"
+
+    out = SQUARE_VOCAL_TAG_RE.sub(lambda m: _canon(m.group(1)), text)
+    out = VERIFIED_ANGLE_VOCAL_TAG_RE.sub(lambda m: _canon(m.group(0)[1:-1]), out)
+    # Prevent adjacent back-to-back tags without intervening speech/punctuation
+    out = re.sub(r"(?:<[^<>]+>\s*){2,}", lambda m: re.findall(r"<[^<>]+>", m.group(0))[0] + " ", out)
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def estimate_vocal_tag_pause_sec(text: str) -> float:
+    """Estimate real elapsed seconds added by inline vocal pause/breath tags (<short pause>, <long pause>, <sigh>, etc.)."""
+    if not text:
+        return 0.0
+    total = 0.0
+    for m in _ANY_VOCAL_TAG_RE.finditer(text):
+        tok = re.sub(r"\s+", " ", m.group(0)[1:-1].strip().lower())
+        if "long pause" in tok:
+            total += 1.0
+        elif tok in ("whispering", "whispers"):
+            total += 0.1
+        else:
+            total += 0.45
+    return round(total, 2)
+
 
 def compute_recommended_duration(
     narration_text: str,
@@ -216,15 +275,17 @@ def compute_recommended_duration(
     buffer_sec: float = TTS_LEAD_IN_SEC + TTS_BREATH_TAIL_SEC,
     action_prompt: str = "",
 ) -> int:
-    """Audio-first duration sizing: clamp measured TTS (or narration/dialogue word estimate) to Omni's 3s-15s range."""
+    """Audio-first duration sizing: clamp measured TTS (or narration/dialogue word + pause estimate) to Omni's 3s-15s range."""
     if tts_duration_sec is not None and tts_duration_sec > 0:
         raw = math.ceil(tts_duration_sec + buffer_sec)
     else:
-        narr_words = len(re.findall(r"\S+", narration_text or ""))
+        spoken_narr = strip_vocal_markup_tags(narration_text or "")
+        narr_words = len(re.findall(r"\S+", spoken_narr))
+        tag_pause_sec = estimate_vocal_tag_pause_sec(narration_text or "")
         dialogue_lines = extract_character_dialogue_lines(action_prompt or "")
-        dial_words = sum(len(re.findall(r"\S+", ln)) for ln in dialogue_lines)
+        dial_words = sum(len(re.findall(r"\S+", strip_vocal_markup_tags(ln))) for ln in dialogue_lines)
         if narr_words > 0 or dial_words > 0:
-            est_narr = (narr_words / NARRATION_EST_WPS + buffer_sec) if narr_words > 0 else 0.0
+            est_narr = (narr_words / NARRATION_EST_WPS + tag_pause_sec + buffer_sec) if narr_words > 0 else 0.0
             turn_pause = 0.45 * max(0, len(dialogue_lines) - 1)
             est_dial = (dial_words / NARRATION_EST_WPS + turn_pause + 1.4) if dial_words > 0 else 0.0
             raw = math.ceil(max(est_narr, est_dial))
@@ -241,10 +302,12 @@ def evaluate_narration_fit(
     has_video: bool = False,
 ) -> dict[str, Any]:
     """Evaluate whether a scene's off-screen narration fits cleanly inside its video duration (and Omni's 15s ceiling)."""
-    clean = (narration_text or "").strip()
-    words = len(re.findall(r"\S+", clean))
+    raw_clean = (narration_text or "").strip()
+    spoken_clean = strip_vocal_markup_tags(raw_clean)
+    words = len(re.findall(r"\S+", spoken_clean))
+    tag_pause_sec = estimate_vocal_tag_pause_sec(raw_clean)
     clip_dur = max(MIN_CLIP_DURATION_SEC, min(MAX_CLIP_DURATION_SEC, int(duration_sec or 10)))
-    if not clean:
+    if not spoken_clean:
         return {
             "status": "empty",
             "word_count": 0,
@@ -261,7 +324,7 @@ def evaluate_narration_fit(
             "max_recommended_words": max(5, int((clip_dur - 0.8) * NARRATION_EST_WPS)),
         }
 
-    estimated_sec = round(words / NARRATION_EST_WPS, 1)
+    estimated_sec = round(words / NARRATION_EST_WPS + tag_pause_sec, 1)
     measured_sec = round(float(tts_duration_sec), 2) if (tts_duration_sec is not None and float(tts_duration_sec) > 0) else None
     effective_audio_sec = measured_sec if measured_sec is not None else estimated_sec
     effective_limit_sec = clip_dur if has_video else MAX_CLIP_DURATION_SEC
@@ -269,7 +332,7 @@ def evaluate_narration_fit(
     overflow_sec = round(max(0.0, effective_audio_sec - max_spoken_sec), 2)
     exceeds_max_clip = bool(effective_audio_sec > MAX_SAFE_SPOKEN_SEC)
     exceeds_rendered_clip = bool(has_video and effective_audio_sec > (clip_dur - 0.45))
-    recommended_clip_sec = compute_recommended_duration(clean, tts_duration_sec=measured_sec)
+    recommended_clip_sec = compute_recommended_duration(raw_clean, tts_duration_sec=measured_sec)
 
     if exceeds_max_clip or exceeds_rendered_clip or overflow_sec > 0.0:
         status = "overflow"
@@ -1059,10 +1122,11 @@ def compile_scene_prompt(
         shot_section.append(blk)
 
     if embed_narration_in_omni:
+        omni_narr_text = strip_vocal_markup_tags(narration_text)
         shot_section.append(
             "- Off-screen narrator voiceover overlay (VOICE ONLY — narrator NEVER appears on screen; keep on-screen "
             f'characters\' mouths closed unless speaking their own explicit dialogue): Spoken over the visuals using '
-            f'@Narrator {narrator_voice} ({narrator_acoustics}): "{narration_text}"'
+            f'@Narrator {narrator_voice} ({narrator_acoustics}): "{omni_narr_text}"'
         )
 
     on_screen = sanitize_prompt_text(scene.get("on_screen_text") or "")

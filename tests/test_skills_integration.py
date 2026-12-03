@@ -79,7 +79,7 @@ def _sample_png() -> bytes:
 
 def test_all_gemini_adapted_skills_and_playbooks_loaded():
     summary = list_active_skills()
-    assert len(summary["core"]) == len(CORE_SKILLS) == 20
+    assert len(summary["core"]) == len(CORE_SKILLS) == 21
     assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 11
     assert all(s["loaded"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
     assert all(p["loaded"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
@@ -115,6 +115,7 @@ def test_all_gemini_adapted_skills_and_playbooks_loaded():
     assert "Story-Matched Narrator & Character Voice Casting" in planner_ctx
     assert "Character Acting & Physicality Direction" in planner_ctx
     assert "Character Dialogue Voice References & Off-Screen Narration Overlay" in planner_ctx
+    assert "Spoken Dialogue, Expressive Voiceover & Vocal Micro-Expression Craft" in planner_ctx
     assert "Responsible AI Prompt Craft" in planner_ctx
     assert "Trademark Character & IP Replacement" in planner_ctx
 
@@ -170,7 +171,7 @@ def test_asset_foundry_applies_nano_banana_location_and_prop_skill_directives():
 def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_skills_studio: Path):
     with TestClient(app) as client:
         health = client.get("/api/health").json()
-        assert len(health["skills"]["core"]) == 20
+        assert len(health["skills"]["core"]) == 21
         assert len(health["skills"]["playbooks"]) == 11
         assert health["models"]["music"] == "lyria-3-pro-preview"
 
@@ -3238,6 +3239,99 @@ def test_pre_generation_multiview_analysis_grouping_and_backup_restore(isolated_
             assert sym in app_js
         for cls in (".multi-view-grid-3", ".multi-view-count-chip"):
             assert cls in styles_css
+
+
+def test_spoken_dialogue_performance_skill_tags_srt_and_timing():
+    """Verify spoken-dialogue-performance skill loading, angle-bracket TTS tag normalization, pause-aware timing, clean SRT captions, and Omni tag stripping."""
+    from app.services.assembler import build_srt_text
+    from app.services.planner import BlueprintSceneItem
+    from app.services.prompt_compiler import (
+        compile_scene_prompt,
+        compute_recommended_duration,
+        estimate_vocal_tag_pause_sec,
+        evaluate_narration_fit,
+        normalize_tts_markup_tags,
+        strip_vocal_markup_tags,
+    )
+    from app.services.skill_registry import (
+        get_planner_skill_digest,
+        get_spoken_dialogue_skill_text,
+        get_style_suggestion_skill_ids,
+    )
+
+    skill_txt = get_spoken_dialogue_skill_text()
+    assert "<short pause>" in skill_txt
+    assert "<sigh>" in skill_txt
+    assert "Breath Units" in skill_txt
+    assert "spoken-dialogue-performance" in get_style_suggestion_skill_ids("audio")
+    assert "Spoken Dialogue" in get_planner_skill_digest("science_fiction")
+
+    # Square-bracket tags get normalized to empirically verified angle-bracket tags & adjacent tags collapse
+    norm = normalize_tts_markup_tags(
+        "[whispering] Out past Kepler... [short pause] [sigh] Helios-Nine drifts alone. [long pause] Forgotten."
+    )
+    assert "<whispering>" in norm
+    assert "<short pause>" in norm
+    assert "<long pause>" in norm
+    assert "[" not in norm and "]" not in norm
+    assert "<short pause> <sigh>" not in norm  # adjacent tags collapsed safely
+
+    # Spoken-only stripping preserves clean punctuation and drops markup tags completely
+    sample_narr = "Out past Kepler... <short pause> Helios-Nine drifts alone. <sigh> Silent. <long pause> Forgotten."
+    stripped = strip_vocal_markup_tags(sample_narr)
+    assert stripped == "Out past Kepler... Helios-Nine drifts alone. Silent. Forgotten."
+
+    # Timing accounts for spoken words (8 words) PLUS real pause seconds (+0.45 + 0.45 + 1.0 = 1.9s)
+    assert abs(estimate_vocal_tag_pause_sec(sample_narr) - 1.9) < 1e-6
+    fit = evaluate_narration_fit(sample_narr, duration_sec=10)
+    assert fit["word_count"] == 8
+    assert fit["estimated_sec"] > round(8 / 1.95, 1) + 1.5
+    assert compute_recommended_duration(sample_narr) >= 7
+
+    # SRT subtitles MUST strip vocal tags cleanly
+    srt = build_srt_text([{"duration_sec": 9, "audio_mode": "narration", "narration_text": sample_narr}])
+    assert "<short pause>" not in srt and "<sigh>" not in srt and "<long pause>" not in srt
+    assert "Out past Kepler... Helios-Nine drifts alone. Silent. Forgotten." in srt
+
+    # Native Omni fallback mode strips <...> tags so Omni never reads XML-like tags aloud
+    proj = {
+        "id": "p1",
+        "title": "Helios",
+        "pacing_template": "science_fiction",
+        "narrator_voice": "Enceladus",
+        "narrator_style": "Hushed awe",
+        "style_guide": {},
+        "style_config": {"audio": {"narration_mode": "native_omni", "voice": "Enceladus", "prompt": "Hushed awe"}},
+    }
+    scene = {
+        "id": "s1",
+        "scene_index": 1,
+        "title": "Vigil",
+        "audio_mode": "narration",
+        "duration_sec": 9,
+        "narration_text": sample_narr,
+        "narration_delivery": "Hushed close-mic wonder with subtle quiver",
+        "action_prompt": "SEQUENCE: Single take. Shot 1 [0-9s]: Start frame: Station drifts. Action: Slow orbit. Ends on: Quiet.",
+        "audio_prompt": "Low hull hum.",
+        "asset_ids": [],
+    }
+    compiled = compile_scene_prompt(proj, scene, None, [], [])
+    assert "<short pause>" not in compiled.compiled_prompt
+    assert "<sigh>" not in compiled.compiled_prompt
+    assert "Helios-Nine drifts alone." in compiled.compiled_prompt
+
+    # BlueprintSceneItem carries per-scene narration_delivery
+    item = BlueprintSceneItem(
+        title="Vigil",
+        beat_summary="Opening orbital drift.",
+        narration_text=sample_narr,
+        narration_delivery="Hushed close-mic wonder with faint vocal tremor",
+        action_prompt="SEQUENCE: Single take.",
+        audio_prompt="Quiet hum.",
+        asset_names=[],
+    )
+    assert "tremor" in item.narration_delivery
+
 
 
 

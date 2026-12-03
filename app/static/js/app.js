@@ -1999,7 +1999,10 @@ function openEditSceneModal(projectId, scene) {
     value: scene.on_screen_text || "",
     placeholder: "Optional on-screen card (e.g., France, 1782)",
   });
-  const narrInp = el("textarea", { value: scene.narration_text || "" });
+  const narrInp = el("textarea", {
+    value: scene.narration_text || "",
+    placeholder: "Write for the ear (breath units, ..., —) + optional tags: <short pause> <long pause> <breath> <sigh> <gasp> <whispering>",
+  });
   const actionInp = el("textarea", { value: scene.action_prompt || "" });
   const audioInp = el("input", { type: "text", value: scene.audio_prompt || "" });
 
@@ -3109,7 +3112,7 @@ function buildStage2StylesView() {
               { role: "Voice Casting & Delivery Direction", model: m.planner, detail: "Selects from all 30 Gemini TTS voices." },
               { role: "Narrator Voice Synthesis", model: m.tts, detail: "3.8-gen Studio TTS with native SpeechMetadata emotion control & automatic gemini-2.5-pro-tts fallback." },
             ],
-            skillIds: ["narrator-voice-casting", "voice-dialogue-and-narration", "music-lipsync-timing"],
+            skillIds: ["narrator-voice-casting", "spoken-dialogue-performance", "voice-dialogue-and-narration", "music-lipsync-timing"],
             playbookId: project.pacing_template,
             facts: [
               ["Active Voice", currentVoice],
@@ -6259,7 +6262,7 @@ function buildStage4ScenesDirectorView() {
       models: [
         { role: "Voiceover Synthesis", model: m.tts, detail: "Generates crisp PCM/WAV audio using SpeechMetadata(style=...) so vocal direction is never spoken aloud." },
       ],
-      skillIds: ["narrator-voice-casting"],
+      skillIds: ["narrator-voice-casting", "spoken-dialogue-performance"],
       playbookId: project.pacing_template,
       steps: [
         `Sends the scene narration transcript verbatim with locked voice '${project.narrator_voice || "Charon"}'.`,
@@ -7009,7 +7012,10 @@ function buildStage4ScenesDirectorView() {
 
   // Progressive disclosure drawers (hidden by default!)
   const durInp = el("input", { type: "number", min: "3", max: "15", value: String(scene.duration_sec || 10) });
-  const narrInp = el("textarea", { value: scene.narration_text || "" });
+  const narrInp = el("textarea", {
+    value: scene.narration_text || "",
+    placeholder: "Write for the ear (breath units, ..., —) + optional tags: <short pause> <long pause> <breath> <sigh> <gasp> <whispering>",
+  });
   const actionInp = el("textarea", {
     value: scene.action_prompt || "",
     placeholder: "SEQUENCE: ...\nShot 1 [0-4s]: Start frame: ... Action: ... Ends on: ...",
@@ -7093,7 +7099,7 @@ function buildStage4ScenesDirectorView() {
                 { role: "Script Writer", model: m.planner, detail: "Drafted or adapted spoken narration sized to the playbook's words-per-10s cadence." },
                 { role: "Video Voiceover & TTS Sizer", model: m.video, detail: "Layers off-screen narration over visuals without putting a narrator in frame; TTS measures clip timing." },
               ],
-              skillIds: ["voice-dialogue-and-narration", "narrator-voice-casting"],
+              skillIds: ["voice-dialogue-and-narration", "spoken-dialogue-performance", "narrator-voice-casting"],
               playbookId: project.pacing_template,
               steps: [
                 "Compiles into REFERENCES + EACH SHOT + SOUND as an explicit off-screen narrator voiceover overlay.",

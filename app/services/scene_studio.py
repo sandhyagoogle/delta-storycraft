@@ -380,11 +380,13 @@ def tighten_scene_narration(
     if not project or not scene or scene["project_id"] != project_id:
         raise ValueError("Project or scene not found.")
 
-    orig_text = (scene.get("narration_text") or "").strip()
+    from app.services.prompt_compiler import normalize_tts_markup_tags, strip_vocal_markup_tags
+
+    orig_text = normalize_tts_markup_tags((scene.get("narration_text") or "").strip())
     if not orig_text:
         raise ValueError("This scene has no narration text to tighten.")
 
-    old_words = len(orig_text.split())
+    old_words = len(strip_vocal_markup_tags(orig_text).split())
     if target_duration_sec is not None:
         clip_cap = max(3, min(MAX_CLIP_DURATION_SEC, int(target_duration_sec)))
     elif scene.get("video_media_id") and int(scene.get("duration_sec") or 0) > 0:
@@ -398,9 +400,9 @@ def tighten_scene_narration(
     measured_tts = float(scene.get("tts_duration_sec") or 0.0)
     if measured_tts > 1.0 and old_words >= 4:
         observed_wps = max(1.2, min(2.4, old_words / measured_tts))
-        max_words = max(5, min(21, int(safe_spoken_sec * observed_wps * 0.92)))
+        max_words = max(5, min(20, int(safe_spoken_sec * observed_wps * 0.92)))
     else:
-        max_words = max(5, min(21, int(safe_spoken_sec * 1.65)))
+        max_words = max(5, min(20, int(safe_spoken_sec * 1.65)))
     if old_words > max_words:
         target_words = max_words
     else:
@@ -408,7 +410,7 @@ def tighten_scene_narration(
         target_words = max(5, int(round(old_words * 0.76)))
 
     if get_settings().is_mock_mode:
-        words = orig_text.split()
+        words = strip_vocal_markup_tags(orig_text).split()
         tightened = " ".join(words[:target_words]).rstrip(",;:-")
         if tightened and tightened[-1] not in ".!?":
             tightened += "."
@@ -420,13 +422,13 @@ Film Title: {project.get('title', 'Untitled Film')}
 Scene {scene.get('scene_index', 1)}: {scene.get('title', '')}
 Visual Beat: {scene.get('beat_summary', '')}
 Narrator Vocal Delivery / Emotion: {delivery_hint}
-Original Narration ({old_words} words, currently too long for a {clip_cap}s clip):
+Original Narration ({old_words} spoken words, currently too long for a {clip_cap}s clip):
 "{orig_text}"
 
 STRICT RULES:
-1. Rewrite into AT MOST {target_words} crisp, evocative spoken words (aim for {max(5, target_words - 3)}–{target_words} words).
-2. Preserve the core story meaning, emotional resonance, and rhythm — do NOT truncate awkwardly mid-thought.
-3. Write clean, natural spoken prose (zero stage directions, zero brackets, zero speaker prefixes)."""
+1. Rewrite into AT MOST {target_words} crisp, emotionally spoken words (aim for {max(5, target_words - 3)}–{target_words} spoken words, excluding inline tags).
+2. Write for the ear & lungs (short breath units, contractions, ellipses `...`, em-dashes `—`, and at most 1–2 verified angle-bracket vocal cues like `<short pause>`, `<breath>`, or `<sigh>`) — NEVER use square brackets `[...]` or speaker prefixes.
+3. Preserve the core story meaning, subtext, and emotional cadence — do NOT revert to flat textbook prose or truncate mid-thought."""
         res = gemini_service.generate_structured(
             prompt,
             TightenedNarrationResponse,
@@ -434,15 +436,15 @@ STRICT RULES:
             fast=True,
             thinking_level="MINIMAL",
         )
-        tightened = (res.narration_text or "").strip().strip('"').strip()
+        tightened = normalize_tts_markup_tags((res.narration_text or "").strip().strip('"').strip())
         # Safety word cap if the model slightly overshot
-        t_words = tightened.split()
-        if len(t_words) > target_words + 2:
-            tightened = " ".join(t_words[:target_words]).rstrip(",;:-")
+        t_spoken = strip_vocal_markup_tags(tightened).split()
+        if len(t_spoken) > target_words + 2:
+            tightened = " ".join(t_spoken[:target_words]).rstrip(",;:-")
             if tightened and tightened[-1] not in ".!?":
                 tightened += "."
 
-    new_words = len(tightened.split())
+    new_words = len(strip_vocal_markup_tags(tightened).split())
     db.update_scene(
         scene_id,
         narration_text=tightened,

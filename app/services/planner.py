@@ -18,7 +18,9 @@ from app.services.prompt_compiler import (
     compile_scene_prompt,
     compile_temporal_style_video_prompt,
     compute_recommended_duration,
+    normalize_tts_markup_tags,
     sanitize_continuous_temporal_style,
+    strip_vocal_markup_tags,
 )
 from app.services.skill_registry import (
     get_character_acting_skill_text,
@@ -143,11 +145,20 @@ class BlueprintSceneItem(BaseModel):
     beat_summary: str
     narration_text: str = Field(
         description=(
-            "Exact off-screen narrator voiceover line: 12-19 crisp spoken words (STRICT MAXIMUM 21 words so expressive "
-            "storytelling always fits comfortably inside a 10-14s video clip). Leave EMPTY ('') on any scene where an "
-            "on-screen character or on-camera Host speaks dialogue so their lip-synced voice shines cleanly without "
-            "off-screen narration talking over them."
+            "Spoken-for-the-ear off-screen narrator voiceover line (10-19 spoken words; STRICT MAX 20 spoken words "
+            "excluding inline tags). Write in natural breath units with contractions, staccato/legato contrast, ellipses (...), "
+            "em-dashes (—), and 1-3 optional verified angle-bracket vocal cues (<short pause>, <long pause>, <breath>, <sigh>, "
+            "<gasp>, <chuckle>, <whispering>) — NEVER square brackets [like this], NEVER flat literary prose. "
+            "Leave EMPTY ('') on dialogue or music_action scenes."
         )
+    )
+    narration_delivery: str = Field(
+        default="",
+        description=(
+            "Per-scene physical vocal delivery & emotion cue for Gemini 3.8 Flash TTS SpeechMetadata.style "
+            "(e.g. 'Hushed close-mic wonder with a faint weary quiver, unhurried breathy cadence' or "
+            "'Voice trembling softly, tight throat, fragile slow pace'). Leave empty if narration_text is empty."
+        ),
     )
     on_screen_text: str = Field(default="", description="Optional 1-5 word date/title card or empty string.")
     action_prompt: str = Field(
@@ -484,36 +495,41 @@ MAX_BLUEPRINT_NARRATION_WORDS = 21
 
 
 def _enforce_blueprint_narration_budgets(bp: dict[str, Any]) -> dict[str, Any]:
-    """Ensure every freshly planned scene's narration_text fits comfortably within Omni's 15s clip ceiling (<= 21 words)."""
+    """Ensure every freshly planned scene's narration_text fits comfortably within Omni's 15s clip ceiling (<= 21 spoken words)."""
     scenes = [dict(sc) for sc in (bp.get("scenes") or [])]
     over_budget: list[tuple[int, dict[str, Any], int]] = []
     for idx, sc in enumerate(scenes):
-        txt = (sc.get("narration_text") or "").strip()
-        wc = len(txt.split())
+        txt = normalize_tts_markup_tags((sc.get("narration_text") or "").strip())
+        scenes[idx]["narration_text"] = txt
+        wc = len(strip_vocal_markup_tags(txt).split())
         if wc > MAX_BLUEPRINT_NARRATION_WORDS:
             over_budget.append((idx, sc, wc))
 
     if not over_budget:
-        return bp
+        return {**bp, "scenes": scenes}
+
+    def _safe_trim_spoken(raw_text: str, limit: int) -> str:
+        spoken_only = strip_vocal_markup_tags(raw_text)
+        words = spoken_only.split()[:limit]
+        tight = " ".join(words).rstrip(",;:-")
+        if tight and tight[-1] not in ".!?":
+            tight += "."
+        return tight
 
     if get_settings().is_mock_mode:
         for idx, sc, _wc in over_budget:
-            words = (sc.get("narration_text") or "").strip().split()[: MAX_BLUEPRINT_NARRATION_WORDS - 1]
-            tight = " ".join(words).rstrip(",;:-")
-            if tight and tight[-1] not in ".!?":
-                tight += "."
-            scenes[idx]["narration_text"] = tight
+            scenes[idx]["narration_text"] = _safe_trim_spoken(sc.get("narration_text") or "", MAX_BLUEPRINT_NARRATION_WORDS - 1)
         return {**bp, "scenes": scenes}
 
     try:
         items_block = "\n".join(
-            f"- Scene {idx + 1} ({sc.get('title', '')}, currently {wc} words): \"{(sc.get('narration_text') or '').strip()}\""
+            f"- Scene {idx + 1} ({sc.get('title', '')}, currently {wc} spoken words): \"{(sc.get('narration_text') or '').strip()}\""
             for idx, sc, wc in over_budget
         )
         prompt = f"""You are a film script editor tightening overly long scene voiceovers so every scene fits comfortably inside a 10-14 second video clip on the first try.
 
-Rewrite ONLY the scenes listed below into 12-19 crisp, evocative spoken words each (STRICT MAXIMUM 20 WORDS per scene).
-Preserve the exact story facts, emotional arc, and natural storytelling rhythm — never truncate awkwardly mid-thought. Zero brackets or stage directions.
+Rewrite ONLY the scenes listed below into 10-18 crisp, emotionally spoken words each (STRICT MAXIMUM 20 spoken words per scene, excluding inline angle-bracket tags).
+Preserve spoken-for-the-ear breath units, ellipses (...), em-dashes (—), and up to 1-2 verified angle-bracket vocal cues (<short pause>, <breath>, <sigh>, <gasp>, <whispering>) — NEVER use square brackets [like this], NEVER revert to flat literary prose.
 
 Scenes to tighten:
 {items_block}"""
@@ -524,30 +540,22 @@ Scenes to tighten:
             fast=True,
             thinking_level="MINIMAL",
         )
-        by_idx = {int(item.scene_index): (item.narration_text or "").strip().strip('"').strip() for item in res.scenes}
+        by_idx = {
+            int(item.scene_index): normalize_tts_markup_tags((item.narration_text or "").strip().strip('"').strip())
+            for item in res.scenes
+        }
         for idx, sc, _wc in over_budget:
             rewritten = by_idx.get(idx + 1, "")
             if rewritten:
-                w = rewritten.split()
-                if len(w) > MAX_BLUEPRINT_NARRATION_WORDS:
-                    rewritten = " ".join(w[: MAX_BLUEPRINT_NARRATION_WORDS - 1]).rstrip(",;:-")
-                    if rewritten and rewritten[-1] not in ".!?":
-                        rewritten += "."
+                if len(strip_vocal_markup_tags(rewritten).split()) > MAX_BLUEPRINT_NARRATION_WORDS:
+                    rewritten = _safe_trim_spoken(rewritten, MAX_BLUEPRINT_NARRATION_WORDS - 1)
                 scenes[idx]["narration_text"] = rewritten
             else:
-                w = (sc.get("narration_text") or "").strip().split()[: MAX_BLUEPRINT_NARRATION_WORDS - 1]
-                tight = " ".join(w).rstrip(",;:-")
-                if tight and tight[-1] not in ".!?":
-                    tight += "."
-                scenes[idx]["narration_text"] = tight
+                scenes[idx]["narration_text"] = _safe_trim_spoken(sc.get("narration_text") or "", MAX_BLUEPRINT_NARRATION_WORDS - 1)
     except Exception as exc:
         logger.warning("Post-blueprint narration budget pass fell back to local trim: %s", exc)
         for idx, sc, _wc in over_budget:
-            w = (sc.get("narration_text") or "").strip().split()[: MAX_BLUEPRINT_NARRATION_WORDS - 1]
-            tight = " ".join(w).rstrip(",;:-")
-            if tight and tight[-1] not in ".!?":
-                tight += "."
-            scenes[idx]["narration_text"] = tight
+            scenes[idx]["narration_text"] = _safe_trim_spoken(sc.get("narration_text") or "", MAX_BLUEPRINT_NARRATION_WORDS - 1)
 
     return {**bp, "scenes": scenes}
 
@@ -609,8 +617,8 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
 - STRICT ONE PERSPECTIVE PER ASSET (SPLIT MULTI-VIEW NEEDS): NEVER combine two perspectives into one asset (e.g., NO airplane exterior + cutaway cabin interior in the same asset, NO split-screen, NO picture-in-picture inset, NO 4-angle character turnaround sheet). Whenever scenes require two perspectives of the same subject (such as a vehicle's exterior AND its passenger cabin interior, or a building's facade AND an interior room), you MUST create TWO separate single-view assets (e.g., 'Commercial Jetliner (Exterior)' in `props` AND 'Commercial Jetliner (Cabin Interior)' in `locations`) and link each scene only to the specific perspective it shoots.
 - Characters MUST follow the Two-Image Flow Character Standard AND Physical Acting Profile (`character-acting-physicality`): write BOTH a dedicated `portrait_prompt` (medium-close upper-chest portrait with generous headroom above hair/hat locking exact facial features, eyes, hair, age, and expression), a dedicated `full_body_prompt` (head-to-toe standing full-body view locking body proportions, posture, full outfit fabrics/colors, footwear, and exclusive visual marker — generated later using the Portrait as a facial identity reference), AND a concrete physical `acting_style` (posture, gait/tempo, signature hand/eye mannerisms, emotional reaction rhythm — observable physical verbs only). Actively weave each character's `acting_style` into how they move, glance, pause, and gesture inside every scene's `action_prompt`. Never use generic tropes like 'wise old king'.
 - NEVER INVENT AN UNREQUESTED VISIBLE NARRATOR: Do NOT create a `"Narrator"` or `"Storyteller Host"` asset in `characters` unless the creator's premise or uploaded script explicitly includes an on-camera Host/presenter (e.g. `[HOST]` lines). Off-screen narration (`narration_text`) is spoken strictly off-screen — never shown visually.
-- STRICT NARRATION WORD BUDGET (NEVER EXCEED CLIP LENGTH): Expressive storytelling runs ~1.7–1.95 words/second, and Gemini Omni clips max out at 15 seconds (13.5s safe spoken window). Keep EVERY scene's `narration_text` to **12–19 crisp words (STRICT MAXIMUM 21 WORDS)** so voiceover ALWAYS finishes comfortably inside the video clip on the first try with breathing room before and after. If a story beat needs more narration, split it into two scenes rather than overloading one scene.
-- ON-SCREEN CHARACTER DIALOGUE (`voice-dialogue-and-narration`): Let characters speak on screen with real lip-sync whenever the story or script calls for dialogue (or an on-camera Host speaks to the audience)! Embed each speaking character's exact quoted dialogue directly inside `action_prompt` (`EACH SHOT`) beside their physical acting beat in clear natural language: e.g., `Juliet lifts the glowing cobalt phial steadily and says in a hushed, resolute voice: "Give it to me, Father. Fear shall not keep us apart." The monk nods solemnly and replies in a low, weathered baritone: "My courier rides to Romeo at once."` Keep turn-taking clean (one speaker at a time, silent reactive listener, <=22 spoken words total per clip) and **leave `narration_text` EMPTY (`""`) on pure character-speaking scenes** so the character's lip-synced voice shines cleanly with zero off-screen narrator overlap.
+- STRICT NARRATION WORD BUDGET & SPOKEN-FOR-THE-EAR CRAFT (`spoken-dialogue-performance` — CRITICAL): NEVER write flat literary textbook prose like `"Deep in the Kepler system, Listening Station Helios-9 drifts in silent vigil above a pale, forgotten world."` Instead write **living spoken performance** in short breath units (3–9 words per phrase) with contractions, staccato/legato contrast, ellipses (`...`), em-dashes (`—`), and **1–3 empirically verified angle-bracket vocal cues** (`<short pause>`, `<long pause>`, `<breath>`, `<sigh>`, `<gasp>`, `<chuckle>`, `<whispering>`) — e.g. `"Out past Kepler... <short pause> Helios-Nine drifts alone. <sigh> Silent. Forgotten."` NEVER use square brackets `[like this]` or parentheses `(sigh)` inside `narration_text`. Pair EVERY narrated scene with a bespoke physical `narration_delivery` cue (e.g. `"Hushed close-mic awe with a faint weary quiver, unhurried breath"` or `"Voice trembling softly, tight throat, fragile slow cadence"`). Keep EVERY scene's `narration_text` to **10–19 spoken words (STRICT MAXIMUM 20 spoken words excluding `<...>` tags)** so pauses and breaths fit comfortably inside a 10–14s video clip.
+- ON-SCREEN CHARACTER DIALOGUE (`voice-dialogue-and-narration` + `spoken-dialogue-performance`): Let characters speak on screen with real lip-sync, subtext, and vocal micro-expressions whenever the story or script calls for dialogue! Embed each speaking character's exact quoted dialogue directly inside `action_prompt` (`EACH SHOT`) wrapped in physical-vocal acting direction (breath catch, vocal quiver, swallowing hard, voice cracking, lowering to a whisper) — NEVER put `<short pause>` tags inside Omni quoted dialogue; instead encode pauses and breaks with `...`, `—`, contractions, and fragments: e.g., `Maya freezes over the receiver, swallows hard, and whispers with a slight quiver in her voice: "Wait... that's not static." She catches a shallow breath and murmurs: "Tell me you hear it too."` Keep turn-taking clean (one speaker at a time, silent reactive listener, <=22 spoken words total per clip) and **leave `narration_text` EMPTY (`""`) on pure character-speaking scenes** so the character's lip-synced voice shines cleanly with zero off-screen narrator overlap.
 - BALANCED PACING WITH MUSIC + ACTION BEATS (`lyria-music-scoring`): Not every scene needs someone talking! Set `audio_mode` intentionally per scene (`dialogue` | `narration` | `music_action` | `ambient_only`). Unless an uploaded script explicitly has dialogue/narration on every beat, include **at least 1–2 pure visual `music_action` scenes** (such as an atmospheric opening reveal, kinetic action/montage beat, or emotional finale) with `narration_text: ""`, zero spoken dialogue, rich physical choreography + crisp diegetic foley, and a fitting `music_cue_hint`. Also write a cohesive film-wide `music_score_prompt` (genre, instruments, BPM, dynamic arc) and `music_rationale` in `style_guide` for Google Flow's Lyria 3 Pro score generator.
 - RESPONSIBLE AI & REJECTION-PROOF PROMPT CRAFT (`rai-safe-prompt-craft` — MANDATORY): Prevent `400 prohibited_content` / `certain prominent individuals` rejections BEFORE generation! Give every human character ordinary, completely original, non-celebrity facial features (never resembling living actors, politicians, or public figures; never use real celebrity likenesses or trademarked logos). Keep all scenes PG-13 and clean (substitute rainwater streaks, soot smudges, scuffed fabric, or tense posture for any injury aftermath). Whenever a story features children/minors or superhero/fantasy archetypes, strongly favor stylized graphic-novel, painterly, or animated craft over raw photorealistic 35mm photography.
 - TRADEMARKED CHARACTER REPLACEMENT (`trademark-original-adaptation` — MANDATORY): Whenever the creator's premise or uploaded script names a copyrighted or trademarked character or mascot (such as Spider-Man, Batman, Superman, Iron Man, Mickey Mouse, Pikachu, Mario, Darth Vader, etc.), **replace them upfront with a completely original, legally distinct fictional character** that preserves the exact story role, personality, humor, and plot beats — give them a fresh original name, fresh non-trademarked color palette, and original costume/gear silhouette with ZERO copyrighted emblems, webbed suits, or studio logos so Step 3 images and Step 4 videos succeed cleanly on the first try!
@@ -862,10 +870,12 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
         )
         scene_music_source = "none" if raw_audio_mode == "ambient_only" else "film_score"
         scene_music_prompt = (sc.get("music_cue_hint") or "").strip()
+        scene_narr_delivery = (sc.get("narration_delivery") or "").strip()[:240] if sc_narr else ""
         created_scene = (
             db.update_scene(
                 created_scene["id"],
                 audio_mode=raw_audio_mode,
+                narration_delivery=scene_narr_delivery,
                 music_source=scene_music_source,
                 music_prompt=scene_music_prompt[:1200],
             )

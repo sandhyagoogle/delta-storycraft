@@ -135,6 +135,12 @@ CORE_SKILLS: dict[str, dict[str, str]] = {
         "stage": "Step 1, Step 2, Step 4 & Step 5 — Google Flow Lyria Music & Action/Dialogue Pacing",
         "source": "StoryCraft 3-Bus Multi-Stem Audio Architecture + Google Flow Lyria 3 Standards",
     },
+    "spoken-dialogue-performance": {
+        "file": "spoken-dialogue-performance.md",
+        "title": "Spoken Dialogue & Emotional Voiceover Craft",
+        "stage": "Step 1, Step 2 & Step 4 — Spoken Dialogue, Breath Units, Pauses & Vocal Micro-Expressions",
+        "source": "Screenwriting & Audio Drama Craft (Mamet, McKee, Documentary Breath Units) + Live Vertex AI Gemini 3.8 TTS Verification",
+    },
 }
 
 PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
@@ -329,6 +335,7 @@ def get_planner_skill_context(template_id: str) -> str:
         get_core_skill_text("narrator-voice-casting"),
         get_core_skill_text("character-acting-physicality"),
         get_core_skill_text("voice-dialogue-and-narration"),
+        get_core_skill_text("spoken-dialogue-performance"),
         get_core_skill_text("rai-safe-prompt-craft"),
         get_core_skill_text("trademark-original-adaptation"),
     ]
@@ -379,6 +386,7 @@ def get_planner_skill_digest(template_id: str) -> str:
         "narrator-voice-casting",
         "character-acting-physicality",
         "voice-dialogue-and-narration",
+        "spoken-dialogue-performance",
         "rai-safe-prompt-craft",
         "trademark-original-adaptation",
         "lyria-music-scoring",
@@ -481,6 +489,10 @@ def get_lyria_music_skill_text() -> str:
     return get_core_skill_text("lyria-music-scoring")
 
 
+def get_spoken_dialogue_skill_text() -> str:
+    return get_core_skill_text("spoken-dialogue-performance")
+
+
 STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
     "visual": [
         "story-style-inspiration",
@@ -497,6 +509,7 @@ STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
     ],
     "audio": [
         "narrator-voice-casting",
+        "spoken-dialogue-performance",
         "music-lipsync-timing",
     ],
     "music": [
@@ -511,6 +524,7 @@ STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {
         "camera-direction",
         "causal-physics-world-lock",
         "narrator-voice-casting",
+        "spoken-dialogue-performance",
         "music-lipsync-timing",
         "lyria-music-scoring",
         "rai-safe-prompt-craft",
