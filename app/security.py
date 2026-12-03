@@ -544,12 +544,32 @@ def require_authenticated_session(request: Request) -> SessionRecord:
     """Enforce valid authenticated server-side session + IAP identity consistency + CSRF token on POST."""
     settings = get_settings()
     iap_email: Optional[str] = None
+    iap_sub: str = ""
     if settings.iap_required:
-        iap_email, _ = resolve_request_user_identity(request)
+        iap_email, iap_sub = resolve_request_user_identity(request)
 
     cookie_val = request.cookies.get(get_session_cookie_name())
     rec = session_store.get_valid(cookie_val)
     if rec is None or not rec.authenticated:
+        # On Cloud Run behind IAP, read-only GET/HEAD /api/media/* requests (e.g. HTML5 <video> HTTP Range
+        # scrubs after a container recycle or scale-out) are already cryptographically authenticated by the
+        # verified ES256 X-Goog-IAP-JWT-Assertion above; all API/state routes still require cookie (+ CSRF).
+        if (
+            settings.iap_required
+            and iap_email
+            and request.method.upper() in ("GET", "HEAD")
+            and request.url.path.startswith("/api/media/")
+        ):
+            now = time.time()
+            return SessionRecord(
+                session_id="iap-verified-readonly",
+                csrf_token="",
+                created_at=now,
+                last_seen_at=now,
+                authenticated=True,
+                user_email=iap_email,
+                user_sub=iap_sub,
+            )
         raise HTTPException(status_code=401, detail="Authentication required. Sign in to unlock StoryCraft.")
 
     if iap_email and normalize_user_email(rec.user_email) != iap_email:

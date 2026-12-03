@@ -26,7 +26,7 @@ from app.services.storage import LocalMediaStorage, get_media_storage
 
 router = APIRouter(tags=["media"])
 
-MEDIA_RANGE_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MB open-ended chunk for fast scrubbing & safe Cloud Run sizing
+MEDIA_RANGE_CHUNK_BYTES = 8 * 1024 * 1024  # 8 MB open-ended chunk for instant clip playback & safe Cloud Run sizing
 MEDIA_MAX_RANGE_BYTES = 16 * 1024 * 1024  # 16 MB safety cap per single HTTP 206 slice (<32 MiB Cloud Run limit)
 MEDIA_STREAM_IO_CHUNK_BYTES = 64 * 1024  # 64 KB disk streaming block size
 _DEFAULT_IMMUTABLE_TS = 1704067200.0  # 2024-01-01T00:00:00Z fallback when media.created_at is absent

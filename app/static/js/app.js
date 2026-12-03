@@ -76,6 +76,8 @@ const state = {
   sseReconnectTimer: null,
   activeJob: null,
   lastJobSignature: "",
+  scrubbingVideo: false,
+  pendingWorkspaceRefresh: false,
 };
 
 async function init() {
@@ -1048,7 +1050,9 @@ function connectEvents(projectId) {
           (document.activeElement.tagName === "TEXTAREA" || document.activeElement.tagName === "INPUT");
         if (sig !== state.lastJobSignature) {
           state.lastJobSignature = sig;
-          if (!userTyping) {
+          if (state.scrubbingVideo) {
+            state.pendingWorkspaceRefresh = true;
+          } else if (!userTyping) {
             renderWorkspace();
           }
         }
@@ -1397,8 +1401,58 @@ function buildStageModelsRow(entries) {
   );
 }
 
+function attachMediaSessionRecovery(mediaEl) {
+  if (!mediaEl || mediaEl.dataset.recoveryAttached === "1") return mediaEl;
+  mediaEl.dataset.recoveryAttached = "1";
+  let recoveredOnce = false;
+  mediaEl.addEventListener("error", async () => {
+    if (recoveredOnce) return;
+    recoveredOnce = true;
+    const savedTime = Number(mediaEl.currentTime || 0);
+    const wasPlaying = !mediaEl.paused && !mediaEl.ended;
+    const rawSrc = mediaEl.getAttribute("src") || "";
+    if (!rawSrc || !rawSrc.includes("/api/media/")) return;
+    try {
+      const fresh = await apiGet("/api/auth/session");
+      if (fresh && fresh.authenticated) {
+        state.session = fresh;
+        setCsrfToken(fresh.csrf_token);
+        const restorePos = () => {
+          if (savedTime > 0 && Number.isFinite(mediaEl.duration) && mediaEl.duration > 0) {
+            try {
+              mediaEl.currentTime = Math.min(savedTime, mediaEl.duration);
+            } catch (_) {}
+          }
+          if (wasPlaying) {
+            const p = mediaEl.play();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          }
+        };
+        mediaEl.addEventListener("loadedmetadata", restorePos, { once: true });
+        mediaEl.load();
+      }
+    } catch {
+      // ignore
+    }
+  });
+  return mediaEl;
+}
+
 function renderWorkspace() {
   const root = document.getElementById("workspace-view");
+  const prevMediaStates = new Map();
+  if (root) {
+    for (const v of root.querySelectorAll("video[src]")) {
+      const src = v.getAttribute("src") || "";
+      if (src && (v.currentTime > 0.05 || !v.paused)) {
+        prevMediaStates.set(src, {
+          currentTime: Number(v.currentTime || 0),
+          wasPlaying: !v.paused && !v.ended,
+          muted: Boolean(v.muted),
+        });
+      }
+    }
+  }
   clear(root);
 
   if (state.creatingNew || !state.workspace) {
@@ -1440,6 +1494,33 @@ function renderWorkspace() {
     root.appendChild(buildStage4ScenesDirectorView());
   } else {
     root.appendChild(buildStage5FinalFilmView());
+  }
+
+  // Attach automatic session-recovery to every audio/video player and preserve active video playhead across re-renders
+  for (const mediaEl of root.querySelectorAll("video[src], audio[src]")) {
+    attachMediaSessionRecovery(mediaEl);
+    if (mediaEl.tagName === "VIDEO") {
+      const saved = prevMediaStates.get(mediaEl.getAttribute("src") || "");
+      if (saved && saved.currentTime > 0.05) {
+        const applySaved = () => {
+          if (Number.isFinite(mediaEl.duration) && mediaEl.duration > 0) {
+            try {
+              mediaEl.currentTime = Math.min(saved.currentTime, mediaEl.duration);
+            } catch (_) {}
+          }
+          if (saved.wasPlaying) {
+            mediaEl.muted = saved.muted;
+            const p = mediaEl.play();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          }
+        };
+        if (mediaEl.readyState >= 1) {
+          applySaved();
+        } else {
+          mediaEl.addEventListener("loadedmetadata", applySaved, { once: true });
+        }
+      }
+    }
   }
 }
 
@@ -2874,7 +2955,7 @@ function buildStage2StylesView() {
         muted: "true",
         loop: "true",
         playsinline: "true",
-        preload: "metadata",
+        preload: "auto",
       })
     );
     if (visualSt.isBusy) {
@@ -3081,7 +3162,7 @@ function buildStage2StylesView() {
         muted: "true",
         loop: "true",
         playsinline: "true",
-        preload: "metadata",
+        preload: "auto",
       })
     );
     if (temporalSt.isBusy) {
@@ -5268,7 +5349,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
                       muted: "true",
                       loop: "true",
                       playsinline: "true",
-                      preload: "metadata",
+                      preload: "auto",
                     })
                   : null
               )
@@ -6114,6 +6195,12 @@ function buildVideoScrubberBar(videoEl, options = {}) {
   const totalPlannedSec = sceneOffsets.reduce((acc, s) => acc + (Number(s.duration) || 0), 0);
 
   let dragging = false;
+  let wasPlayingBeforeDrag = false;
+  let seekLockTarget = null;
+  let seekLockUntil = 0;
+  let lastIssuedSeekSec = null;
+  let rafSeekId = null;
+  let queuedSliderSec = null;
 
   const getDuration = () => {
     if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
@@ -6164,7 +6251,14 @@ function buildVideoScrubberBar(videoEl, options = {}) {
 
   function syncUI(overrideSec = null) {
     const dur = getDuration();
-    const ct = overrideSec !== null ? overrideSec : Number(videoEl.currentTime || 0);
+    const lockActive =
+      seekLockTarget !== null && (videoEl.seeking || performance.now() < seekLockUntil);
+    const ct =
+      overrideSec !== null
+        ? overrideSec
+        : lockActive
+        ? seekLockTarget
+        : Number(videoEl.currentTime || 0);
     const clamped = dur > 0 ? Math.max(0, Math.min(dur, ct)) : Math.max(0, ct);
     timecodeEl.textContent = `${formatScrubTime(clamped, showTenths)} / ${formatScrubTime(dur, showTenths)}`;
     if (!dragging && dur > 0) {
@@ -6177,7 +6271,7 @@ function buildVideoScrubberBar(videoEl, options = {}) {
     }
   }
 
-  function seekToSeconds(targetSec, { pauseFirst = false } = {}) {
+  function applySeekNow(targetSec, { pauseFirst = false, force = false } = {}) {
     if (pauseFirst && !videoEl.paused) {
       try {
         videoEl.pause();
@@ -6185,6 +6279,13 @@ function buildVideoScrubberBar(videoEl, options = {}) {
     }
     const dur = getDuration();
     const clamped = dur > 0 ? Math.max(0, Math.min(dur, targetSec)) : Math.max(0, targetSec);
+    if (!force && lastIssuedSeekSec !== null && Math.abs(clamped - lastIssuedSeekSec) < 0.015) {
+      syncUI(clamped);
+      return;
+    }
+    lastIssuedSeekSec = clamped;
+    seekLockTarget = clamped;
+    seekLockUntil = performance.now() + 1500;
     if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
       try {
         videoEl.currentTime = clamped;
@@ -6204,11 +6305,66 @@ function buildVideoScrubberBar(videoEl, options = {}) {
     syncUI(clamped);
   }
 
-  function seekFromSlider() {
+  function scheduleSliderSeek() {
     const dur = getDuration();
     if (dur <= 0) return;
-    const targetSec = (Number(rangeInp.value) / 1000) * dur;
-    seekToSeconds(targetSec);
+    queuedSliderSec = (Number(rangeInp.value) / 1000) * dur;
+    syncUI(queuedSliderSec);
+    if (rafSeekId !== null) return;
+    rafSeekId = window.requestAnimationFrame(() => {
+      rafSeekId = null;
+      if (queuedSliderSec !== null) {
+        const target = queuedSliderSec;
+        queuedSliderSec = null;
+        applySeekNow(target);
+      }
+    });
+  }
+
+  function beginDrag() {
+    if (dragging) return;
+    dragging = true;
+    state.scrubbingVideo = true;
+    wasPlayingBeforeDrag = !videoEl.paused && !videoEl.ended;
+    if (wasPlayingBeforeDrag) {
+      try {
+        videoEl.pause();
+      } catch (_) {}
+    }
+    window.addEventListener("pointerup", finishDrag, { once: true });
+    window.addEventListener("pointercancel", finishDrag, { once: true });
+    window.addEventListener("mouseup", finishDrag, { once: true });
+    window.addEventListener("touchend", finishDrag, { once: true });
+  }
+
+  function finishDrag() {
+    if (!dragging) return;
+    dragging = false;
+    state.scrubbingVideo = false;
+    window.removeEventListener("pointerup", finishDrag);
+    window.removeEventListener("pointercancel", finishDrag);
+    window.removeEventListener("mouseup", finishDrag);
+    window.removeEventListener("touchend", finishDrag);
+    if (rafSeekId !== null) {
+      window.cancelAnimationFrame(rafSeekId);
+      rafSeekId = null;
+    }
+    const dur = getDuration();
+    if (dur > 0) {
+      const finalSec = (Number(rangeInp.value) / 1000) * dur;
+      applySeekNow(finalSec);
+    }
+    if (wasPlayingBeforeDrag) {
+      wasPlayingBeforeDrag = false;
+      const playPromise = videoEl.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {});
+      }
+    }
+    if (state.pendingWorkspaceRefresh) {
+      state.pendingWorkspaceRefresh = false;
+      renderWorkspace();
+    }
   }
 
   playBtn.addEventListener("click", () => {
@@ -6223,36 +6379,30 @@ function buildVideoScrubberBar(videoEl, options = {}) {
     syncUI();
   });
 
-  rangeInp.addEventListener("pointerdown", () => {
-    dragging = true;
-  });
-  rangeInp.addEventListener("mousedown", () => {
-    dragging = true;
-  });
-  rangeInp.addEventListener("touchstart", () => {
-    dragging = true;
-  }, { passive: true });
-
-  rangeInp.addEventListener("input", () => {
-    seekFromSlider();
-  });
-
-  const endDrag = () => {
-    if (!dragging) return;
-    dragging = false;
-    seekFromSlider();
-  };
-  rangeInp.addEventListener("pointerup", endDrag);
-  rangeInp.addEventListener("mouseup", endDrag);
-  rangeInp.addEventListener("touchend", endDrag);
+  rangeInp.addEventListener("pointerdown", beginDrag);
+  rangeInp.addEventListener("mousedown", beginDrag);
+  rangeInp.addEventListener("touchstart", beginDrag, { passive: true });
+  rangeInp.addEventListener("input", scheduleSliderSeek);
   rangeInp.addEventListener("change", () => {
-    dragging = false;
-    seekFromSlider();
+    if (dragging) {
+      finishDrag();
+    } else {
+      const dur = getDuration();
+      if (dur > 0) applySeekNow((Number(rangeInp.value) / 1000) * dur);
+    }
   });
 
-  for (const ev of ["loadedmetadata", "durationchange", "timeupdate", "seeked", "play", "pause", "ended"]) {
+  videoEl.addEventListener("seeked", () => {
+    seekLockTarget = null;
+    seekLockUntil = 0;
+    lastIssuedSeekSec = null;
+    syncUI();
+  });
+  for (const ev of ["loadedmetadata", "durationchange", "timeupdate", "play", "pause", "ended"]) {
     videoEl.addEventListener(ev, () => syncUI());
   }
+
+  const seekToSeconds = (sec, opts) => applySeekNow(sec, { ...(opts || {}), force: true });
 
   const nudgeBtns = [];
   if (frameStep) {

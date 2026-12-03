@@ -274,7 +274,26 @@ def test_per_user_isolation_shared_examples_and_duplicate_flow(isolated_multiuse
         assert bob.post(f"/api/projects/{dup_pid}/delete", headers=b_post, json={}).status_code == 200
         assert bob.get(f"/api/media/{ex_media['id']}", headers=b_hdr).status_code == 200
 
-        # 7. Alice logging out invalidates Alice's session WITHOUT kicking Bob out!
-        assert alice.post("/api/auth/logout", headers=a_post, json={}).status_code == 200
+        # 7. Simulated Cloud Run container recycle (in-memory session_store cleared):
+        # Verified IAP ES256 JWT still authorizes read-only /api/media Range scrubbing for Alice's own media,
+        # while still blocking Bob from Alice's private media (404) and still enforcing session auth on /api/projects!
+        import app.security as sec_mod
+
+        sec_mod.session_store._sessions.clear()
+        r_media_after_recycle = alice.get(
+            f"/api/media/{a_media['id']}",
+            headers={**a_hdr, "Range": "bytes=0-3"},
+        )
+        assert r_media_after_recycle.status_code == 206
+        assert bob.get(f"/api/media/{a_media['id']}", headers={**b_hdr, "Range": "bytes=0-3"}).status_code == 404
+        assert bob.get(f"/api/media/{ex_media['id']}", headers={**b_hdr, "Range": "bytes=0-3"}).status_code == 206
+
+        # Re-establish sessions for logout isolation check
+        a_sess2 = alice.get("/api/auth/session", headers=a_hdr).json()
+        a_post2 = {**a_hdr, "X-CSRF-Token": a_sess2["csrf_token"]}
+        assert bob.get("/api/auth/session", headers=b_hdr).status_code == 200
+
+        # 8. Alice logging out invalidates Alice's session WITHOUT kicking Bob out!
+        assert alice.post("/api/auth/logout", headers=a_post2, json={}).status_code == 200
         assert alice.get("/api/projects", headers=a_hdr).status_code == 401
         assert bob.get("/api/projects", headers=b_hdr).status_code == 200
