@@ -30,6 +30,7 @@ from app.config import (
     MODEL_MUSIC_FALLBACK,
     MODEL_PLANNER,
     MODEL_TTS,
+    MODEL_TTS_FALLBACK,
     MODEL_VIDEO,
     MODEL_VISION_QA,
     get_settings,
@@ -418,32 +419,46 @@ class GeminiService:
             if clean_style:
                 part_kwargs["speech_metadata"] = types.SpeechMetadata(style=clean_style)
             tts_content = types.Content(role="user", parts=[types.Part(**part_kwargs)])
-            try:
-                resp = client.models.generate_content(
-                    model=MODEL_TTS,
-                    contents=tts_content,
-                    config=types.GenerateContentConfig(
-                        response_modalities=["AUDIO"],
-                        speech_config=types.SpeechConfig(
-                            voice_config=types.VoiceConfig(
-                                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)
-                            )
-                        ),
-                    ),
-                )
-                candidates = getattr(resp, "candidates", None) or []
-                for cand in candidates:
-                    content = getattr(cand, "content", None)
-                    for part in getattr(content, "parts", None) or []:
-                        inline = getattr(part, "inline_data", None)
-                        if inline and inline.data:
-                            raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
-                            mime = getattr(inline, "mime_type", None) or "audio/wav"
-                            return _ensure_wav_bytes(raw, mime)
-                raise RuntimeError("No audio returned by Gemini 3.8 Flash TTS on Vertex AI.")
-            except Exception as exc:
-                logger.error("Gemini TTS (Vertex) generation failed: %s", sanitize_error(exc))
-                raise RuntimeError(f"Narrator TTS generation failed: {sanitize_error(exc)}") from exc
+            tts_cfg = types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)
+                    )
+                ),
+            )
+            tts_attempts: list[tuple[str, Any]] = [(MODEL_TTS, tts_content)]
+            if MODEL_TTS_FALLBACK and MODEL_TTS_FALLBACK != MODEL_TTS:
+                fb_prompt = f"Speak with this emotional delivery ({clean_style}): {narration_text}" if clean_style else narration_text
+                tts_attempts.append((MODEL_TTS_FALLBACK, fb_prompt))
+
+            last_tts_exc: Exception | None = None
+            for tts_model_id, payload in tts_attempts:
+                try:
+                    resp = client.models.generate_content(
+                        model=tts_model_id,
+                        contents=payload,
+                        config=tts_cfg,
+                    )
+                    candidates = getattr(resp, "candidates", None) or []
+                    for cand in candidates:
+                        content = getattr(cand, "content", None)
+                        for part in getattr(content, "parts", None) or []:
+                            inline = getattr(part, "inline_data", None)
+                            if inline and inline.data:
+                                raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
+                                mime = getattr(inline, "mime_type", None) or "audio/wav"
+                                return _ensure_wav_bytes(raw, mime)
+                    raise RuntimeError(f"No audio returned by {tts_model_id} on Vertex AI.")
+                except Exception as exc:
+                    last_tts_exc = exc
+                    logger.warning(
+                        "Vertex TTS model %s failed (%s); trying next fallback if available.",
+                        tts_model_id,
+                        sanitize_error(exc),
+                    )
+            logger.error("Gemini TTS (Vertex) generation failed: %s", sanitize_error(last_tts_exc))
+            raise RuntimeError(f"Narrator TTS generation failed: {sanitize_error(last_tts_exc)}") from last_tts_exc
 
         # Gemini Developer API (API Key) via Interactions API
         client = self._client(api_version="v1beta", timeout_sec=180)

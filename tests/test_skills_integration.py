@@ -2914,8 +2914,9 @@ def test_lyria_music_scoring_3bus_mixer_stems_export_and_backup_restore(
         )
         assert asm["has_music_mix"] is True
         assert asm["final_video_media_id"]
+        assert asm["audio_format"] == "True Stereo 48 kHz / 256 kbps AAC"
 
-        # Step 5: Export separated 48 kHz WAV Audio Stems (.zip)
+        # Step 5: Export separated True Stereo 48 kHz WAV Audio Stems (.zip)
         r_stems = client.get(
             f"/api/projects/{pid}/export-stems?ambient_duck_db=-14&music_gain_db=0&music_duck_db=-17&crossfade_sec=0.25"
         )
@@ -2931,10 +2932,13 @@ def test_lyria_music_scoring_3bus_mixer_stems_export_and_backup_restore(
                 "04_full_master_mix.wav",
                 "stems_readme.txt",
             }.issubset(names)
-            with wave.open(io.BytesIO(zf.read("03_music_score.wav")), "rb") as wf:
-                assert wf.getframerate() == AUDIO_SAMPLE_RATE
-                assert wf.getnframes() > AUDIO_SAMPLE_RATE * 5
+            for stem_name in ("01_dialogue_and_foley.wav", "02_narrator_voiceover.wav", "03_music_score.wav", "04_full_master_mix.wav"):
+                with wave.open(io.BytesIO(zf.read(stem_name)), "rb") as wf:
+                    assert wf.getnchannels() == 2, f"{stem_name} should be True Stereo (2 channels)"
+                    assert wf.getframerate() == AUDIO_SAMPLE_RATE
+                    assert wf.getnframes() > AUDIO_SAMPLE_RATE * 5
             readme = zf.read("stems_readme.txt").decode("utf-8")
+            assert "True Stereo (2ch)" in readme
             assert "mode=music_action" in readme
             assert "music=scene_cue" in readme
             assert "music=film_score" in readme
@@ -2980,6 +2984,59 @@ def test_lyria_music_scoring_3bus_mixer_stems_export_and_backup_restore(
         live_scene_res = ss_mod.generate_scene_music(pid, s2["id"], prompt="Heroic chase", instrumental=True)
         assert live_scene_res["music_media_id"]
         assert live_scene_res["lyrics_or_structure"] == "[Intro] Warm strings"
+
+        # Verify flagship audio model defaults, True Stereo L!=R separation, loudness calibration, and linked limiting
+        from app.config import MODEL_MUSIC, MODEL_TTS, MODEL_TTS_FALLBACK, MODEL_VIDEO
+        from app.models import GenerateSceneMusicRequest
+        from app.services.assembler import (
+            _calibrate_loudness_mono,
+            _calibrate_loudness_stereo,
+            _mix_scene_three_buses_stereo,
+            _sum_three_stereo_buses_master,
+        )
+
+        assert MODEL_VIDEO == "gemini-omni-1.2-flash"
+        assert MODEL_TTS == "gemini-3.8-flash-tts"
+        assert MODEL_TTS_FALLBACK == "gemini-2.5-pro-tts"
+        assert MODEL_MUSIC == "lyria-3-pro-preview"
+        assert GenerateSceneMusicRequest().model_tier == "pro"
+        assert 'let sceneCueTier = "pro";' in app_js
+
+        n_st = AUDIO_SAMPLE_RATE * 2
+        st_score_l = [0.40] * n_st
+        st_score_r = [-0.20] * n_st
+        st_tts = [0.35 if (AUDIO_SAMPLE_RATE // 4 <= i < AUDIO_SAMPLE_RATE) else 0.0 for i in range(n_st)]
+        b1_s, b2_s, b3_s, mode_s, src_s = _mix_scene_three_buses_stereo(
+            {"audio_mode": "narration", "music_source": "film_score"},
+            clip_sample_count=n_st,
+            ambient_stereo=([0.10] * n_st, [-0.05] * n_st),
+            tts=st_tts,
+            tts_offset=0,
+            has_native_omni_narration=False,
+            has_native_char_dialogue=False,
+            film_score_stereo=(st_score_l, st_score_r),
+            scene_cue_stereo=([], []),
+            timeline_sample_cursor=0,
+            ambient_duck_db=-14.0,
+            music_gain_db=0.0,
+            music_duck_db=-18.0,
+        )
+        assert mode_s == "narration" and src_s == "film_score"
+        # True stereo separation preserved on both Bus 1 and Bus 3 (L != R) while Bus 2 narrator sits dead-center (L == R)
+        assert b1_s[0][AUDIO_SAMPLE_RATE // 2] > 0.0 and b1_s[1][AUDIO_SAMPLE_RATE // 2] < 0.0
+        assert b2_s[0][AUDIO_SAMPLE_RATE // 2] == b2_s[1][AUDIO_SAMPLE_RATE // 2] > 0.2
+        assert b3_s[0][AUDIO_SAMPLE_RATE // 2] > 0.0 and b3_s[1][AUDIO_SAMPLE_RATE // 2] < 0.0
+        assert abs(b3_s[0][AUDIO_SAMPLE_RATE // 2]) < abs(b3_s[0][int(AUDIO_SAMPLE_RATE * 1.8)])
+
+        # Loudness calibration lifts quiet stereo tracks uniformly without altering L/R ratio
+        cal_l, cal_r = _calibrate_loudness_stereo(([0.05] * 2400, [-0.025] * 2400))
+        assert cal_l[100] > 0.075
+        assert abs((cal_l[100] / cal_r[100]) - (-2.0)) < 1e-6
+        assert _calibrate_loudness_mono([0.08] * 2400)[100] > 0.12
+
+        # Stereo-linked master limiter preserves exact L/R ratio under loud peaks
+        m_l, m_r = _sum_three_stereo_buses_master(([0.70], [0.35]), ([0.50], [0.25]), ([0.0], [0.0]))
+        assert m_l[0] <= 0.98 and abs((m_l[0] / m_r[0]) - 2.0) < 1e-6
 
 
 

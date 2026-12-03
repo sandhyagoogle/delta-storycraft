@@ -699,7 +699,7 @@ def validate_and_store_music_upload(
     if ext == ".ogg" and not is_ogg:
         raise HTTPException(status_code=400, detail="File signature does not match a valid OGG audio file.")
 
-    target_rate = 44100
+    target_rate = 48000
     max_samples = MAX_MUSIC_TRACK_SEC * target_rate
     out_buf = io.BytesIO()
     total_samples = 0
@@ -712,7 +712,7 @@ def validate_and_store_music_upload(
             with av.open(out_buf, mode="w", format="mp3") as dst_container:
                 out_stream = dst_container.add_stream("libmp3lame", rate=target_rate)
                 out_stream.layout = "stereo"
-                out_stream.bit_rate = 192000
+                out_stream.bit_rate = 256000
                 pts = 0
                 for frame in src_container.decode(audio=0):
                     for rframe in resampler.resample(frame):

@@ -3095,19 +3095,19 @@ function buildStage2StylesView() {
       el(
         "div",
         { className: "title-with-info" },
-        el("h3", { className: "style-card-title", text: "Voice" }),
+        el("h3", { className: "style-card-title", text: "Narrator" }),
         infoIcon(() => {
           const m = activeModels();
           return {
             title: "Narrator Voice & Hybrid Audio Split",
-            stageLabel: "Step 2 of 5 • Voice & Delivery",
+            stageLabel: "Step 2 of 5 • Off-Screen Narrator (Bus 2)",
             summary:
               audio.suggestion_note
-                ? `Voice cast: ${audio.suggestion_note} — locked Separate Studio TTS for off-screen narration, native Omni for on-screen @Voice character dialogue.`
-                : "Casts the studio narrator voice across 30 Gemini voices and applies vocal delivery via SpeechMetadata (never read aloud).",
+                ? `Voice cast: ${audio.suggestion_note} — locked Separate Studio TTS for off-screen narration (Bus 2), native Gemini Omni for on-screen @Voice character dialogue (Bus 1).`
+                : "Casts the studio off-screen narrator across 30 Gemini voices with SpeechMetadata emotion control (auto-fallback to gemini-2.5-pro-tts). On-screen characters speak via Gemini Omni.",
             models: [
               { role: "Voice Casting & Delivery Direction", model: m.planner, detail: "Selects from all 30 Gemini TTS voices." },
-              { role: "Narrator Voice Synthesis", model: m.tts, detail: "Synthesizes audition clips and Step 4 narration." },
+              { role: "Narrator Voice Synthesis", model: m.tts, detail: "3.8-gen Studio TTS with native SpeechMetadata emotion control & automatic gemini-2.5-pro-tts fallback." },
             ],
             skillIds: ["narrator-voice-casting", "voice-dialogue-and-narration", "music-lipsync-timing"],
             playbookId: project.pacing_template,
@@ -6003,6 +6003,7 @@ function buildStage4ScenesDirectorView() {
   });
 
   let sceneCueInstrumental = true;
+  let sceneCueTier = "pro";
   const sceneMusicPromptInp = el("textarea", {
     className: "style-prompt-input",
     value: scene.music_prompt || "",
@@ -6058,13 +6059,17 @@ function buildStage4ScenesDirectorView() {
       const res = await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/music`, {
         prompt: sceneMusicPromptInp.value.trim() || null,
         instrumental: sceneCueInstrumental,
-        model_tier: "clip",
+        model_tier: sceneCueTier,
         use_scene_visual_ref: true,
       });
       if (res && res.job) {
         registerStartedJob(res.job);
       }
-      showToast(`Composing Lyria music cue for Scene ${scene.scene_index}...`);
+      showToast(
+        sceneCueTier === "pro"
+          ? `Composing Lyria 3 Pro music cue for Scene ${scene.scene_index}...`
+          : `Composing fast 30s Lyria cue for Scene ${scene.scene_index}...`
+      );
     } catch (err) {
       state.generatingSceneMusicIds.delete(scene.id);
       renderWorkspace();
@@ -6091,6 +6096,27 @@ function buildStage4ScenesDirectorView() {
     sceneCueInstrumental = false;
     cueInstBtn.className = "seg-btn";
     cueVocBtn.className = "seg-btn active";
+  });
+
+  const cueProBtn = el("button", {
+    type: "button",
+    className: "seg-btn active",
+    text: "Lyria 3 Pro",
+  });
+  const cueClipBtn = el("button", {
+    type: "button",
+    className: "seg-btn",
+    text: "Fast 30s",
+  });
+  cueProBtn.addEventListener("click", () => {
+    sceneCueTier = "pro";
+    cueProBtn.className = "seg-btn active";
+    cueClipBtn.className = "seg-btn";
+  });
+  cueClipBtn.addEventListener("click", () => {
+    sceneCueTier = "clip";
+    cueProBtn.className = "seg-btn";
+    cueClipBtn.className = "seg-btn active";
   });
 
   const musicOverlaySummaryLabel =
@@ -6159,7 +6185,12 @@ function buildStage4ScenesDirectorView() {
             el(
               "div",
               { className: "row-between" },
-              el("div", { className: "btn-row" }, el("div", { className: "segmented-toggle" }, cueInstBtn, cueVocBtn)),
+              el(
+                "div",
+                { className: "btn-row" },
+                el("div", { className: "segmented-toggle" }, cueInstBtn, cueVocBtn),
+                el("div", { className: "segmented-toggle" }, cueProBtn, cueClipBtn)
+              ),
               el(
                 "div",
                 { className: "btn-row" },
@@ -7595,19 +7626,20 @@ function buildStage5FinalFilmView() {
               models: [
                 { role: "Cross-Scene Continuity Audit", model: m.vision_qa, detail: "Compares Scene N end-frame against Scene N+1 opening frame across every junction." },
                 { role: "Continuity Feedback Patcher", model: m.planner, detail: "Rewrites flagged scene prompts with rendered end-state handoffs, saves project continuity rules, re-renders in timeline order, and auto re-audits." },
-                { role: "Final Cut Mastering", model: "PyAV (H.264 + AAC)", detail: "Stitches scene clips, mixes voiceover with ambient ducking, and writes .srt captions." },
+                { role: "Final Cut Mastering", model: "PyAV (H.264 + True Stereo 48 kHz / 256 kbps AAC)", detail: "Stitches scene clips, runs loudness-calibrated True Stereo 3-bus mastering (Dialogue/Foley + Center Narrator + Lyria 3 Pro Score) with stereo-linked limiting, and writes .srt captions." },
               ],
-              skillIds: ["video-qa-continuity", "music-lipsync-timing"],
+              skillIds: ["video-qa-continuity", "music-lipsync-timing", "lyria-music-scoring"],
               playbookId: project.pacing_template,
               steps: [
                 "Run 'Check Continuity' (when 2+ scenes are rendered) to inspect every Scene N end frame against Scene N+1's opening frame.",
                 "Click 'Apply All Fixes & Re-render' (or fix a single junction) to patch scene prompts, lock project continuity rules, re-render in timeline order, and auto re-audit.",
-                "Click 'Assemble Final Film' to stitch clips, mix locked narrator audio, duck ambient SFX, and export .srt subtitles.",
-                "Use 'Save Film' to archive a recoverable full-project .zip snapshot to your private media vault.",
+                "Click 'Assemble Final Film' to stitch clips, master True Stereo 3-bus audio (Dialogue/Foley + Center Narrator + Lyria 3 Pro Score) at 48 kHz / 256 kbps AAC, and export .srt subtitles.",
+                "Use 'Download Stems (.zip)' for time-aligned True Stereo 48 kHz 16-bit WAV stems, or 'Save Film' to archive a recoverable full-project .zip snapshot.",
               ],
               facts: [
                 ["Rendered Scenes", `${rendered.length} / ${scenes.length}`],
                 ["Continuity Status", contJunctions.length ? `${String(contReport.overall_status || "pass").toUpperCase()} (${flaggedCount} flag${flaggedCount === 1 ? "" : "s"})` : "Not checked yet"],
+                ["Audio Master", "True Stereo 48 kHz • 256 kbps AAC • 3-Bus Linked Limiter"],
                 ["Saved Backups", String(backups.length)],
               ],
             };
@@ -7615,7 +7647,7 @@ function buildStage5FinalFilmView() {
         ),
         buildStageModelsRow([
           ["Continuity Audit", activeModels().vision_qa],
-          ["Final Mix", "PyAV H.264 + AAC"],
+          ["Final Mix", "True Stereo 48 kHz • 256 kbps AAC"],
         ])
       ),
       el(
@@ -7651,7 +7683,7 @@ function buildStage5FinalFilmView() {
               },
               "Download Stems (.zip)",
               "btn btn-secondary",
-              "Packaging time-aligned 48 kHz WAV stems (.zip)…"
+              "Packaging time-aligned True Stereo 48 kHz WAV stems (.zip)…"
             )
           : null,
         rendered.length >= 2

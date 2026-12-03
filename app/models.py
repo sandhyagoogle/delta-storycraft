@@ -210,7 +210,7 @@ class UpdateSceneRequest(BaseModel):
 class GenerateSceneMusicRequest(BaseModel):
     prompt: Optional[str] = Field(default=None, max_length=1200)
     instrumental: bool = True
-    model_tier: Literal["pro", "clip"] = "clip"
+    model_tier: Literal["pro", "clip"] = "pro"
     use_scene_visual_ref: bool = True
 
 

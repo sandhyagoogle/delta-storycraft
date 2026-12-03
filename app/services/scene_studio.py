@@ -660,7 +660,7 @@ def generate_scene_music(
     *,
     prompt: Optional[str] = None,
     instrumental: bool = True,
-    model_tier: Literal["pro", "clip"] = "clip",
+    model_tier: Literal["pro", "clip"] = "pro",
     use_scene_visual_ref: bool = True,
 ) -> dict[str, Any]:
     """Generate a custom per-scene Google Flow Lyria music cue stored as a separate audio stem."""
