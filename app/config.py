@@ -136,6 +136,7 @@ SHARED_EXAMPLE_PROJECT_IDS: tuple[str, ...] = (
     "7bfae84f-1912-4a1f-b664-2f54982b03b6",  # First Night in the Great Hall (Harry Potter)
     "768d76c9-a3d4-450d-a52a-f9768a2e4a28",  # The Golden Tick
     "e1349943-9d86-45af-9677-399d5b357162",  # Why 'The Cloud' Is Actually at the Bottom of the Ocean
+    "1cf3b902-8af3-4b35-aa6b-5a4a110becd4",  # The Compounding Habit Loop
 )
 
 
