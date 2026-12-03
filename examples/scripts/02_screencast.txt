@@ -1,0 +1,145 @@
+================================================================================
+TITLE:          ZERO TO LIVE: AUTOMATE YOUR WEEKLY REPORT IN 3 STEPS
+PLAYBOOK:       app_promo_remix (App, UI & Kinetic Promo Remix)
+LOGLINE:        Turn Friday spreadsheet copy-paste chaos into a live, auto-emailed weekly dashboard in three fast steps.
+AUDIENCE:       Operations leads, project managers & productivity builders
+ASPECT RATIO:   16:9
+RUNTIME:        2:00 (120 seconds — 13 Scenes, 7s–10s each)
+NARRATOR VOICE: Puck (Crisp, friendly, energetic modern tutorial guide)
+VISUAL STYLE:   Ultra-clean flat-screen dark-slate & crisp light-mode desktop UI motion graphics with razor-sharp geometric cards, emerald/amber status pills, and zero skewed or blurry screens.
+TEMPORAL STYLE: Snappy beat-synced flat-screen zoom crops, smooth cursor glides across locked orthogonal UI planes, and crisp state-to-state card transitions in one unbroken take.
+MUSIC SCORE:    Upbeat lo-fi electronic tech groove, 108 BPM, warm Rhodes electric piano, clean finger snaps, and soft synth bass; auto-ducked clean under narration and bright during chapter & preview beats.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- SETS:
+  * Cluttered Spreadsheet Workspace — Flat orthogonal desktop screen showing messy raw rows and six crowded tabs, crisp UI.
+  * Clean Tasks Table UI — Flat orthogonal modern spreadsheet UI with neat Task/Owner/Status/Due headers and colored pills.
+  * Weekly Summary Dashboard UI — Flat orthogonal executive dashboard with three clean KPI tiles and filtered At-Risk table.
+  * Automation Scheduler Panel — Clean dark-slate workflow modal showing Friday 3:00 PM schedule toggle and PDF export card.
+  * Clean Inbox Digest View — Minimalist inbox UI displaying a crisp formatted PDF weekly summary card with green confirmation toast.
+
+================================================================================
+SCENE 1: LIVE DASHBOARD TEASER  [00:00 - 00:07]  (7 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Weekly Summary Dashboard UI
+ON-SCREEN:  AUTOMATE REPORTS IN 3 STEPS
+VISUAL:     Start frame: Crisp flat-screen Weekly Summary Dashboard UI softly dimmed behind clean centered title text. Action: Title wipes cleanly upward, revealing the sharp color-coded dashboard refreshing its three KPI counters live on beat. Ends on: Gleaming live dashboard locked flat in frame.
+SOUND:      Crisp UI wipe whoosh and three tight tactile counter-tick clicks.
+
+================================================================================
+SCENE 2: THE FRIDAY COPY-PASTE TRAP  [00:07 - 00:16]  (9 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Cluttered Spreadsheet Workspace
+DELIVERY:   Relatable, empathetic conversational tone; slight knowing chuckle on "every Friday".
+NARRATION:  Still spending Friday afternoons <short pause> copying numbers between six tabs <breath> for the exact same update?
+VISUAL:     Start frame: Flat orthogonal Cluttered Spreadsheet Workspace with messy cells and crowded tabs. Action: Smooth zoom-in onto a chaotic manual status column while a subtle coral highlight ring circles duplicated entries. Ends on: Tight framed mess on the status column.
+SOUND:      Quiet mouse click and faint rhythmic keyboard taps.
+
+================================================================================
+SCENE 3: THE THREE-STEP PROMISE  [00:16 - 00:25]  (9 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Weekly Summary Dashboard UI
+DELIVERY:   Crisp, confident momentum with clean pauses between the three steps.
+NARRATION:  There's a faster way. <short pause> Standardize your sheet, filter blockers, and trigger an automatic Friday summary.
+VISUAL:     Start frame: Weekly Summary Dashboard UI. Action: Three crisp geometric step badges illuminate left-to-right across the top bar as clean cards snap smoothly into tidy alignment. Ends on: Balanced calm dashboard preview.
+SOUND:      Three ascending soft UI confirmation clicks.
+
+================================================================================
+SCENE 4: STEP 1 — CLEAN SOURCE  [00:25 - 00:32]  (7 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Clean Tasks Table UI
+ON-SCREEN:  STEP 1: STANDARDIZE DATA
+VISUAL:     Start frame: Sleek slate-blue chapter card snapping cleanly into flat orthogonal Clean Tasks Table UI. Action: Cursor glides briskly across Row 1, snapping four clean column headers into bold lock and freezing the header bar. Ends on: Neat frozen header row.
+SOUND:      Crisp card snap and brisk clean mouse-click percussion.
+
+================================================================================
+SCENE 5: LOCK THE STATUS DROPDOWN  [00:32 - 00:44]  (12 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Clean Tasks Table UI
+DELIVERY:   Clear, practical hands-on instructor cadence; steady pause before the three labels.
+NARRATION:  First, stop typos breaking formulas. <short pause> Lock your Status column into three strict dropdown pills: On Track, At Risk, Done.
+VISUAL:     Start frame: Flat-screen zoom onto Status column inside Clean Tasks Table UI. Action: Cursor opens a crisp validation menu and applies three color-coded pill tags — emerald green, warm amber, and cool slate — down the rows. Ends on: Color-coded column neatly tagged.
+SOUND:      Clean dropdown menu click and crisp triple-pop pill chimes.
+
+================================================================================
+SCENE 6: WHY CLEAN TAGS MATTER  [00:44 - 00:54]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Clean Tasks Table UI
+DELIVERY:   Warm, reassuring "aha" clarity, unhurried ending.
+NARRATION:  Once every row shares identical tags, <short pause> your summary tab reads new entries live — zero cleanup.
+VISUAL:     Start frame: Clean Tasks Table UI. Action: A new row glides smoothly in at the bottom, selects an amber "At Risk" pill, and sends a crisp subtle highlight pulse upward along the column. Ends on: Clean synchronized task table.
+SOUND:      Soft typing click and clean chime ping.
+
+================================================================================
+SCENE 7: STEP 2 — LIVE FILTER VIEW  [00:54 - 01:02]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Weekly Summary Dashboard UI
+ON-SCREEN:  STEP 2: LIVE FILTER VIEW
+VISUAL:     Start frame: Chapter title sliding smoothly off to reveal flat Weekly Summary Dashboard UI. Action: Cursor creates three crisp top KPI tiles and snaps column widths cleanly to a tight symmetrical grid on beat. Ends on: Clean empty dashboard ready for live formula.
+SOUND:      Snappy UI layout clicks and light rhythmic digital swooshes.
+
+================================================================================
+SCENE 8: ONE FILTER FORMULA  [01:02 - 01:14]  (12 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Weekly Summary Dashboard UI
+DELIVERY:   Focused, clear walkthrough rhythm; brisk energy on "Hit Enter".
+NARRATION:  In your summary tab, type one FILTER formula targeting "At Risk." <short pause> Hit Enter — top blockers snap straight up.
+VISUAL:     Start frame: Flat orthogonal zoom onto the top formula bar of Weekly Summary Dashboard UI. Action: Clean geometric formula indicator highlights, Enter clicks, and three amber "At Risk" rows snap smoothly into tidy alignment underneath. Ends on: Crisp filtered blocker table.
+SOUND:      Crisp keystrokes, decisive Enter tap, and bright confirmation chime.
+
+================================================================================
+SCENE 9: REAL-TIME KPI TILES  [01:14 - 01:24]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Weekly Summary Dashboard UI
+DELIVERY:   Satisfied, upbeat mastery tone.
+NARRATION:  Pair that with three COUNTIF tiles up top. <short pause> Your leadership overview now updates in real time.
+VISUAL:     Start frame: Upper header of Weekly Summary Dashboard UI. Action: Subtle emerald and amber accent rings sweep smoothly around the three live numeric KPI cards as each counter ticks cleanly into sync. Ends on: Complete live executive summary.
+SOUND:      Soft digital counter ticks and crisp finish chime.
+
+================================================================================
+SCENE 10: STEP 3 — SCHEDULE THE SEND  [01:24 - 01:32]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Automation Scheduler Panel
+ON-SCREEN:  STEP 3: SCHEDULE AUTO-SEND
+VISUAL:     Start frame: Clean chapter card clearing into flat dark-slate Automation Scheduler Panel. Action: Cursor toggles the schedule switch to emerald active, selects "Friday 3:00 PM" and "PDF Export", and locks the team alias pill cleanly. Ends on: Armed active automation card.
+SOUND:      Tactile toggle switch click and clean confirmation ticks.
+
+================================================================================
+SCENE 11: ONE-CLICK TEST RUN  [01:32 - 01:42]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Clean Inbox Digest View
+DELIVERY:   Crisp, enthusiastic payoff energy.
+NARRATION:  Hit Run Test to verify. <short pause> Seconds later, a clean PDF snapshot lands straight in your team's inbox.
+VISUAL:     Start frame: Flat-screen Clean Inbox Digest View. Action: A crisp emerald confirmation toast slides neatly into the top corner while a formatted weekly PDF digest card opens cleanly in the reading pane. Ends on: Spotless delivered weekly report.
+SOUND:      Crisp mouse click and warm clean notification chime.
+
+================================================================================
+SCENE 12: RECLAIM YOUR FRIDAYS  [01:42 - 01:52]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Weekly Summary Dashboard UI
+DELIVERY:   Warm, relaxed sign-off smile in the voice; crisp final punch.
+NARRATION:  Accurate. Formatted. Completely hands-free. <short pause> Set it once — and reclaim your Fridays.
+VISUAL:     Start frame: Full flat-screen Weekly Summary Dashboard UI gleaming cleanly. Action: Camera holds completely steady as a subtle emerald "Synced" status dot pulses peacefully in the top corner. Ends on: Calm finished workspace.
+SOUND:      Soft ambient studio quiet and subtle warm completion chime.
+
+================================================================================
+SCENE 13: CLOSING END CARD  [01:52 - 02:00]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Weekly Summary Dashboard UI
+ON-SCREEN:  TRY THE TEMPLATE TODAY
+VISUAL:     Start frame: Full Weekly Summary Dashboard UI gently dimming behind a sleek translucent slate card. Action: Crisp minimalist closing text fades smoothly into center frame and holds with generous negative space. Ends on: Clean calm brand lockup.
+SOUND:      Gentle subtle UI dissolve whoosh.

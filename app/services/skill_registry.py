@@ -141,6 +141,12 @@ CORE_SKILLS: dict[str, dict[str, str]] = {
         "stage": "Step 1, Step 2 & Step 4 — Spoken Dialogue, Breath Units, Pauses & Vocal Micro-Expressions",
         "source": "Screenwriting & Audio Drama Craft (Mamet, McKee, Documentary Breath Units) + Live Vertex AI Gemini 3.8 TTS Verification",
     },
+    "script-authoring": {
+        "file": "script-authoring.md",
+        "title": "StoryCraft Film Script Authoring & Formatting",
+        "stage": "Pre-Production & Step 1 — Script Authoring, Reformatting & Upload Preparation",
+        "source": "StoryCraft 5-Stage Architecture + Live Script Parser & Spoken Dialogue Craft Standards",
+    },
 }
 
 PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
@@ -491,6 +497,10 @@ def get_lyria_music_skill_text() -> str:
 
 def get_spoken_dialogue_skill_text() -> str:
     return get_core_skill_text("spoken-dialogue-performance")
+
+
+def get_script_authoring_skill_text() -> str:
+    return get_core_skill_text("script-authoring")
 
 
 STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {

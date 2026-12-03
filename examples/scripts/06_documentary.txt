@@ -1,0 +1,144 @@
+================================================================================
+TITLE:          KEEPERS OF THE SALT FLATS
+PLAYBOOK:       historical_mini_doc (Historical Mini-Doc / Observational Documentary)
+LOGLINE:        High in an arid mountain valley, four generations of salt harvesters keep an ancient craft alive through patience and community.
+AUDIENCE:       Documentary, travel & craft-culture viewers (All ages)
+ASPECT RATIO:   16:9
+RUNTIME:        2:00 (120 seconds — 13 Scenes, 8s–10s each)
+NARRATOR VOICE: Charon (Warm, seasoned, unhurried documentary gravitas)
+VISUAL STYLE:   Intimate naturalistic 35mm observational documentary cinema bathed in pale pink dawn and warm golden-hour valley sunlight, crisp crystalline salt textures, earthy terracotta and sun-bleached linen tones.
+TEMPORAL STYLE: Unhurried observational handheld tracking shots alternating with serene tripod landscape holds and clean stopping cues in one continuous unbroken take.
+MUSIC SCORE:    Evocative solo cello, intimate felt piano, and airy acoustic strings, 78 BPM; warm poetic swells over dawn and work montages, pulling completely quiet beneath authentic interviews and narration.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- CHARACTERS:
+  * Mateo Morales — Ordinary 64-year-old fourth-generation salt harvester with deeply sun-weathered skin, silver stubble, woven straw sun hat, rolled faded chambray work shirt; unhurried grounded gait, steady calloused hands, gentle pride in his eyes. Voice: Algenib (warm, weathered, deeply grounded baritone).
+  * Elena Morales — Ordinary 26-year-old cooperative organizer, Mateo's daughter, dark braided hair, warm terracotta linen overshirt; bright focused gaze, earnest open posture, steady energetic gestures. Voice: Sulafat (warm, clear, determined).
+  * Young Apprentice — Ordinary 10-year-old village boy in simple sun-faded cotton tee and straw cap, curious observant posture, gentle careful hands.
+- PROPS:
+  * Hand-Carved Wooden Salt Rake — Sun-bleached long-handled wooden rake dusted with white salt crystals on dark studio backdrop, isolated and unoccupied.
+  * Woven Reed Harvest Basket — Handwoven golden reed basket filled with glistening white salt crystals on dark studio backdrop, isolated and unoccupied.
+- SETS:
+  * Terraced Salt Pans (Dawn Wide) — Endless mountain-valley terraced brine pools reflecting pale pink-and-gold morning sky, unoccupied.
+  * Terraced Salt Basins (Close Work Path) — Narrow earthen paths between shallow gleaming clay evaporation pools lined with small white salt mounds, unoccupied.
+  * Dry Cracked Outer Terraces — Sun-baked deserted outer salt basins cracked and dry under stark midday sun, unoccupied.
+  * Cooperative Packing Shed — Shaded adobe veranda with neatly stacked cream burlap salt sacks in soft warm afternoon light, unoccupied.
+
+================================================================================
+SCENE 1: DAWN OVER THE SALT PANS  [00:00 - 00:10]  (10 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Terraced Salt Pans (Dawn Wide)
+ON-SCREEN:  KEEPERS OF THE SALT FLATS
+VISUAL:     Start frame: Wide serene view across Terraced Salt Pans (Dawn Wide) reflecting pale rose and gold morning clouds like fractured glass. Action: Slow graceful aerial drift low over gleaming salt-crust ridges as minimalist white serif title fades softly in and clears cleanly. Ends on: Shimmering dawn basins glowing across the valley.
+SOUND:      Soft high-altitude mountain morning breeze and faint crystal water ripple.
+
+================================================================================
+SCENE 2: HARVESTING THE MOUNTAIN  [00:10 - 00:20]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Terraced Salt Basins (Close Work Path), Mateo Morales
+DELIVERY:   Warm, hushed documentary wonder; measured pause before "the mountain itself".
+NARRATION:  High in this arid valley... <short pause> long before roads arrived, families learned to harvest the mountain itself.
+VISUAL:     Start frame: Soft morning light on Terraced Salt Basins (Close Work Path). Action: Mateo Morales lifts a weathered wooden sluice gate by hand, guiding clear mineral spring water smoothly down a shallow earthen channel into an empty clay pool. Ends on: Sunlit brine spreading gently across clay.
+SOUND:      Crisp wooden gate lift, gentle trickling spring water, and distant valley songbirds.
+
+================================================================================
+SCENE 3: WIND, SUN, AND WHITE GOLD  [00:20 - 00:30]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Terraced Salt Basins (Close Work Path)
+DELIVERY:   Unhurried, poetic documentary cadence with quiet reverence.
+NARRATION:  Guided into terraced pools — <breath> wind and sun do the rest. Turning bare earth into white gold.
+VISUAL:     Start frame: Eye-level slow dolly along narrow earthen paths inside Terraced Salt Basins (Close Work Path). Action: Camera glides steadily past rows of freshly heaped sparkling white salt mounds steaming faintly in early warmth before settling cleanly. Ends on: Crisp glistening pyramids catching morning gold.
+SOUND:      Gentle dry mountain breeze and soft crystalline shimmer.
+
+================================================================================
+SCENE 4: THE RHYTHM OF WORK  [00:30 - 00:38]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Terraced Salt Basins (Close Work Path), Mateo Morales, Hand-Carved Wooden Salt Rake, Woven Reed Harvest Basket
+VISUAL:     Start frame: Crisp sunlit medium shot inside Terraced Salt Basins (Close Work Path). Action: Mateo Morales glides Hand-Carved Wooden Salt Rake smoothly through shallow brine in an unhurried sweeping arc, gathering sparkling crystals cleanly into Woven Reed Harvest Basket. Ends on: Sunlit crystals cascading cleanly into reed weave.
+SOUND:      Rhythmic wooden rake scrape across shallow brine and crisp salt crystal crunch.
+
+================================================================================
+SCENE 5: YOU CANNOT RUSH THE SALT  [00:38 - 00:48]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Terraced Salt Basins (Close Work Path), Mateo Morales
+ON-SCREEN:  MATEO MORALES • 4th Generation
+VISUAL:     Start frame: Natural shaded documentary interview portrait of Mateo Morales beside Terraced Salt Basins (Close Work Path), straw hat resting quietly on his knee. Action: Mateo looks slightly off-camera with gentle pride and speaks warmly: "My grandfather taught me... you cannot rush the salt. Scrape too early, and the crystal breaks." Ends on: Calm weathered gaze holding steady.
+SOUND:      Clean dry outdoor wind hush and authentic warm weathered voice.
+
+================================================================================
+SCENE 6: WHAT THE SALT REMEMBERS  [00:48 - 00:58]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Terraced Salt Basins (Close Work Path), Mateo Morales
+VISUAL:     Start frame: Close-up of Mateo Morales lifting glistening white crystals in his palm before panning smoothly up to his warm smile. Action: Fine grains trickle softly through his fingers as he speaks gently: "City folks think salt comes from a box. They don't know it remembers the weather... and the hands." Ends on: Quiet tender half-smile.
+SOUND:      Delicate dry whisper of falling salt grains and intimate natural voice.
+
+================================================================================
+SCENE 7: CHANGING TIMES  [00:58 - 01:06]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Dry Cracked Outer Terraces
+VISUAL:     Start frame: Wide steady frame across Dry Cracked Outer Terraces sitting deserted and parched under stark harsh midday light. Action: Slow somber lateral pan across cracked empty clay basins with blowing white dust skimming quietly over unused ridges. Ends on: Stark silent abandoned outer terrace.
+SOUND:      Dry hollow midday desert wind whistling softly over cracked clay.
+
+================================================================================
+SCENE 8: FEWER THAN TWELVE FAMILIES  [01:06 - 01:16]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Dry Cracked Outer Terraces
+DELIVERY:   Measured, sober documentary sincerity; gentle pause before "fewer than twelve".
+NARRATION:  Industrial mines and shifting rains took their toll. <short pause> Today, fewer than twelve families still tend these pools.
+VISUAL:     Start frame: High ridge view overlooking Dry Cracked Outer Terraces bordering the distant valley highway. Action: Camera holds completely locked as tiny distant trucks pass far below while the foreground salt basins stay quiet and still. Ends on: Quiet contrast of old terraces and distant road.
+SOUND:      Faint distant valley wind and soft far-off highway hum.
+
+================================================================================
+SCENE 9: NOT A MUSEUM  [01:16 - 01:28]  (12 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cooperative Packing Shed, Elena Morales
+ON-SCREEN:  ELENA MORALES • Cooperative Lead
+VISUAL:     Start frame: Natural documentary medium close-up of Elena Morales standing beside neatly stacked cream salt sacks inside Cooperative Packing Shed. Action: Elena meets the interviewer's gaze with bright quiet resolve and speaks clearly: "We're not trying to freeze the past in a museum. We built a cooperative so young families can build a future here." Ends on: Confident hopeful smile.
+SOUND:      Soft shaded courtyard ambience and clear vibrant authentic voice.
+
+================================================================================
+SCENE 10: PASSING THE CRAFT  [01:28 - 01:36]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Terraced Salt Basins (Close Work Path), Mateo Morales, Young Apprentice
+VISUAL:     Start frame: Warm golden-hour observational shot beside a shimmering pool in Terraced Salt Basins (Close Work Path). Action: Mateo Morales kneels smoothly beside Young Apprentice, gently guiding the boy's palm onto fresh brine crystals; both look up and share an easy unguarded laugh in amber light. Ends on: Warm sunlit intergenerational smile.
+SOUND:      Soft brine splash, gentle natural laughter, and warm evening valley breeze.
+
+================================================================================
+SCENE 11: MORE THAN A MINERAL  [01:36 - 01:44]  (8 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Terraced Salt Basins (Close Work Path)
+DELIVERY:   Quiet, deeply warm reflective conviction.
+NARRATION:  Every crystal gathered here <short pause> is more than a mineral.
+VISUAL:     Start frame: Low slow tracking glide along gleaming evening pools inside Terraced Salt Basins (Close Work Path). Action: Long amber shadows stretch gracefully across crisp white salt mounds catching the last low sun. Ends on: Luminous glowing crystals at dusk.
+SOUND:      Calm hushed dusk breeze across tranquil water.
+
+================================================================================
+SCENE 12: PATIENCE ENDURES  [01:44 - 01:52]  (8 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Terraced Salt Pans (Dawn Wide)
+DELIVERY:   Soft, lingering reverence with an unhurried breath pause before "still endures".
+NARRATION:  It is proof that patience — <breath> passed hand to hand — <short pause> still endures.
+VISUAL:     Start frame: Wide evening view across Terraced Salt Pans (Dawn Wide) glowing deep violet and warm amber beneath the first twilight stars. Action: Camera holds reverently still as gentle twilight settles over the pools. Ends on: Radiant dusky mountain horizon.
+SOUND:      Soft serene evening mountain air.
+
+================================================================================
+SCENE 13: WALKING HOME AT DUSK  [01:52 - 02:00]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Terraced Salt Pans (Dawn Wide), Mateo Morales, Elena Morales
+ON-SCREEN:  KEEPERS OF THE SALT FLATS
+VISUAL:     Start frame: Wide static dusk portrait across the ridge above Terraced Salt Pans (Dawn Wide). Action: Silhouettes of Mateo Morales and Elena Morales walk calmly homeward side-by-side along the earthen ridge beneath deep indigo sky as subtle closing title fades cleanly in. Ends on: Peaceful twilight silhouette fading gently to black.
+SOUND:      Soft evening wind fading peacefully into silence.

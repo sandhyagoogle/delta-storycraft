@@ -79,7 +79,7 @@ def _sample_png() -> bytes:
 
 def test_all_gemini_adapted_skills_and_playbooks_loaded():
     summary = list_active_skills()
-    assert len(summary["core"]) == len(CORE_SKILLS) == 21
+    assert len(summary["core"]) == len(CORE_SKILLS) == 22
     assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 11
     assert all(s["loaded"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
     assert all(p["loaded"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
@@ -171,7 +171,7 @@ def test_asset_foundry_applies_nano_banana_location_and_prop_skill_directives():
 def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_skills_studio: Path):
     with TestClient(app) as client:
         health = client.get("/api/health").json()
-        assert len(health["skills"]["core"]) == 21
+        assert len(health["skills"]["core"]) == 22
         assert len(health["skills"]["playbooks"]) == 11
         assert health["models"]["music"] == "lyria-3-pro-preview"
 

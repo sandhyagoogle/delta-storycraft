@@ -1,0 +1,148 @@
+================================================================================
+TITLE:          THE INVISIBLE GRID: HOW SMART CITIES BREATHE
+PLAYBOOK:       faceless_2d_explainer (Faceless 2D & Card Explainer)
+LOGLINE:        Inside the quiet network of transit, solar, and water sensors keeping modern cities flowing in real time.
+AUDIENCE:       Curious learners & urban design enthusiasts (All ages)
+ASPECT RATIO:   16:9
+RUNTIME:        2:00 (120 seconds — 13 Scenes, 8s–10s each)
+NARRATOR VOICE: Leda (Clear, modern, upbeat tech-explainer cadence)
+VISUAL STYLE:   Clean flat 2D editorial vector motion graphics on deep midnight-navy canvas with crisp cyan, amber, and coral accents, subtle geometric grid grain, and bold minimal cards.
+TEMPORAL STYLE: Brisk modular 2D vector snap-ins, glowing signal pulses gliding cleanly along fixed grid paths, and steady locked-off camera framing in one continuous unbroken take.
+MUSIC SCORE:    Modern minimal electronic synth-pop, 114 BPM, crisp marimba plucks, warm bass pulse, and clean snap percussion; subtle under narration and bright rhythmic swells on music_action beats.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- SETS:
+  * Isometric Smart City Grid — Eye-level flat 2D vector cityscape on midnight navy, crisp cyan/amber transit lines, unoccupied.
+  * Top-Down City Data Map — Clean flat overhead vector street grid with glowing central hub on midnight navy, unoccupied.
+  * Smart Intersection View — Flat 2D street-level vector intersection with clean signal gantry and bus lane, unoccupied.
+  * Solar Neighborhood Grid — Flat 2D vector residential block with rooftop solar arrays and clean battery storage module, unoccupied.
+  * Underground Water Main — Clean flat 2D side-elevation vector blue water pipe network in dark slate earth, unoccupied.
+  * Sunset Smart City Skyline — Warm dusk 2D vector cityscape with emerald parks and smooth golden transit ribbons, unoccupied.
+- PROPS:
+  * Luminous Cyan Pulse Node — Minimal geometric glowing cyan dot-and-ring vector anchor on dark matte navy, isolated.
+
+================================================================================
+SCENE 1: THE CYAN PULSE  [00:00 - 00:08]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Isometric Smart City Grid, Luminous Cyan Pulse Node
+ON-SCREEN:  THE INVISIBLE GRID
+VISUAL:     Start frame: Solid midnight-navy canvas with Luminous Cyan Pulse Node centered. Action: The dot pulses once, splits cleanly into crisp geometric vectors, and snaps upward into Isometric Smart City Grid as the title glides into clean negative space. Ends on: Complete luminous skyline holding steady.
+SOUND:      Crisp minimalist digital bloom, clean geometric snap clicks, and soft air whoosh.
+
+================================================================================
+SCENE 2: THE MORNING SURGE  [00:08 - 00:18]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Isometric Smart City Grid
+DELIVERY:   Crisp, curious, unhurried modern explainer warmth; clean pause before the reveal.
+NARRATION:  Every morning, millions wake at once. <short pause> Lights switch on. Trains accelerate. Traffic surges everywhere.
+VISUAL:     Start frame: Isometric Smart City Grid at dawn. Action: Camera holds steady as flat-shaded buses, trains, and commuters glide smoothly along color-coded lanes while tiny cyan icons pop cleanly above traffic poles and rail lines. Ends on: Synchronized city pulse glowing across the avenues.
+SOUND:      Soft rhythmic UI pop cues timed to each appearing sensor icon.
+
+================================================================================
+SCENE 3: THE HIDDEN NETWORK  [00:18 - 00:26]  (8 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Isometric Smart City Grid, Luminous Cyan Pulse Node
+DELIVERY:   Warm, intrigued lowering of pitch on "invisible network", steady clear pacing.
+NARRATION:  Behind that rush? <short pause> An invisible network of sensors — quietly keeping every block in sync.
+VISUAL:     Start frame: Street-level Isometric Smart City Grid. Action: Translucent cyan data lines trace smoothly beneath the asphalt connecting lampposts, buses, and substations back to Luminous Cyan Pulse Node. Ends on: Clean luminous pulse converging at center.
+SOUND:      Gentle high-tech chime cascade and subtle electronic shimmer.
+
+================================================================================
+SCENE 4: REAL-TIME FLOW  [00:26 - 00:34]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Top-Down City Data Map
+ON-SCREEN:  REAL-TIME FLOW
+VISUAL:     Start frame: Overhead Top-Down City Data Map in crisp flat 2D vector style. Action: Roads dissolve into luminous ribbons of amber, teal, and coral light streaming in rhythmic waves toward the central hub while the title locks neatly top-left. Ends on: Central hub pulsing in bright rhythmic sync.
+SOUND:      Crisp directional pulse swooshes synced to the flowing light ribbons.
+
+================================================================================
+SCENE 5: TRAFFIC THAT ANTICIPATES  [00:34 - 00:44]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Smart Intersection View
+DELIVERY:   Confident, analytical clarity with crisp contrast on "before".
+NARRATION:  Old grids wait until things break. <short pause> Smart intersections spot queues blocks away — flipping green in seconds.
+VISUAL:     Start frame: Locked flat 2D Smart Intersection View showing red queued commuter icons. Action: A cyan radar wave sweeps upstream, the signal gantry flips cleanly from coral-red to emerald-green, and the traffic queue clears smoothly. Ends on: Open free-flowing green avenue.
+SOUND:      Soft radar ping, crisp signal relay click, and gentle flow chime.
+
+================================================================================
+SCENE 6: STORING NOON SUNLIGHT  [00:44 - 00:56]  (12 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Solar Neighborhood Grid
+DELIVERY:   Bright, optimistic explanatory warmth with an easy pause before "evening peak".
+NARRATION:  Energy grids read the weather. <breath> Storing extra solar power at noon — <short pause> long before evening peaks hit.
+VISUAL:     Start frame: Flat 2D Solar Neighborhood Grid under bright noon sun. Action: Golden vector energy beads stream from rooftop solar panels down into a sleek vertical battery meter filling from charcoal to solar-gold, then route gently into neighborhood homes as dusk settles. Ends on: Warm glowing homes powered smoothly at twilight.
+SOUND:      Soft warm solar hum, rising ascending chime ticks, and clean power relay click.
+
+================================================================================
+SCENE 7: THREE LINKED RINGS  [00:56 - 01:04]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Top-Down City Data Map, Luminous Cyan Pulse Node
+ON-SCREEN:  TRANSIT • ENERGY • WATER
+VISUAL:     Start frame: Top-Down City Data Map folding cleanly inward into Luminous Cyan Pulse Node. Action: Three crisp concentric geometric rings expand outward in clean sequence — amber, teal, and sky blue — morphing into sleek minimal circular gauges. Ends on: All three rings locked symmetrically in frame.
+SOUND:      Clean paper-fold vector whoosh and three ascending marimba-like UI chimes.
+
+================================================================================
+SCENE 8: BENEATH OUR FEET  [01:04 - 01:16]  (12 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Underground Water Main
+DELIVERY:   Intimate, focused discovery tone; crisp relief on "days before".
+NARRATION:  The same craft works underground. <short pause> Pressure sensors catch tiny water leaks — days before a pipe bursts.
+VISUAL:     Start frame: Locked flat 2D Underground Water Main carrying smooth blue flow. Action: One pipe joint flashes bright orange; a clean cyan sonar ring locates the pinpoint spot, a minimal vector valve seals it, and flow returns to calm blue. Ends on: Steady uninterrupted blue main.
+SOUND:      Crisp sonar ping on alert, soft mechanical seal click, and calm water flow.
+
+================================================================================
+SCENE 9: LIGHTS THAT LISTEN  [01:16 - 01:26]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Smart Intersection View
+DELIVERY:   Gentle, reassuring warmth with measured pacing.
+NARRATION:  Streetlights brighten as footsteps approach... <short pause> and dim when blocks empty. Less waste. Safer nights.
+VISUAL:     Start frame: Nighttime Smart Intersection View in cool midnight navy. Action: Warm golden cones of light bloom softly ahead of a walking silhouette icon along the sidewalk, then dim cleanly behind as the block empties while an efficiency dial tilts green. Ends on: Calm energy-balanced night street.
+SOUND:      Soft nocturnal city hush, gentle light-bloom shimmer, and quiet footsteps.
+
+================================================================================
+SCENE 10: THE NUMBERS LOCK IN  [01:26 - 01:36]  (10 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Luminous Cyan Pulse Node
+ON-SCREEN:  -25% DELAYS • -30% WASTE
+VISUAL:     Start frame: Clean midnight-navy card canvas anchored by Luminous Cyan Pulse Node. Action: Two sleek minimal geometric metric cards flip briskly into frame with crisp bounce-settle physics while subtle circular progress arcs fill cleanly around them. Ends on: Balanced high-contrast infographic lockup.
+SOUND:      Crisp percussive UI lock-in clicks and bright harmonic chime accents.
+
+================================================================================
+SCENE 11: QUIET DESIGN  [01:36 - 01:46]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Sunset Smart City Skyline
+DELIVERY:   Warm, reflective human conviction — unhurried and sincere.
+NARRATION:  A smart city isn't louder machines. <long pause> It's quiet design — adapting smoothly to the people inside.
+VISUAL:     Start frame: Wide Sunset Smart City Skyline glowing softly in golden dusk. Action: Camera holds steady as emerald parks breathe softly, smooth transit ribbons glide effortlessly, and warm apartment windows light up one by one. Ends on: Peaceful luminous city at sunset.
+SOUND:      Gentle warm dusk breeze and faint, harmonious urban hum.
+
+================================================================================
+SCENE 12: FASTER, CLEANER, LIGHTER  [01:46 - 01:52]  (6 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Sunset Smart City Skyline
+DELIVERY:   Crisp, uplifting final cadence with crisp separation between the three words.
+NARRATION:  Making every single day <short pause> faster... cleaner... and lighter.
+VISUAL:     Start frame: Sunset Smart City Skyline. Action: Gentle slow pull-back framing the complete sunlit-to-dusk metropolis in tranquil harmony before the camera settles cleanly. Ends on: Wide serene silhouette.
+SOUND:      Soft warm atmospheric swell fading gently into calm air.
+
+================================================================================
+SCENE 13: BACK TO THE DOT  [01:52 - 02:00]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Sunset Smart City Skyline, Luminous Cyan Pulse Node
+ON-SCREEN:  DESIGNED TO MOVE WITH YOU
+VISUAL:     Start frame: Wide Sunset Smart City Skyline. Action: The entire geometric skyline contracts gracefully back into Luminous Cyan Pulse Node at dead center as the closing line fades cleanly underneath. Ends on: Crisp glowing cyan dot holding on midnight navy.
+SOUND:      Clean reverse geometric fold whoosh and single crystalline closing bell.

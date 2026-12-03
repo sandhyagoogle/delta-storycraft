@@ -1,0 +1,132 @@
+================================================================================
+TITLE:          WHY I LEFT MY PHONE IN ANOTHER ROOM FOR 30 DAYS
+PLAYBOOK:       microdrama_series (Serialized Microdrama / Intimate Direct-to-Camera Essay)
+LOGLINE:        One tiny 30-day rule — no phone in the bedroom or at the desk — transforms anxious mornings into calm creative focus.
+AUDIENCE:       Young adults, creators & digital-wellness viewers
+ASPECT RATIO:   16:9
+RUNTIME:        2:00 (120 seconds — 13 Scenes, 6s–10s each)
+NARRATOR VOICE: Aoede (Warm, candid, conversational indie-creator timbre)
+VISUAL STYLE:   Naturalistic warm 35mm documentary vlog cinema lit by soft morning window sunlight, wood textures, muted sage-and-amber palette, organic shallow depth of field.
+TEMPORAL STYLE: Intimate steady locked-off talking-head setups alternating with unhurried handheld lifestyle B-roll glides and clean stopping cues in one unbroken take.
+MUSIC SCORE:    Warm indie acoustic fingerpicked guitar and soft lo-fi Rhodes piano, 94 BPM, gentle brushed rimshot groove; intimate and quiet under on-camera host speech, blooming warmly across B-roll montages.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- CHARACTERS:
+  * Maya Lin (Host) — Late 20s creator in a soft oatmeal ribbed knit sweater, warm natural hair pulled loosely back; candid relaxed posture, gentle expressive hand gestures, easy genuine smile, thoughtful brief pauses before honest lines. Voice: Aoede (conversational, authentic, warm).
+- PROPS:
+  * Matte Black Smartphone — Modern frameless smartphone resting screen-down on dark studio backdrop, isolated and unoccupied.
+  * Vintage Analog Alarm Clock — Compact cream-and-brass twin-bell analog desk clock on dark studio backdrop, isolated.
+  * Linen Paper Journal — Open cream-paper journal with fountain pen resting cleanly beside it on dark studio backdrop, isolated.
+- SETS:
+  * Sunlit Kitchen Counter — Warm timber kitchen counter in soft early morning window light with ceramic mug, unoccupied.
+  * Cozy Study Studio — Natural sunlit home study corner with blurred wooden bookshelf and potted monstera behind desk, unoccupied.
+  * Calm Evening Living Room — Warm lamp-lit sofa corner beside a quiet bookshelf at dusk, unoccupied.
+
+================================================================================
+SCENE 1: COLD OPEN — FACE DOWN  [00:00 - 00:06]  (6 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Sunlit Kitchen Counter, Matte Black Smartphone
+VISUAL:     Start frame: Macro close-up on Sunlit Kitchen Counter in soft golden dawn light as Matte Black Smartphone lights up with quiet alerts. Action: A hand enters cleanly, flips the phone face-down, plugs in the charging cord, and walks away out of frame. Ends on: Still face-down phone resting peacefully on warm wood.
+SOUND:      Soft morning room tone, crisp charging-cable click, and fading footsteps down the hall.
+
+================================================================================
+SCENE 2: THE EMBARRASSING REALIZATION  [00:06 - 00:16]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cozy Study Studio, Maya Lin (Host)
+VISUAL:     Start frame: Medium close-up inside Cozy Study Studio, natural window light across Maya Lin's face. Action: Maya leans in slightly with an honest sheepish grin, gesturing gently with one hand as she speaks straight to camera: "A month ago, I realized something embarrassing... the first and last thing I touched every day was my phone." Ends on: Maya holding a wry knowing glance.
+SOUND:      Natural dry studio room tone and warm close-mic conversational voice.
+
+================================================================================
+SCENE 3: ONE TINY RULE  [00:16 - 00:25]  (9 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cozy Study Studio, Maya Lin (Host)
+VISUAL:     Start frame: Slightly tighter medium close-up on Maya Lin inside Cozy Study Studio. Action: Maya raises one finger calmly, steady eye contact, smiling lightly as she speaks: "So I set one tiny rule for thirty days — no phone in my bedroom, and never on my desk." Ends on: Crisp confident nod.
+SOUND:      Intimate dry room tone and clear direct speech.
+
+================================================================================
+SCENE 4: WEEK ONE — THE ITCH  [00:25 - 00:34]  (9 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Sunlit Kitchen Counter, Maya Lin (Host)
+ON-SCREEN:  week one: the itch
+VISUAL:     Start frame: Handheld morning lifestyle shot inside Sunlit Kitchen Counter as a kettle softly steams. Action: Maya waits beside the counter, automatically pats both empty jeans pockets twice, blinks in mild amused disbelief, and gazes out the sunlit window instead. Ends on: Quiet amused sigh watching morning light.
+SOUND:      Soft kettle simmer, subtle denim pocket pat, and gentle morning birds outside.
+
+================================================================================
+SCENE 5: FIVE AWKWARD DAYS  [00:34 - 00:44]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cozy Study Studio, Maya Lin (Host)
+VISUAL:     Start frame: Cozy Study Studio medium close-up. Action: Maya lets out a brief honest laugh, shaking her head lightly as she speaks: "Honestly? Those first five days felt weirdly awkward. Every pause — waiting for coffee, riding an elevator — my hand twitched." Ends on: Self-aware half-smile holding gaze.
+SOUND:      Natural quiet room tone and relaxed warm voice.
+
+================================================================================
+SCENE 6: THE TWELVE-DOLLAR FIX  [00:44 - 00:54]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cozy Study Studio, Maya Lin (Host), Vintage Analog Alarm Clock
+VISUAL:     Start frame: Cozy Study Studio with Maya Lin holding up Vintage Analog Alarm Clock cleanly. Action: Maya sets the little clock squarely onto the wooden desk with a gentle click and speaks warmly: "I bought a twelve-dollar alarm clock so I had zero excuses... and suddenly, my mornings got quiet again." Ends on: Maya resting fingers lightly on the desk, visibly calmer.
+SOUND:      Soft mechanical clock tick, gentle wood set-down thud, and warm clear voice.
+
+================================================================================
+SCENE 7: WEEK THREE — BREATHING ROOM  [00:54 - 01:04]  (10 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Sunlit Kitchen Counter, Maya Lin (Host), Linen Paper Journal
+ON-SCREEN:  week three: breathing room
+VISUAL:     Start frame: Golden morning sunlight streaming across Sunlit Kitchen Counter. Action: Steam rises gently from a ceramic coffee mug as Maya writes unhurried cursive lines inside Linen Paper Journal with a fountain pen, looking up briefly toward sunlit leaves outside. Ends on: Peaceful sunlit page and steaming mug.
+SOUND:      Soft fountain pen gliding across thick paper and gentle morning breeze.
+
+================================================================================
+SCENE 8: INTENTION OVER REACTION  [01:04 - 01:14]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cozy Study Studio, Maya Lin (Host)
+VISUAL:     Start frame: Warmer, closer medium shot on Maya Lin in Cozy Study Studio. Action: Maya speaks earnestly with relaxed shoulders and open palms: "By week three, I wasn't magically superhuman. I still used my phone — just on purpose, not out of habit." Ends on: Calm grounded eye contact.
+SOUND:      Clean dry intimate room tone and natural voice.
+
+================================================================================
+SCENE 9: EMPTY SPACE TO WANDER  [01:14 - 01:26]  (12 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cozy Study Studio, Maya Lin (Host)
+VISUAL:     Start frame: Cozy Study Studio close-up, warm golden afternoon window rim light. Action: Maya smiles genuinely, softening her voice with quiet appreciation as she speaks: "Instead of twenty interruptions before nine, I finished two books — because my brain finally had space to wander." Ends on: Soft reflective smile.
+SOUND:      Warm studio quiet and clear heartfelt speech.
+
+================================================================================
+SCENE 10: DAY THIRTY EVENING  [01:26 - 01:36]  (10 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Calm Evening Living Room, Maya Lin (Host)
+ON-SCREEN:  day thirty
+VISUAL:     Start frame: Warm lamp-lit Calm Evening Living Room at dusk. Action: Maya sits curled comfortably on the sofa turning the page of a paperback book under soft amber lamplight, completely unhurried and present. Ends on: Peaceful glowing evening portrait.
+SOUND:      Quiet crisp paper page turn and hushed warm evening room tone.
+
+================================================================================
+SCENE 11: NO NEED FOR EXTREMES  [01:36 - 01:44]  (8 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cozy Study Studio, Maya Lin (Host)
+VISUAL:     Start frame: Cozy Study Studio direct medium close-up. Action: Maya grins playfully, waving off the extreme idea as she speaks warmly: "You don't need to throw your phone in a river... just leave it in another room tonight." Ends on: Encouraging open smile.
+SOUND:      Intimate dry room tone and warm conversational voice.
+
+================================================================================
+SCENE 12: SEE HOW TOMORROW FEELS  [01:44 - 01:52]  (8 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Cozy Study Studio, Maya Lin (Host)
+VISUAL:     Start frame: Cozy Study Studio close-up. Action: Maya tilts her head warmly toward camera, ending on a quiet friendly invitation: "Just try it once — and see how tomorrow morning feels." Ends on: Warm lingering direct gaze.
+SOUND:      Quiet room tone and soft closing vocal cadence.
+
+================================================================================
+SCENE 13: QUIET WINDOW OUTRO  [01:52 - 02:00]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Sunlit Kitchen Counter, Linen Paper Journal
+ON-SCREEN:  TRY ONE QUIET MORNING
+VISUAL:     Start frame: Peaceful morning sunlight across Sunlit Kitchen Counter holding a ceramic mug beside open Linen Paper Journal. Action: Gentle slow static hold as soft sunlight dust motes drift across the wood and minimal closing text fades cleanly in. Ends on: Serene golden morning still life.
+SOUND:      Soft morning air and distant calm breeze.

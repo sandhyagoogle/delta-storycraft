@@ -489,18 +489,32 @@ def mock_blueprint(project: dict[str, Any], answers: dict[str, str]) -> dict[str
 
     lower_p = premise.lower()
     if source_script:
+        from app.services.script_parser import MAX_SCRIPT_SCENES, extract_script_scene_blocks
+
         short_title = project["title"] if project["title"] != "Untitled Film" else "Uploaded Script Adaptation"
         title = short_title or "Uploaded Script Adaptation"
-        chunks = [
-            _re.sub(r"\s+", " ", p).strip()
-            for p in _re.split(r"\n\s*\n", source_script)
-            if len(p.strip()) >= 12
-        ]
-        # Filter out metadata header lines like "Title: ..." or "# Heading" when choosing story beats
-        beat_chunks = [
-            c for c in chunks if not _re.match(r"^(?:title|author|draft|date)\s*:", c, _re.IGNORECASE)
-        ] or chunks
-        beat_chunks = beat_chunks[:8] if len(beat_chunks) >= 2 else [source_script[:240], source_script[240:480] or source_script[:180], source_script[-200:]]
+        explicit_blocks = extract_script_scene_blocks(source_script)
+        if len(explicit_blocks) >= 2:
+            scene_inputs = [
+                (blk["heading"] or f"Script Beat {i + 1}", _re.sub(r"\s+", " ", blk["body"] or blk["heading"]).strip())
+                for i, blk in enumerate(explicit_blocks[:MAX_SCRIPT_SCENES])
+            ]
+        else:
+            chunks = [
+                _re.sub(r"\s+", " ", p).strip()
+                for p in _re.split(r"\n\s*\n", source_script)
+                if len(p.strip()) >= 12
+            ]
+            # Filter out metadata header lines like "Title: ..." or "# Heading" when choosing story beats
+            beat_chunks = [
+                c for c in chunks if not _re.match(r"^(?:title|author|draft|date)\s*:", c, _re.IGNORECASE)
+            ] or chunks
+            beat_chunks = (
+                beat_chunks[:MAX_SCRIPT_SCENES]
+                if len(beat_chunks) >= 2
+                else [source_script[:240], source_script[240:480] or source_script[:180], source_script[-200:]]
+            )
+            scene_inputs = [(f"Script Beat {i + 1}", c) for i, c in enumerate(beat_chunks)]
         characters = [
             {
                 "name": "Lead Character",
@@ -523,12 +537,12 @@ def mock_blueprint(project: dict[str, Any], answers: dict[str, str]) -> dict[str
             },
         ]
         scenes = []
-        for idx, chunk in enumerate(beat_chunks, start=1):
+        for idx, (sc_heading, chunk) in enumerate(scene_inputs, start=1):
             clean_narration = _re.sub(r"^(?:#{1,3}\s*|(?:INT\.|EXT\.|SCENE\s+\d+[:.\s-]*))", "", chunk, flags=_re.IGNORECASE).strip() or chunk
             clean_narration = clean_narration[:220]
             scenes.append(
                 {
-                    "title": f"Script Beat {idx}",
+                    "title": sc_heading[:80] if sc_heading else f"Script Beat {idx}",
                     "beat_summary": clean_narration[:140],
                     "narration_text": clean_narration,
                     "on_screen_text": title[:28] if idx == 1 else "",

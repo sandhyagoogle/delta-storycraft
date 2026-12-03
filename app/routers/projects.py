@@ -15,6 +15,7 @@ from starlette.background import BackgroundTask
 from app.config import MAX_BACKUP_UPLOAD_BYTES
 from app.db import db
 from app.models import (
+    AnalyzeScriptRequest,
     CreateProjectRequest,
     GenerateBlueprintRequest,
     PreviewVoiceRequest,
@@ -47,6 +48,7 @@ from app.services.planner import build_and_persist_blueprint, create_intake_ques
 from app.services.scene_studio import attach_scene_audio_fit, recompile_scene
 from app.services.script_parser import (
     MAX_SCRIPT_UPLOAD_BYTES,
+    analyze_script_intelligence,
     parse_uploaded_script,
     sanitize_script_filename,
 )
@@ -197,7 +199,7 @@ async def parse_script_upload(
     file: UploadFile = File(...),
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
-    """Parse an uploaded script (.txt, .md, .fountain, .docx, .fdx) safely in memory without writing to disk."""
+    """Parse an uploaded script (.txt, .md, .fountain, .docx, .fdx) and intelligently detect genre/playbook, true scene count, duration, audience, and cast."""
     rate_limiter.check(request.client.host if request.client else "local", "write", 25)
     raw = await file.read(MAX_SCRIPT_UPLOAD_BYTES + 1)
     if len(raw) > MAX_SCRIPT_UPLOAD_BYTES:
@@ -207,18 +209,43 @@ async def parse_script_upload(
         )
     try:
         parsed = await asyncio.to_thread(parse_uploaded_script, raw, file.filename or "script.txt")
+        intel = await asyncio.to_thread(analyze_script_intelligence, parsed.text, parsed.filename)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {
         "filename": parsed.filename,
         "format": parsed.format,
         "text": parsed.text,
-        "suggested_title": parsed.suggested_title,
-        "suggested_premise": parsed.suggested_premise,
+        "suggested_title": intel["suggested_title"],
+        "suggested_premise": intel["suggested_premise"],
         "word_count": parsed.word_count,
-        "estimated_scenes": parsed.estimated_scenes,
+        "estimated_scenes": intel["estimated_scenes"],
+        "explicit_scene_count": intel["explicit_scene_count"],
+        "suggested_pacing_template": intel["suggested_pacing_template"],
+        "suggested_pacing_template_name": intel["suggested_pacing_template_name"],
+        "suggested_audience": intel["suggested_audience"],
+        "suggested_aspect_ratio": intel["suggested_aspect_ratio"],
+        "suggested_narrator_voice": intel["suggested_narrator_voice"],
+        "suggested_duration_sec": intel["suggested_duration_sec"],
+        "detected_tone": intel["detected_tone"],
+        "detected_characters": intel["detected_characters"],
+        "scene_outline": intel["scene_outline"],
+        "detection_summary": intel["detection_summary"],
         "truncated": parsed.truncated,
     }
+
+
+@router.post("/analyze-script")
+async def analyze_pasted_script(
+    body: AnalyzeScriptRequest,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Analyze a pasted script to intelligently detect genre/playbook, true scene count, duration, audience, aspect ratio, and title."""
+    rate_limiter.check(request.client.host if request.client else "local", "write", 30)
+    clean_name = sanitize_script_filename(body.filename) if body.filename else "Pasted Script"
+    intel = await asyncio.to_thread(analyze_script_intelligence, body.text, clean_name)
+    return intel
 
 
 @router.get("")
@@ -239,28 +266,61 @@ async def create_project(
     rate_limiter.check(request.client.host if request.client else "local", "gen", 30)
     clean_script = (body.source_script or "").strip()
     clean_script_name = sanitize_script_filename(body.script_filename) if body.script_filename else ""
+
+    resolved_template = body.pacing_template
+    resolved_duration = body.target_duration_sec
+    resolved_audience = body.audience.strip()
+    resolved_aspect = body.aspect_ratio
+    resolved_title = (body.title or "").strip()
+    resolved_premise = body.premise.strip()
+    resolved_voice = body.narrator_voice
+
+    if clean_script:
+        script_intel = await asyncio.to_thread(
+            analyze_script_intelligence,
+            clean_script,
+            clean_script_name or "Pasted Script",
+        )
+        # Auto-select genre/playbook when user left the default untouched
+        if not body.pacing_template_user_set and resolved_template == "historical_mini_doc":
+            resolved_template = script_intel["suggested_pacing_template"]
+        # Honor the script's true scene count (never compress 13 scenes into 60s/6 scenes!)
+        if not body.duration_user_set:
+            if script_intel["explicit_scene_count"] >= 2 or script_intel["suggested_duration_sec"] > resolved_duration:
+                resolved_duration = script_intel["suggested_duration_sec"]
+        elif script_intel["explicit_scene_count"] >= 2 and resolved_duration < script_intel["suggested_duration_sec"] and resolved_duration == 60:
+            resolved_duration = script_intel["suggested_duration_sec"]
+        if not body.audience_user_set and resolved_audience.lower() in ("", "all ages"):
+            resolved_audience = script_intel["suggested_audience"] or resolved_audience
+        if not body.aspect_ratio_user_set and resolved_aspect == "16:9":
+            resolved_aspect = script_intel["suggested_aspect_ratio"] or resolved_aspect
+        if not resolved_title:
+            resolved_title = script_intel["suggested_title"]
+        if not resolved_premise or len(resolved_premise) < 15:
+            resolved_premise = script_intel["suggested_premise"]
+
     if body.skip_intake_questions:
-        suggested_title = body.premise.strip()[:52].rstrip(".") or "Untitled Film"
+        suggested_title = resolved_title or resolved_premise[:52].rstrip(".") or "Untitled Film"
         questions: list[dict] = []
     else:
         suggested_title, questions = await asyncio.to_thread(
             create_intake_questions,
-            body.premise,
-            body.audience,
-            body.target_duration_sec,
-            body.pacing_template,
+            resolved_premise,
+            resolved_audience,
+            resolved_duration,
+            resolved_template,
         )
-    title = (body.title or "").strip() or suggested_title
-    voice_user_locked = body.narrator_voice is not None
-    initial_voice = body.narrator_voice or "Charon"
+    title = resolved_title or suggested_title
+    voice_user_locked = resolved_voice is not None
+    initial_voice = resolved_voice or "Charon"
     project = db.create_project(
         title=title,
-        premise=body.premise.strip(),
-        audience=body.audience.strip(),
-        target_duration_sec=body.target_duration_sec,
-        aspect_ratio=body.aspect_ratio,
+        premise=resolved_premise,
+        audience=resolved_audience,
+        target_duration_sec=resolved_duration,
+        aspect_ratio=resolved_aspect,
         resolution=body.resolution,
-        pacing_template=body.pacing_template,
+        pacing_template=resolved_template,
         narrator_voice=initial_voice,
         narrator_style=body.narrator_style.strip(),
         intake_questions=questions,
@@ -342,6 +402,7 @@ async def upload_project_script(
         )
     try:
         parsed = await asyncio.to_thread(parse_uploaded_script, raw, file.filename or "script.txt")
+        intel = await asyncio.to_thread(analyze_script_intelligence, parsed.text, parsed.filename)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -350,7 +411,13 @@ async def upload_project_script(
         "script_filename": parsed.filename,
     }
     if not (project.get("premise") or "").strip():
-        update_fields["premise"] = parsed.suggested_premise
+        update_fields["premise"] = intel["suggested_premise"]
+    if (project.get("pacing_template") or "historical_mini_doc") == "historical_mini_doc" and intel["suggested_pacing_template"] != "historical_mini_doc":
+        update_fields["pacing_template"] = intel["suggested_pacing_template"]
+    if intel["explicit_scene_count"] >= 2 or intel["suggested_duration_sec"] > int(project.get("target_duration_sec") or 60):
+        update_fields["target_duration_sec"] = intel["suggested_duration_sec"]
+    if (project.get("audience") or "").strip().lower() in ("", "all ages") and intel["suggested_audience"]:
+        update_fields["audience"] = intel["suggested_audience"]
     db.update_project_fields(project_id, **update_fields)
 
     blueprint = await asyncio.to_thread(
@@ -363,7 +430,12 @@ async def upload_project_script(
             "filename": parsed.filename,
             "format": parsed.format,
             "word_count": parsed.word_count,
-            "estimated_scenes": parsed.estimated_scenes,
+            "estimated_scenes": intel["estimated_scenes"],
+            "explicit_scene_count": intel["explicit_scene_count"],
+            "suggested_pacing_template": intel["suggested_pacing_template"],
+            "suggested_pacing_template_name": intel["suggested_pacing_template_name"],
+            "suggested_duration_sec": intel["suggested_duration_sec"],
+            "detection_summary": intel["detection_summary"],
             "truncated": parsed.truncated,
         },
         **blueprint,

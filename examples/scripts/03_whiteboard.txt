@@ -1,0 +1,147 @@
+================================================================================
+TITLE:          THE COMPOUNDING HABIT LOOP
+PLAYBOOK:       faceless_2d_explainer (Faceless 2D & Card Explainer)
+LOGLINE:        Why willpower collapses by Wednesday — and how a tiny three-part habit loop turns 1% daily actions into automatic momentum.
+AUDIENCE:       Self-improvement learners & lifelong builders (All ages)
+ASPECT RATIO:   16:9
+RUNTIME:        2:00 (120 seconds — 13 Scenes, 8s–10s each)
+NARRATOR VOICE: Kore (Warm, clear, engaging conversational explainer)
+VISUAL STYLE:   Clean hand-drawn black-ink whiteboard illustration on warm matte ivory sketch paper with ONE bold amber-orange accent marker, tactile paper grain, zero visual clutter.
+TEMPORAL STYLE: Snappy hand-drawn ink line reveals, playful minimal character sketch animations, and smooth locked-off canvas pans in one continuous unbroken take.
+MUSIC SCORE:    Warm cheerful acoustic ukulele, playful pizzicato strings, and light soft woodblock percussion, 112 BPM; bright during drawing bursts and ducked cleanly under conversational narration.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- SETS:
+  * Blank Ivory Sketch Canvas — Clean warm matte white paper canvas with faint tactile paper tooth, completely uncluttered.
+  * Towering Brick Wall Sketch — Hand-drawn black ink wall rising across ivory paper with tiny orange accent highlights, unoccupied.
+  * Three-Part Loop Diagram — Clean hand-drawn clockwise triangle of three ink circles (Cue, Routine, Reward) on ivory paper.
+  * Compounding Curve Graph — Hand-drawn ink X/Y curve rising flat-to-steep with bold orange dotted line on ivory paper.
+  * Finished Habit Mural — Wide unified hand-drawn ink-and-orange whiteboard mural showing loop, curve, and blooming tree on ivory paper.
+- CHARACTERS:
+  * Ink Stick Hero — Expressive minimalist black-ink sketched figure with tiny orange scarf; lively bouncy posture, earnest tilt of head, expressive simple gestures.
+
+================================================================================
+SCENE 1: THE OPENING SKETCH  [00:00 - 00:08]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Towering Brick Wall Sketch, Ink Stick Hero
+ON-SCREEN:  THE COMPOUNDING HABIT LOOP
+VISUAL:     Start frame: Blank ivory paper canvas. Action: Crisp black ink lines sketch rapidly into Towering Brick Wall Sketch while Ink Stick Hero appears at the base, craning his neck upward at the huge wall. Ends on: Tiny figure dwarfed by the drawn wall.
+SOUND:      Crisp felt-tip marker strokes on matte paper and one light playful woodblock tap.
+
+================================================================================
+SCENE 2: MONDAY MOTIVATION  [00:08 - 00:18]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Towering Brick Wall Sketch, Ink Stick Hero
+DELIVERY:   Warm, relatable conversational wryness; gentle chuckle on "Monday".
+NARRATION:  Most of us try changing everything at once. <short pause> Big Monday motivation. Massive goals. Pure willpower.
+VISUAL:     Start frame: Ink Stick Hero standing before Towering Brick Wall Sketch. Action: Ink Stick Hero grabs a sketched pole, sprints enthusiastically toward the giant brick wall, and launches upward with determined energy. Ends on: Peak mid-air leap approaching the top bricks.
+SOUND:      Brisk marker sketch strokes and energetic paper rustle.
+
+================================================================================
+SCENE 3: WEDNESDAY CRASH  [00:18 - 00:26]  (8 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Towering Brick Wall Sketch, Ink Stick Hero
+DELIVERY:   Crisp playful pivot — punchy pause right before "not a system".
+NARRATION:  Then Wednesday hits — energy dips, and plans collapse. <short pause> Why? Motivation is a spark... not a system.
+VISUAL:     Start frame: Ink Stick Hero mid-vault at Towering Brick Wall Sketch. Action: He bounces playfully backward into a soft doodle pile of crumpled paper notes while a bold amber-orange question mark sketches cleanly above his head. Ends on: Figure sitting puzzled beneath the orange question mark.
+SOUND:      Soft cartoonish spring boing and brisk orange-marker squeak.
+
+================================================================================
+SCENE 4: DRAWING THE LOOP  [00:26 - 00:34]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Three-Part Loop Diagram
+ON-SCREEN:  CUE • ROUTINE • REWARD
+VISUAL:     Start frame: Previous sketch wiping cleanly away to fresh ivory paper. Action: Three crisp black-ink circles draw smoothly into a clockwise triangle connected by bold orange directional arrows. Ends on: Clean symmetrical Three-Part Loop Diagram centered in frame.
+SOUND:      Soft cloth-wipe brush across board and brisk rhythmic marker strokes.
+
+================================================================================
+SCENE 5: CUE AND ROUTINE  [00:34 - 00:46]  (12 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Three-Part Loop Diagram
+DELIVERY:   Clear, friendly, encouraging coaching rhythm.
+NARRATION:  Lasting habits run on three steps: Cue, Routine, Reward. <breath> Anchor a tiny action beside something you already do.
+VISUAL:     Start frame: Left side of Three-Part Loop Diagram. Action: Crisp ink doodles sketch inside the first circle — a steaming coffee mug sitting right beside a pair of running shoes outlined in orange ink. Ends on: Clear coffee-and-shoes visual anchor.
+SOUND:      Delicate rhythmic felt-marker scribble cues.
+
+================================================================================
+SCENE 6: SMALL WINS STICK  [00:46 - 00:58]  (12 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Three-Part Loop Diagram, Ink Stick Hero
+DELIVERY:   Lighthearted, encouraging warmth; crisp smile on "visible win".
+NARRATION:  Keep the step tiny — <short pause> impossible to skip. Then mark the finish with a visible win.
+VISUAL:     Start frame: Right side of Three-Part Loop Diagram. Action: Ink Stick Hero briskly laces up shoes for a tiny five-minute jog doodle, then a bright orange star and bold checkmark sketch cleanly onto a little calendar square. Ends on: Glowing orange checkmark on calendar.
+SOUND:      Quick brisk sketch taps and a bright cheerful ding on the orange star.
+
+================================================================================
+SCENE 7: THE GROWTH CURVE  [00:58 - 01:06]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Compounding Curve Graph
+ON-SCREEN:  +1% EACH DAY
+VISUAL:     Start frame: Clean ivory paper shifting smoothly right into Compounding Curve Graph. Action: Crisp black ink draws simple X and Y axes; a dotted orange line creeps nearly flat before curving sharply upward like a hockey stick. Ends on: Steep soaring orange arc.
+SOUND:      Ascending rhythmic pencil-and-marker ticks matching the rising curve.
+
+================================================================================
+SCENE 8: THE QUIET PHASE  [01:06 - 01:18]  (12 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Compounding Curve Graph
+DELIVERY:   Thoughtful, grounded empathy — slow slightly on "quiet phase".
+NARRATION:  At first, small habits feel invisible. <short pause> Five pages won't change your week. That's the quiet phase.
+VISUAL:     Start frame: Compounding Curve Graph. Action: A bold hand-drawn orange circle highlights the low flat start of the curve while a tiny sketched snowball begins rolling slowly down a gentle ink hillside beside it. Ends on: Little snowball gaining its first turn.
+SOUND:      Gentle slow marker circle stroke and soft paper hush.
+
+================================================================================
+SCENE 9: AUTOMATIC MOMENTUM  [01:18 - 01:28]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Compounding Curve Graph, Ink Stick Hero
+DELIVERY:   Warm building confidence and lightness.
+NARRATION:  Stay consistent anyway — <short pause> tiny reps compound into effortless momentum. No willpower fight needed.
+VISUAL:     Start frame: Ink hillside beside Compounding Curve Graph. Action: The sketched snowball grows huge at the bottom while Ink Stick Hero strolls casually right over a tiny pebble that used to be the giant brick wall. Ends on: Hero stepping lightly forward.
+SOUND:      Playful rolling paper swoosh and brisk cheerful marker stroke.
+
+================================================================================
+SCENE 10: THREE SIMPLE RULES  [01:28 - 01:36]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Blank Ivory Sketch Canvas
+ON-SCREEN:  OBVIOUS • TINY • REPEAT
+VISUAL:     Start frame: Clean Blank Ivory Sketch Canvas. Action: Three crisp hand-drawn ink checkboxes sketch vertically down the center — an eye doodle, a tiny seedling, and a calendar icon — each snapping shut with a bold orange checkmark. Ends on: Clean three-item visual checklist.
+SOUND:      Three crisp snappy marker check-strokes in rhythm.
+
+================================================================================
+SCENE 11: WATER THE SEEDLING  [01:36 - 01:46]  (10 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Blank Ivory Sketch Canvas, Ink Stick Hero
+DELIVERY:   Warm, heartfelt encouraging close.
+NARRATION:  Stop waiting for heroic willpower. <short pause> Shrink the step. Design your cue. Show up tomorrow.
+VISUAL:     Start frame: Blank Ivory Sketch Canvas with the small seedling doodle. Action: Ink Stick Hero tilts a little sketched watering can, and the tiny ink sprout uncurls cleanly into a lush blooming tree dotted with warm orange blossoms. Ends on: Hero smiling beneath the blooming sketched tree.
+SOUND:      Gentle sketchy water-pour shimmer and soft leafy marker strokes.
+
+================================================================================
+SCENE 12: SMALL LOOPS, BIG LIVES  [01:46 - 01:52]  (6 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Finished Habit Mural
+DELIVERY:   Calm, memorable final aphorism with a clean breath pause in the middle.
+NARRATION:  Small loops <short pause> build big lives.
+VISUAL:     Start frame: Blooming tree expanding smoothly outward into Finished Habit Mural. Action: Slow steady camera pull-back reveals the loop, curve, and tree linked together on one clean ivory page. Ends on: Harmonious complete whiteboard mural.
+SOUND:      Soft warm studio quiet and gentle marker-cap click.
+
+================================================================================
+SCENE 13: MURAL OUTRO  [01:52 - 02:00]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Finished Habit Mural
+ON-SCREEN:  START WITH 2 MINUTES TODAY
+VISUAL:     Start frame: Complete Finished Habit Mural centered with generous ivory margins. Action: Crisp closing line sketches cleanly beneath the mural and settles steadily in frame. Ends on: Bright inviting finished page.
+SOUND:      Clean felt-marker underline stroke and crisp cap click.

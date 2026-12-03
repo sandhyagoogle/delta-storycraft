@@ -22,6 +22,7 @@ from app.services.prompt_compiler import (
     sanitize_continuous_temporal_style,
     strip_vocal_markup_tags,
 )
+from app.services.script_parser import MAX_SCRIPT_SCENES, extract_script_scene_blocks
 from app.services.skill_registry import (
     get_character_acting_skill_text,
     get_planner_skill_context,
@@ -569,7 +570,26 @@ def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dic
     active_rules = db.list_rules(project_id=project_id, only_enabled=True)
     template = PACING_TEMPLATES.get(project["pacing_template"], PACING_TEMPLATES["historical_mini_doc"])
     source_script = (project.get("source_script") or "").strip()
-    target_scenes = max(3, min(12 if source_script else 10, round(project["target_duration_sec"] / template["scene_duration_target_sec"])))
+    script_scene_blocks = extract_script_scene_blocks(source_script) if source_script else []
+    explicit_script_scenes = len(script_scene_blocks)
+    effective_target_duration = int(project["target_duration_sec"] or 60)
+
+    if explicit_script_scenes >= 2:
+        # Honor the creator's exact script scene count (e.g. 13 scenes -> 13 scenes, NEVER compress into 6!)
+        target_scenes = min(MAX_SCRIPT_SCENES, explicit_script_scenes)
+        min_needed_dur = min(600, target_scenes * int(template["scene_duration_target_sec"] or 10))
+        if effective_target_duration < min_needed_dur:
+            effective_target_duration = min_needed_dur
+            db.update_project_fields(project_id, target_duration_sec=effective_target_duration)
+            project["target_duration_sec"] = effective_target_duration
+    else:
+        target_scenes = max(
+            3,
+            min(
+                MAX_SCRIPT_SCENES if source_script else 10,
+                round(effective_target_duration / template["scene_duration_target_sec"]),
+            ),
+        )
 
     if get_settings().is_mock_mode:
         bp = mock_blueprint(project, answers)
@@ -579,23 +599,40 @@ def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dic
         script_block = ""
         if source_script:
             script_label = project.get("script_filename") or "Uploaded Script"
+            scene_count_mandate = ""
+            if explicit_script_scenes >= 2:
+                outline_lines = "\n".join(
+                    f"  {i + 1}. {blk['heading']}" for i, blk in enumerate(script_scene_blocks[:target_scenes])
+                )
+                scene_count_mandate = (
+                    f"- EXACT 1-TO-1 SCENE COUNT (CRITICAL — DO NOT COMPRESS OR MERGE): The creator's script explicitly defines "
+                    f"{target_scenes} scenes listed below. You MUST emit EXACTLY {target_scenes} scenes in `scenes` "
+                    f"(Scene 1 through Scene {target_scenes} in order). NEVER merge, combine, skip, or compress {target_scenes} "
+                    f"scripted scenes into fewer scenes!\n"
+                    f"  Required {target_scenes}-scene map:\n{outline_lines}\n"
+                )
             script_block = f"""
 UPLOADED CREATOR SCRIPT ({script_label}) — ADAPT FAITHFULLY:
 \"\"\"
-{source_script[:24000]}
+{source_script[:28000]}
 \"\"\"
 Script Adaptation Rules (MANDATORY when a creator script is provided):
-- Treat the uploaded script above as the authoritative story, character roster, locations, props, and sequence of events. Do NOT discard the creator's plot or invent contradictory characters.
-- Preserve off-screen `[NARRATOR]` lines in `narration_text` (splitting naturally into <=21-word `3s–15s` beats, up to 12 scenes).
-- Whenever a named character OR an on-camera `[HOST]` speaks directly in the uploaded script, put their EXACT spoken line inside `action_prompt` (`EACH SHOT`) beside their lip-synced physical acting cue (e.g., `Host smiles warmly at the camera and says: "..."` or `Harry looks up and asks: "..."`), and leave `narration_text` EMPTY (`""`) on that speaking scene so the off-screen narrator never talks over the speaking character!
+{scene_count_mandate}- Treat the uploaded script above as the authoritative story, character roster, locations, props, and sequence of events. Do NOT discard the creator's plot or invent contradictory characters.
+- Preserve off-screen `[NARRATOR]` lines in `narration_text` (keeping each scene's narration to <=20 spoken words for clean `3s–15s` pacing across all {target_scenes} scenes).
+- Whenever a named character OR an on-camera `[HOST]` speaks directly in the uploaded script, put their EXACT spoken line inside `action_prompt` (`EACH SHOT`) beside their lip-synced physical acting cue (e.g., `Host smiles warmly at the camera and says: "..."` or `Mara whispers: "..."`), and leave `narration_text` EMPTY (`""`) on that speaking scene so the off-screen narrator never talks over the speaking character!
 - Extract every named character, hero prop, and location from the uploaded script into clean single-perspective assets (still splitting dual exterior+interior views when needed).
 - Translate the script's visual beats into rigorous 4-part filmmaking craft (`SEQUENCE` + `EACH SHOT` + `SOUND`) obeying all Gemini skills below (including Rigid World-Lock & Causal Motion Physics).
 """
+        scene_count_header = (
+            f"EXACTLY {target_scenes} scenes (1-to-1 with the uploaded script, ~{template['scene_duration_target_sec']}s per scene)"
+            if explicit_script_scenes >= 2
+            else f"~{target_scenes} scenes, ~{template['scene_duration_target_sec']}s per scene"
+        )
         prompt = f"""You are the StoryCraft Director creating a production-ready Story Blueprint before any image or video credits are spent.
 
 Premise: {project['premise']}
 Audience: {project['audience']}
-Target total length: {project['target_duration_sec']}s (~{target_scenes} scenes, ~{template['scene_duration_target_sec']}s per scene, ~{template['words_per_10s']} spoken words per scene)
+Target total length: {effective_target_duration}s ({scene_count_header}, ~{template['words_per_10s']} spoken words per scene)
 Aspect ratio: {project['aspect_ratio']}
 Pacing playbook: {template['name']} — {template['rhythm']}
 Creator creative choices: {json.dumps(answers)}

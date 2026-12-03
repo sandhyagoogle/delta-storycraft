@@ -1,0 +1,131 @@
+================================================================================
+TITLE:          SIGNAL FROM KEPLER-442
+PLAYBOOK:       science_fiction (Science Fiction)
+LOGLINE:        A solitary orbital station commander decodes a prime-number mirror signal — and defies Earth protocol to answer first contact.
+AUDIENCE:       Sci-fi thriller audiences (Teens & Adults)
+ASPECT RATIO:   16:9
+RUNTIME:        2:00 (120 seconds — 13 Scenes, 8s–10s each)
+NARRATOR VOICE: Alnilam (Grounded, commanding mission-log gravity with quiet wonder)
+VISUAL STYLE:   Tactile 65mm anamorphic hard science-fiction cinema with weathered brushed-titanium bulkheads, practical amber-and-cyan console light, crisp planetary horizon glow, subtle atmospheric haze, zero neon clutter.
+TEMPORAL STYLE: Stately scale-conveying orbital dolly glides alternating with steady locked-off holds on decisive human micro-expressions in one continuous unbroken take.
+MUSIC SCORE:    Atmospheric hard sci-fi score, 84 BPM, deep warm analog synth sub-bass drone, ethereal crystalline arpeggios, soaring solo cello and brass swells; quiet under dialogue, monumental on deep-space reveals.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- CHARACTERS:
+  * Commander Mara Chen — Ordinary 38-year-old flight commander with dark hair tied tightly back, weathered navy-slate orbital flight suit with muted amber collar patch; calm watchful posture, slow deliberate blinks, steady jaw, restrained breath before bold choices. Voice: Despina (composed, steady, quietly intense).
+  * Vera AI (Voice Only — Off-Screen Comms) — Calm crystalline synthetic station intelligence heard cleanly over console speakers; never shown as a human body. Voice: Kore (precise, serene, analytical).
+- PROPS:
+  * Helios-9 Comms Console — Brushed dark titanium telemetry desk with translucent cyan glass console display on dark studio backdrop, isolated and unoccupied.
+  * Manual Transmit Key — Heavy illuminated cyan transmit switch under a flip-up red safety cover on dark matte studio backdrop, isolated and unoccupied.
+- SETS:
+  * Helios-9 Listening Station (Exterior) — Monumental weathered titanium ring-shaped orbital outpost floating above a pale amber exoplanet in deep space, unoccupied.
+  * Comms Bay (Interior) — Dim eye-level orbital workstation interior lined with titanium ribs and cool cyan instrument glow, unoccupied.
+  * Observation Deck (Interior) — Wide eye-level titanium deck facing massive vertical blast shutters and panoramic curved viewport overlooking a pale planet, unoccupied.
+
+================================================================================
+SCENE 1: DEEP SPACE APPROACH  [00:00 - 00:10]  (10 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Helios-9 Listening Station (Exterior)
+VISUAL:     Start frame: Vast deep starfield above a pale amber exoplanet horizon. Action: Slow majestic push-in toward Helios-9 Listening Station (Exterior) drifting silently in high orbit as its slender titanium dish rotates gently toward dark space. Ends on: Solitary orbital ring gleaming against cosmic dust.
+SOUND:      Subtle deep cosmic hull resonance and faint distant antenna servo hum.
+
+================================================================================
+SCENE 2: ANOMALY ON ARRAY FOUR  [00:10 - 00:20]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Comms Bay (Interior), Commander Mara Chen, Helios-9 Comms Console
+VISUAL:     Start frame: Dim cyan-lit Comms Bay (Interior) with Commander Mara Chen leaning weary over Helios-9 Comms Console as an amber alert blinks silently on glass. Action: Mara rubs her eyes once, leans closer, and speaks calmly toward the telemetry display: "Vera... run a drift check on Array Four. Looks like solar static." Ends on: Amber signal pulse reflecting across her focused eyes.
+SOUND:      Low pressurized station hum, crisp console telemetry ping, and steady close dialogue.
+
+================================================================================
+SCENE 3: PRIME-NUMBER INTERVALS  [00:20 - 00:30]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Comms Bay (Interior), Commander Mara Chen, Helios-9 Comms Console
+VISUAL:     Start frame: Tight medium close-up of Commander Mara Chen staring at Helios-9 Comms Console. Action: Vera AI speaks calmly over the station speaker: "Negative, Commander. Narrowband deep-orbit burst — repeating in prime-number intervals." Mara freezes mid-breath, lowers her shoulders, and murmurs tightly: "Prime numbers? Isolate it. Put it on the glass." Ends on: Mara's locked unblinking stare.
+SOUND:      Soft rhythmic narrowband chirp, quiet station ventilation, and crisp turn-taking dialogue.
+
+================================================================================
+SCENE 4: GEOMETRIC DECRYPTION  [00:30 - 00:38]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Comms Bay (Interior), Commander Mara Chen, Helios-9 Comms Console
+VISUAL:     Start frame: Macro close-up on Helios-9 Comms Console glass filled with jagged amber static. Action: Static snaps abruptly into luminous golden three-dimensional geometric rings rotating silently as bay lights dim and reflections dance across Mara's widened eyes. Ends on: Radiant geometric rings spinning cleanly in mid-air.
+SOUND:      Crisp relay click, power-dim low thrum, and delicate crystalline harmonic shimmer.
+
+================================================================================
+SCENE 5: A FORTY-YEAR MIRROR  [00:38 - 00:48]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Comms Bay (Interior), Commander Mara Chen
+VISUAL:     Start frame: Medium shot as Commander Mara Chen rises slowly toward the floating golden coordinate rings inside Comms Bay (Interior). Action: Her fingertips brush gently through the golden light as Vera AI speaks calmly overhead: "Translation complete, Commander. Not a distress call — it's a mirror of our probe greeting from forty years ago." Ends on: Mara pausing motionless inside the golden glow.
+SOUND:      Low electrical console hum and subtle slow rhythmic pulse.
+
+================================================================================
+SCENE 6: BEARING ZERO-FOUR-ZERO  [00:48 - 00:58]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Comms Bay (Interior), Commander Mara Chen
+VISUAL:     Start frame: Tight close-up on Commander Mara Chen framed by translucent golden coordinates. Action: Mara exhales shakily and whispers with quiet awe: "Wait... there's a second layer. That vector's right outside our viewport." She lifts her chin decisively: "Open the shutters. Now." Ends on: Determined glint in Mara's eyes.
+SOUND:      Quiet unsteady breath, faint proximity chime, and sharp command tone.
+
+================================================================================
+SCENE 7: THE OBSERVATION REVEAL  [00:58 - 01:08]  (10 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Observation Deck (Interior), Commander Mara Chen
+VISUAL:     Start frame: Wide shot inside Observation Deck (Interior) silhouetted behind towering closed titanium blast shutters. Action: Heavy blast shutters groan smoothly apart vertically, flooding Mara's awe-struck face in brilliant silver-blue light — revealing an impossibly vast translucent ring of starlight hanging serenely above the pale planet's curve. Ends on: Lone commander dwarfed by the luminous cosmic ring.
+SOUND:      Deep hydraulic shutter groan, heavy latch thud, and vast hushed orbital stillness.
+
+================================================================================
+SCENE 8: PROTOCOL NINE  [01:08 - 01:18]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Observation Deck (Interior), Commander Mara Chen, Manual Transmit Key
+VISUAL:     Start frame: Commander Mara Chen standing beside the auxiliary desk inside Observation Deck (Interior), Manual Transmit Key resting rigidly under its red guard. Action: Vera AI warns softly over comms: "Protocol Nine requires radio silence. Earth relay latency: fourteen years." Mara stares out at the pale ring and murmurs quietly: "Fourteen years... they'll be gone." Ends on: Mara's gaze dropping slowly to the red safety guard.
+SOUND:      Hushed cabin breathing and faint crystalline harmonic resonance from beyond the glass.
+
+================================================================================
+SCENE 9: UNDER MY AUTHORITY  [01:18 - 01:28]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Observation Deck (Interior), Commander Mara Chen, Manual Transmit Key
+VISUAL:     Start frame: Medium close-up on Commander Mara Chen beside Manual Transmit Key. Action: Vera AI begins: "Commander, unauthorized transmission violates—" Mara calmly flips open the red plastic safety cover with a crisp snap and speaks firmly: "Log it under my authority, Vera. Arm the beacon." Ends on: Illuminated cyan key glowing beneath Mara's steady hand.
+SOUND:      Sharp plastic safety-guard flip snap and soft rising capacitor hum.
+
+================================================================================
+SCENE 10: THE DECISION  [01:28 - 01:36]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Observation Deck (Interior), Manual Transmit Key
+VISUAL:     Start frame: Locked extreme macro close-up on Manual Transmit Key with Mara's thumb hovering millimeters above the glowing cyan switch. Action: Outside the blurred viewport, the distant starlight ring pulses once slowly; Mara steadies her breath and presses the switch cleanly all the way down. Ends on: Crisp switch bottoming out in bright cyan glow.
+SOUND:      Measured rhythmic metallic tick, quiet exhale, and solid mechanical switch click.
+
+================================================================================
+SCENE 11: WE HEAR YOU  [01:36 - 01:44]  (8 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Observation Deck (Interior), Commander Mara Chen
+VISUAL:     Start frame: Soft cyan light washing across Commander Mara Chen's face inside Observation Deck (Interior) as the emitter charges. Action: A faint fearless smile touches her lips as she speaks clear and steady toward the comms mic: "This is Station Helios-Nine. We hear you... welcome to the neighborhood." Ends on: Calm resolute gaze toward the horizon.
+SOUND:      Deep harmonic turbine charge hum and crystal-clear fearless voice.
+
+================================================================================
+SCENE 12: THE ANSWER  [01:44 - 01:52]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Helios-9 Listening Station (Exterior)
+VISUAL:     Start frame: Wide orbital shot of Helios-9 Listening Station (Exterior) suspended before the immense translucent starlight ring above the pale planet. Action: A slender pale-blue optical beam lances smoothly across dark space from the station to the cosmic ring — and the distant ring flares radiantly back in reply. Ends on: Twin pools of starlight glowing across deep orbit.
+SOUND:      Clean luminous energy lance hum and vast shimmering cosmic resonance.
+
+================================================================================
+SCENE 13: FINAL LOG  [01:52 - 02:00]  (8 sec)
+================================================================================
+AUDIO MODE: narration
+ASSETS:     Helios-9 Listening Station (Exterior)
+ON-SCREEN:  SIGNAL FROM KEPLER-442
+DELIVERY:   Hushed awe, intimate slow poise, lingering warm resonance on the final word.
+NARRATION:  Out past Kepler... <short pause> humanity wasn't alone anymore. <long pause> And for once — we answered.
+VISUAL:     Start frame: Wide serene silhouette of Helios-9 Listening Station (Exterior) illuminated by the glowing cosmic ring above the planet. Action: Slow unhurried pull-back as the crisp spaced title fades gently into negative space above the dark starfield. Ends on: Quiet monumental horizon fading softly to obsidian.
+SOUND:      Faint ethereal orbital hush dissolving peacefully into stillness.

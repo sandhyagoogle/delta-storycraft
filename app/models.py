@@ -13,13 +13,18 @@ class StudioLoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+class AnalyzeScriptRequest(BaseModel):
+    text: str = Field(..., min_length=15, max_length=30000)
+    filename: Optional[str] = Field(default=None, max_length=120)
+
+
 class CreateProjectRequest(BaseModel):
     premise: str = Field(default="", max_length=30000)
     source_script: Optional[str] = Field(default=None, max_length=30000)
     script_filename: Optional[str] = Field(default=None, max_length=120)
     title: Optional[str] = Field(default=None, max_length=140)
     audience: str = Field(default="All ages", min_length=2, max_length=120)
-    target_duration_sec: int = Field(default=60, ge=15, le=300)
+    target_duration_sec: int = Field(default=60, ge=15, le=600)
     aspect_ratio: Literal["16:9", "9:16"] = "16:9"
     resolution: Literal["360p", "720p", "1080p", "4k"] = "720p"
     pacing_template: Literal[
@@ -46,6 +51,10 @@ class CreateProjectRequest(BaseModel):
         max_length=240,
     )
     skip_intake_questions: bool = False
+    pacing_template_user_set: bool = False
+    duration_user_set: bool = False
+    audience_user_set: bool = False
+    aspect_ratio_user_set: bool = False
 
     @model_validator(mode="after")
     def _validate_premise_or_script(self) -> "CreateProjectRequest":

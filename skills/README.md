@@ -2,7 +2,7 @@
 
 All active StoryCraft skills live in a single uniform Markdown format with YAML frontmatter (`name`, `kind`, `stage`, `models`, `description`, `source`) tailored strictly to StoryCraft's Google Gemini stack (`gemini-4-hydrogen`, `gemini-3-pro-image`, `gemini-omni-1.2-flash`, `gemini-3.8-flash-tts`).
 
-## Core Craft Skills (`skills/core/` — 21 Active)
+## Core Craft Skills (`skills/core/` — 22 Active)
 Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py):
 1. `core/omni-cinematic-direction.md` — Scene planning & 4-part (`REFERENCES / SEQUENCE / EACH SHOT / SOUND`) Gemini Omni video compilation.
 2. `core/ai-actor-performance.md` — Physical micro-expression acting (*Suppression → Crack → Recovery*, unique proper names, single-area facial shifts).
@@ -25,6 +25,7 @@ Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py):
 19. `core/trademark-original-adaptation.md` — Automatic adaptation of trademarked franchise characters into inspired original designs when image-provider IP filters trigger.
 20. `core/lyria-music-scoring.md` — Google Flow Lyria 3 Pro scoring & 3-bus audio pacing (mixing dialogue, narrator, and pure visual Music + Action beats).
 21. `core/spoken-dialogue-performance.md` — Spoken-for-the-ear dialogue & voiceover craft: breath units, subtext, staccato/legato contrast, physical vocal micro-expressions (quiver, breath catch, voice break), and empirically verified Gemini TTS angle-bracket tags (`<short pause>`, `<long pause>`, `<breath>`, `<sigh>`, `<gasp>`, `<chuckle>`, `<whispering>`).
+22. `core/script-authoring.md` — StoryCraft-native film script authoring & reformatting: auto-detected metadata headers (`PLAYBOOK`, `LOGLINE`, `AUDIENCE`, `ASPECT RATIO`, `MUSIC SCORE`), single-perspective asset rosters, strict 6s–12s scene pacing (1-to-1 up to 30 scenes), clean `AUDIO MODE` 3-bus separation, and spoken-for-the-ear craft.
 
 ## Film Playbooks (`skills/playbooks/` — 11 Selectable)
 Selectable in Step 1 (`Create Project` → Playbook selector) via [seed_rules.py](../app/seed_rules.py):

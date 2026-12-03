@@ -1338,22 +1338,146 @@ function buildNewFilmHeroView() {
     className: "script-editor-area",
     placeholder: "Paste or review your full script here (.txt, .md, .fountain, .docx, .fdx supported via Upload Script)...",
   });
+  const userModified = {
+    template: false,
+    duration: false,
+    audience: false,
+    aspect: false,
+    title: false,
+    premise: false,
+    voice: false,
+  };
+  let analyzeScriptTimer = null;
+  let analyzeScriptSeq = 0;
+
+  const durSel = el(
+    "select",
+    { className: "pill-select" },
+    el("option", { value: "45", text: "45 sec" }),
+    el("option", { value: "60", text: "60 sec", selected: "true" }),
+    el("option", { value: "90", text: "90 sec" }),
+    el("option", { value: "120", text: "2 min" }),
+    el("option", { value: "150", text: "2.5 min" }),
+    el("option", { value: "180", text: "3 min" }),
+    el("option", { value: "240", text: "4 min" }),
+    el("option", { value: "300", text: "5 min" })
+  );
+
+  const aspectSel = el(
+    "select",
+    { className: "pill-select" },
+    el("option", { value: "16:9", text: "16:9 Wide" }),
+    el("option", { value: "9:16", text: "9:16 Vertical" })
+  );
+
+  const templates = (state.session && state.session.pacing_templates) || [];
+  const tplSel = el(
+    "select",
+    { className: "pill-select" },
+    ...templates.map((t) => el("option", { value: t.id, text: t.name }))
+  );
+
+  // Progressive disclosure for optional settings
+  const titleInp = el("input", { type: "text", placeholder: "Auto-generated from premise if left blank" });
+  const audInp = el("input", { type: "text", value: "All ages" });
+  const resSel = el(
+    "select",
+    {},
+    el("option", { value: "720p", text: "720p (Fast preview)" }),
+    el("option", { value: "1080p", text: "1080p (Full HD)" }),
+    el("option", { value: "4k", text: "4K (Ultra HD)" })
+  );
+  const voices = (state.session && state.session.narrator_voices) || getVoiceCatalog().map((v) => v.name);
+  const voiceSel = el(
+    "select",
+    {},
+    el("option", { value: "", text: "Auto (Match Story)", selected: "true" }),
+    ...voices.map((v) => el("option", { value: v, text: formatVoiceOptionLabel(v) }))
+  );
+
+  tplSel.addEventListener("change", () => { userModified.template = true; });
+  durSel.addEventListener("change", () => { userModified.duration = true; });
+  audInp.addEventListener("input", () => { userModified.audience = true; });
+  aspectSel.addEventListener("change", () => { userModified.aspect = true; });
+  titleInp.addEventListener("input", () => { userModified.title = Boolean(titleInp.value.trim()); });
+  premiseInp.addEventListener("input", () => { userModified.premise = Boolean(premiseInp.value.trim()); });
+  voiceSel.addEventListener("change", () => { userModified.voice = Boolean(voiceSel.value); });
+
+  function selectDurationValue(targetSec, sceneCount) {
+    const cleanSec = Math.max(30, Math.min(600, Math.round(Number(targetSec) || 60)));
+    const existingOpt = Array.from(durSel.options).find((o) => o.dataset.scriptAuto === "1");
+    if (existingOpt) existingOpt.remove();
+    const label = sceneCount && sceneCount >= 2 ? `${cleanSec}s (${sceneCount} scenes)` : `${cleanSec} sec`;
+    const opt = el("option", { value: String(cleanSec), text: label });
+    opt.dataset.scriptAuto = "1";
+    durSel.appendChild(opt);
+    durSel.value = String(cleanSec);
+  }
+
+  function applyDetectedScriptMeta(intel) {
+    if (!intel) return;
+    if (intel.suggested_pacing_template && !userModified.template) {
+      const hasTpl = Array.from(tplSel.options).some((o) => o.value === intel.suggested_pacing_template);
+      if (hasTpl) tplSel.value = intel.suggested_pacing_template;
+    }
+    if (intel.suggested_duration_sec && !userModified.duration) {
+      const scCount = intel.explicit_scene_count >= 2 ? intel.explicit_scene_count : intel.estimated_scenes;
+      selectDurationValue(intel.suggested_duration_sec, scCount);
+    }
+    if (intel.suggested_audience && !userModified.audience) {
+      audInp.value = intel.suggested_audience;
+    }
+    if (intel.suggested_aspect_ratio && !userModified.aspect) {
+      aspectSel.value = intel.suggested_aspect_ratio;
+    }
+    if (intel.suggested_title && (!titleInp.value.trim() || !userModified.title)) {
+      titleInp.value = intel.suggested_title;
+    }
+    if (intel.suggested_premise && (!premiseInp.value.trim() || !userModified.premise)) {
+      premiseInp.value = intel.suggested_premise;
+    }
+  }
+
+  async function runPastedScriptAnalysis(rawText) {
+    const mySeq = ++analyzeScriptSeq;
+    try {
+      const intel = await apiPost("/api/projects/analyze-script", {
+        text: rawText,
+        filename: (attachedScript && attachedScript.filename) || "Pasted Script",
+      });
+      if (mySeq !== analyzeScriptSeq) return;
+      attachedScript = { ...(attachedScript || {}), ...intel, text: rawText };
+      applyDetectedScriptMeta(intel);
+      refreshScriptAttachUI();
+    } catch {
+      // Non-fatal fallback; backend will also auto-detect on project create
+    }
+  }
+
   scriptTextArea.addEventListener("input", () => {
     const val = scriptTextArea.value.trim();
+    if (analyzeScriptTimer) {
+      window.clearTimeout(analyzeScriptTimer);
+      analyzeScriptTimer = null;
+    }
     if (!val && attachedScript && !attachedScript.filename) {
       attachedScript = null;
       refreshScriptAttachUI();
     } else if (val) {
       const words = (val.match(/\b[\w']+\b/g) || []).length;
       attachedScript = {
+        ...(attachedScript || {}),
         filename: (attachedScript && attachedScript.filename) || "Pasted Script",
         format: (attachedScript && attachedScript.format) || "txt",
         text: val,
         word_count: words,
-        estimated_scenes: (attachedScript && attachedScript.estimated_scenes) || Math.max(3, Math.min(10, Math.round(words / 45) || 4)),
+        estimated_scenes: (attachedScript && attachedScript.estimated_scenes) || Math.max(3, Math.min(30, Math.round(words / 45) || 4)),
         truncated: false,
       };
-      refreshScriptBadgeOnly();
+      refreshScriptAttachUI();
+      if (val.length >= 40) {
+        analyzeScriptTimer = window.setTimeout(() => runPastedScriptAnalysis(val), 750);
+      }
     }
   });
 
@@ -1361,18 +1485,26 @@ function buildNewFilmHeroView() {
   const scriptDrawer = el(
     "div",
     { className: "script-drawer hidden" },
-    el("div", { className: "script-drawer-label", text: "Uploaded / Pasted Script (adapted faithfully into scenes)" }),
+    el("div", { className: "script-drawer-label", text: "Uploaded / Pasted Script (all scenes adapted 1-to-1; genre & details auto-detected)" }),
     scriptTextArea
   );
   const scriptMetaSpan = el("span", { className: "script-meta-text" });
 
   function refreshScriptBadgeOnly() {
     if (!attachedScript) return;
-    const parts = [
-      attachedScript.filename,
-      `${attachedScript.word_count} words`,
-      `~${attachedScript.estimated_scenes} scenes`,
-    ];
+    const scLabel =
+      attachedScript.explicit_scene_count >= 2
+        ? `${attachedScript.explicit_scene_count} scenes`
+        : `~${attachedScript.estimated_scenes} scenes`;
+    const parts = [attachedScript.filename];
+    if (attachedScript.suggested_pacing_template_name) {
+      parts.push(attachedScript.suggested_pacing_template_name);
+    }
+    parts.push(scLabel);
+    if (attachedScript.suggested_duration_sec) {
+      parts.push(`~${attachedScript.suggested_duration_sec}s`);
+    }
+    parts.push(`${attachedScript.word_count} words`);
     if (attachedScript.truncated) parts.push("trimmed to 30k chars");
     scriptMetaSpan.textContent = parts.join(" • ");
   }
@@ -1403,6 +1535,11 @@ function buildNewFilmHeroView() {
         attachedScript = null;
         scriptTextArea.value = "";
         scriptFileInput.value = "";
+        const autoDurOpt = Array.from(durSel.options).find((o) => o.dataset.scriptAuto === "1");
+        if (autoDurOpt) {
+          autoDurOpt.remove();
+          durSel.value = "60";
+        }
         refreshScriptAttachUI();
       },
     });
@@ -1438,19 +1575,16 @@ function buildNewFilmHeroView() {
     const file = scriptFileInput.files && scriptFileInput.files[0];
     if (!file) return;
     uploadScriptBtn.disabled = true;
-    uploadScriptBtn.textContent = "Reading script...";
+    uploadScriptBtn.textContent = "Analyzing script...";
     try {
       const parsed = await apiUpload("/api/projects/parse-script", file);
       attachedScript = parsed;
       scriptTextArea.value = parsed.text || "";
-      if (!premiseInp.value.trim() && parsed.suggested_premise) {
-        premiseInp.value = parsed.suggested_premise;
-      }
-      if (!titleInp.value.trim() && parsed.suggested_title) {
-        titleInp.value = parsed.suggested_title;
-      }
+      applyDetectedScriptMeta(parsed);
       refreshScriptAttachUI();
-      showToast(`Script loaded: ${parsed.filename} (${parsed.word_count} words)`);
+      showToast(
+        `Detected ${parsed.detection_summary || `${parsed.estimated_scenes} scenes`} from ${parsed.filename}`
+      );
     } catch (err) {
       showToast(err.message || "Failed to parse script file.", true);
     } finally {
@@ -1459,47 +1593,6 @@ function buildNewFilmHeroView() {
       scriptFileInput.value = "";
     }
   });
-
-  const durSel = el(
-    "select",
-    { className: "pill-select" },
-    el("option", { value: "45", text: "45 sec" }),
-    el("option", { value: "60", text: "60 sec", selected: "true" }),
-    el("option", { value: "90", text: "90 sec" }),
-    el("option", { value: "120", text: "2 min" })
-  );
-
-  const aspectSel = el(
-    "select",
-    { className: "pill-select" },
-    el("option", { value: "16:9", text: "16:9 Wide" }),
-    el("option", { value: "9:16", text: "9:16 Vertical" })
-  );
-
-  const templates = (state.session && state.session.pacing_templates) || [];
-  const tplSel = el(
-    "select",
-    { className: "pill-select" },
-    ...templates.map((t) => el("option", { value: t.id, text: t.name }))
-  );
-
-  // Progressive disclosure for optional settings
-  const titleInp = el("input", { type: "text", placeholder: "Auto-generated from premise if left blank" });
-  const audInp = el("input", { type: "text", value: "All ages" });
-  const resSel = el(
-    "select",
-    {},
-    el("option", { value: "720p", text: "720p (Fast preview)" }),
-    el("option", { value: "1080p", text: "1080p (Full HD)" }),
-    el("option", { value: "4k", text: "4K (Ultra HD)" })
-  );
-  const voices = (state.session && state.session.narrator_voices) || getVoiceCatalog().map((v) => v.name);
-  const voiceSel = el(
-    "select",
-    {},
-    el("option", { value: "", text: "Auto (Match Story)", selected: "true" }),
-    ...voices.map((v) => el("option", { value: v, text: formatVoiceOptionLabel(v) }))
-  );
 
   const submitBtn = el("button", {
     type: "button",
@@ -1527,6 +1620,10 @@ function buildNewFilmHeroView() {
           pacing_template: tplSel.value,
           narrator_voice: voiceSel.value || null,
           skip_intake_questions: true,
+          pacing_template_user_set: userModified.template,
+          duration_user_set: userModified.duration,
+          audience_user_set: userModified.audience,
+          aspect_ratio_user_set: userModified.aspect,
         });
         await apiPost(`/api/projects/${res.project.id}/blueprint`, { answers: {} });
         await loadProjects();
@@ -1886,8 +1983,9 @@ function buildStage1StoryView() {
     try {
       const res = await apiUpload(`/api/projects/${project.id}/upload-script`, file);
       await refreshWorkspace();
+      const summary = (res.script && res.script.detection_summary) || `${(res.script && res.script.word_count) || 0} words`;
       showToast(
-        `Adapted storyboard from ${(res.script && res.script.filename) || file.name} (${(res.script && res.script.word_count) || 0} words).`
+        `Adapted storyboard from ${(res.script && res.script.filename) || file.name} (${summary}).`
       );
     } catch (err) {
       showToast(err.message || "Failed to upload script.", true);

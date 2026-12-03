@@ -1,0 +1,131 @@
+================================================================================
+TITLE:          FLOOR 14
+PLAYBOOK:       microdrama_series (Serialized Microdrama / Psychological Suspense)
+LOGLINE:        Trapped alone after hours in an office lift that stops on a nonexistent fourteenth floor, an analyst uncovers a chilling twist.
+AUDIENCE:       Psychological thriller & suspense audiences (Teens & Adults)
+ASPECT RATIO:   16:9
+RUNTIME:        2:00 (120 seconds — 13 Scenes, 8s–10s each)
+NARRATOR VOICE: Charon (Taut, hushed, razor-quiet thriller tone — used only if needed; film is dialogue & suspense driven)
+VISUAL STYLE:   Cold nocturnal neo-noir cinema on crisp 35mm film with flickering pale fluorescent steel reflections, stark red LED accents, deep slate shadows, and tight claustrophobic framing.
+TEMPORAL STYLE: Controlled locked-off claustrophobic close-ups alternating with slow dread-building push-ins and sharp stopping cues in one continuous unbroken take.
+MUSIC SCORE:    Sparse dark minimalist suspense score, 90 BPM, bowed contrabass tension risers, hollow metallic ticks, and trembling high violin harmonics; drops dead silent during hushed dialogue and slams on reveals.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- CHARACTERS:
+  * Claire Vance — Ordinary 32-year-old analyst with dark shoulder-length hair, charcoal tailored trenchcoat over crisp white collar, clutching a sealed tan archive folder; tight guarded shoulders, quick glancing eye-lines, shallow controlled breathing under stress. Voice: Erinome (clear, natural, convincingly breathless under pressure).
+  * Marcus (Voice Only — Phone) — Urgent distant colleague heard tinny over speakerphone. Voice: Orus (concerned, slightly clipped).
+  * Security Guard (Voice Only — Intercom) — Flat calm night-desk voice shifting to sudden shock over brass intercom. Voice: Algenib (measured, deep, unsettlingly calm).
+- PROPS:
+  * Elevator Button Panel — Brushed stainless-steel button console numbered G through 12 with red LED indicator above on dark studio backdrop, isolated and unoccupied.
+  * Sealed Archive Folder — Thick tan manila archive folder bound with twine on dark studio backdrop, isolated and unoccupied.
+- SETS:
+  * Empty Tower Lobby — Cold marble after-hours office tower lobby with gleaming brushed-steel elevator doors, unoccupied.
+  * Brushed-Steel Elevator Cab — Claustrophobic eye-level interior of a stainless-steel lift with mirrored metal doors, handrail, and brass intercom grille, unoccupied.
+  * Unfinished Concrete Corridor — Dim unlit raw concrete office floor draped in translucent plastic sheeting with a distant frosted glass partition, unoccupied.
+
+================================================================================
+SCENE 1: AFTER HOURS  [00:00 - 00:08]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Empty Tower Lobby, Claire Vance, Sealed Archive Folder
+VISUAL:     Start frame: Cold fluorescent Empty Tower Lobby at midnight. Action: Claire Vance hurries inside the open brushed-steel lift clutching Sealed Archive Folder, presses Ground, and watches the mirrored metal doors glide shut sealing her reflection inside. Ends on: Solid closed steel doors reflecting faint lobby flicker.
+SOUND:      Echoing hurried heels on marble, crisp button beep, and heavy mechanical elevator latch seal.
+
+================================================================================
+SCENE 2: GOING UP  [00:08 - 00:18]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance
+VISUAL:     Start frame: Tight medium shot inside Brushed-Steel Elevator Cab as Claire Vance holds her phone to her ear; red LED arrow lights UP. Action: Marcus crackles faintly on phone: "Claire, tell me you didn't stay past eleven—" Static cuts him off. Claire frowns up at the arrow: "Marcus? Wait... why's it going up? I hit Ground!" Ends on: Claire's tense brow tightening.
+SOUND:      Sterile fluorescent buzz, faint elevator cable whir, and tinny phone static cutoff.
+
+================================================================================
+SCENE 3: NO SERVICE  [00:18 - 00:26]  (8 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance, Elevator Button Panel
+VISUAL:     Start frame: Close-up on Claire Vance beside Elevator Button Panel inside Brushed-Steel Elevator Cab. Action: She taps the Ground button twice — completely dark and dead — then glances down at her phone dropping to No Service and lets out a dry tight exhale: "Great... just great." Ends on: Dead unlit button under her fingers.
+SOUND:      Two hollow unlit plastic button clicks and tense sterile lift hum.
+
+================================================================================
+SCENE 4: FLOOR FOURTEEN  [00:26 - 00:34]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Brushed-Steel Elevator Cab, Elevator Button Panel
+ON-SCREEN:  14
+VISUAL:     Start frame: Locked close-up on the red LED display above Elevator Button Panel climbing rapidly past 11, 12, 13. Action: Overhead fluorescent flickers black for half a second, the lift jolts sharply to a stop, and the red LED locks on "14" — camera tilts cleanly down showing the highest numbered button is "12". Ends on: Stark impossible "14" glowing in red.
+SOUND:      Rapid floor chime pings, abrupt violent steel brake screech, and dead sudden silence.
+
+================================================================================
+SCENE 5: EMERGENCY INTERCOM  [00:34 - 00:44]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance
+VISUAL:     Start frame: Claire Vance bracing one hand against the steel rail inside Brushed-Steel Elevator Cab, chest rising fast. Action: She punches the red emergency call button; static hisses from the brass grille as she calls out urgently: "Hello?! Security? I'm stuck in East Lift Two — it says fourteen! There's no fourteenth floor!" Ends on: Claire staring breathless at the brass speaker.
+SOUND:      Ragged close breathing, sharp emergency button press, and cold intercom static hiss.
+
+================================================================================
+SCENE 6: DON'T MOVE  [00:44 - 00:54]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance
+VISUAL:     Start frame: Tight close-up on Claire Vance leaning close to the brass intercom inside Brushed-Steel Elevator Cab. Action: A flat calm Security Voice crackles through: "East Lift Two... are you alone in the cab?" Claire nods fast: "Yes! Please reset it!" The voice drops ice-cold: "Ma'am... don't look at the doors. Don't move." Ends on: Heavy metallic clunk echoing overhead as Claire freezes.
+SOUND:      Crackling intercom voice, tense silence, and heavy hollow steel clunk above the ceiling.
+
+================================================================================
+SCENE 7: EIGHTEEN INCHES OPEN  [00:54 - 01:02]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Brushed-Steel Elevator Cab, Unfinished Concrete Corridor
+VISUAL:     Start frame: Brushed-Steel Elevator Cab steel doors shuddering and grinding slowly open just eighteen inches before jamming rigid. Action: Through the narrow dark gap into Unfinished Concrete Corridor, a distant motion-sensor light clicks on by itself as a tall dark silhouette slips cleanly behind frosted glass. Ends on: Cold flickering corridor gap.
+SOUND:      Grinding steel door track jam, distant pale fluorescent click, and faint plastic sheet rustle.
+
+================================================================================
+SCENE 8: STILL ON FLOOR EIGHT  [01:02 - 01:14]  (12 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance, Sealed Archive Folder
+VISUAL:     Start frame: Claire Vance backing rigidly into the rear corner of Brushed-Steel Elevator Cab, clutching Sealed Archive Folder tight against her ribs. Action: Claire whispers shaking toward the intercom: "Someone's out there... who's on this floor?" Security Voice crackles urgently back: "Ma'am, I'm watching East Lift Two live. Your doors never opened. You're parked on Floor Eight." Ends on: Color draining completely from Claire's wide eyes.
+SOUND:      Faint distant scraping sound from the gap, whispered fear, and crackled urgent intercom.
+
+================================================================================
+SCENE 9: CAMERA TWO  [01:14 - 01:24]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance
+VISUAL:     Start frame: Extreme close-up on Claire Vance trembling inside Brushed-Steel Elevator Cab, eyes pinned to the dark door gap. Action: Claire gasps quietly: "What?! No — I'm staring right into a hallway—" Security Voice breaks in sharply over the speaker: "Wait... wait — who is standing in the corner behind you on Camera Two?!" Ends on: Distant corridor light snapping pitch black.
+SOUND:      Sharp frantic intercom crackle, stunned breath catch, and abrupt relay power-off snap.
+
+================================================================================
+SCENE 10: FOOTSTEPS IN THE DARK  [01:24 - 01:34]  (10 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance, Elevator Button Panel
+VISUAL:     Start frame: Rapid motion across the dark gap of Brushed-Steel Elevator Cab as Claire Vance lunges forward toward Elevator Button Panel. Action: She slams the Door Close button repeatedly with shaking fingers; tiny sparks pop in the top track as heavy brushed-steel doors lurch forcefully shut just in time. Ends on: Solid steel seam locking shut.
+SOUND:      Rapid sprinting footsteps on concrete, frantic button slams, spark snap, and massive steel door slam.
+
+================================================================================
+SCENE 11: MOVING AGAIN  [01:34 - 01:44]  (10 sec)
+================================================================================
+AUDIO MODE: dialogue
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance
+VISUAL:     Start frame: Brushed-Steel Elevator Cab sliding smoothly downward as the red LED flickers cleanly back to "G" and the intercom goes dead. Action: Claire slumps back against the metal wall, letting out a ragged tearful breath of relief: "Okay... okay... it's moving. I'm fine... I'm fine." Ends on: Overhead fluorescent steadying into cold white glare.
+SOUND:      Smooth descending lift whir, trembling relieved exhales, and sudden dead intercom click.
+
+================================================================================
+SCENE 12: BEHIND HER SHOULDER  [01:44 - 01:52]  (8 sec)
+================================================================================
+AUDIO MODE: ambient_only
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance
+VISUAL:     Start frame: Tight silent close-up on Claire Vance's face inside Brushed-Steel Elevator Cab. Action: Her relieved breath stops dead — a faint cold draft stirs a loose strand of hair right beside her ear; slowly, without turning around, she lifts her terrified eyes straight ahead toward the mirrored metal doors. Ends on: Frozen widened eyes locked forward.
+SOUND:      Complete sterile elevator stillness, then one unmistakable quiet second exhale right behind her shoulder.
+
+================================================================================
+SCENE 13: THE REFLECTION  [01:52 - 02:00]  (8 sec)
+================================================================================
+AUDIO MODE: music_action
+ASSETS:     Brushed-Steel Elevator Cab, Claire Vance
+ON-SCREEN:  FLOOR 14
+VISUAL:     Start frame: Point-of-view shot onto the mirrored brushed-steel doors inside Brushed-Steel Elevator Cab reflecting Claire Vance in foreground. Action: In the dark metallic reflection directly behind her shoulder, a tall shadowy figure stands completely motionless in the rear corner before the frame cuts cleanly to obsidian black and stark red LED title flickers on. Ends on: Glowing red "FLOOR 14" on pure black.
+SOUND:      Dead breath hush followed by a stark hollow steel lock snap on the cut to black.

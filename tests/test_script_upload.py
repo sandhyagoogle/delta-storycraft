@@ -299,3 +299,90 @@ def test_long_script_pasted_directly_into_premise_auto_promotes_to_source_script
         assert len(proj["premise"]) <= 365
         assert client.post(f"/api/projects/{proj['id']}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
 
+
+def test_13_scene_scifi_script_preserves_all_13_scenes_and_auto_detects_details(isolated_script_studio: Path):
+    """Uploading or pasting a 13-scene sci-fi script must auto-detect Science Fiction, scale duration, and keep all 13 scenes (never compress to 6)."""
+    from app.services.prompt_compiler import strip_vocal_markup_tags
+    from app.services.script_parser import infer_script_metadata_heuristic
+
+    examples_dir = Path(__file__).resolve().parent.parent / "examples" / "scripts"
+    expected_playbooks = {
+        "01_motion_graphics.txt": "faceless_2d_explainer",
+        "02_screencast.txt": "app_promo_remix",
+        "03_whiteboard.txt": "faceless_2d_explainer",
+        "04_vlog_talking_head.txt": "microdrama_series",
+        "05_scifi.txt": "science_fiction",
+        "06_documentary.txt": "historical_mini_doc",
+        "07_thriller.txt": "microdrama_series",
+        "08_romeo_and_juliet.txt": "microdrama_series",
+    }
+
+    # Verify all 8 reformatted example scripts parse cleanly with 13 scenes and <=20 spoken narration words per scene
+    for fname, exp_tpl in expected_playbooks.items():
+        path = examples_dir / fname
+        assert path.is_file(), f"Missing reformatted script: {path}"
+        raw_text = path.read_text(encoding="utf-8")
+        intel = infer_script_metadata_heuristic(raw_text, fname)
+        assert intel["explicit_scene_count"] == 13, f"{fname} expected 13 scenes, got {intel['explicit_scene_count']}"
+        assert intel["suggested_pacing_template"] == exp_tpl, f"{fname} expected {exp_tpl}, got {intel['suggested_pacing_template']}"
+        for ln in raw_text.splitlines():
+            if ln.startswith("NARRATION:"):
+                spoken = strip_vocal_markup_tags(ln.split(":", 1)[1].strip())
+                wc = len(spoken.split())
+                assert wc <= 20, f"{fname} narration over 20 spoken words ({wc}): {spoken}"
+
+    scifi_path = examples_dir / "05_scifi.txt"
+    scifi_bytes = scifi_path.read_bytes()
+
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        # 1. /parse-script auto-detects Science Fiction + 13 scenes + ~130s duration
+        r_parse = client.post(
+            "/api/projects/parse-script",
+            headers=headers,
+            files={"file": ("05_scifi.txt", scifi_bytes, "text/plain")},
+        )
+        assert r_parse.status_code == 200, r_parse.text
+        parsed = r_parse.json()
+        assert parsed["explicit_scene_count"] == 13
+        assert parsed["estimated_scenes"] == 13
+        assert parsed["suggested_pacing_template"] == "science_fiction"
+        assert parsed["suggested_duration_sec"] == 130
+        assert "Sci-fi" in parsed["suggested_audience"]
+
+        # 2. /analyze-script works identically for pasted text
+        r_an = client.post(
+            "/api/projects/analyze-script",
+            headers=headers,
+            json={"text": parsed["text"], "filename": "Pasted Script"},
+        )
+        assert r_an.status_code == 200, r_an.text
+        assert r_an.json()["suggested_pacing_template"] == "science_fiction"
+        assert r_an.json()["explicit_scene_count"] == 13
+
+        # 3. Creating a project with default 60s / historical_mini_doc STILL auto-detects science_fiction, 130s, and builds ALL 13 scenes
+        r_create = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": "",
+                "source_script": parsed["text"],
+                "script_filename": "05_scifi.txt",
+                "target_duration_sec": 60,
+                "pacing_template": "historical_mini_doc",
+                "skip_intake_questions": True,
+            },
+        )
+        assert r_create.status_code == 200, r_create.text
+        proj = r_create.json()["project"]
+        assert proj["pacing_template"] == "science_fiction"
+        assert proj["target_duration_sec"] == 130
+
+        r_bp = client.post(f"/api/projects/{proj['id']}/blueprint", headers=headers, json={"answers": {}})
+        assert r_bp.status_code == 200, r_bp.text
+        scenes = r_bp.json()["scenes"]
+        assert len(scenes) == 13, f"Expected all 13 scripted scenes preserved, got {len(scenes)}"
+
+
