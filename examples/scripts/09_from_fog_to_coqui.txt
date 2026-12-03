@@ -1,0 +1,78 @@
+================================================================================
+TITLE:          FROM FOG TO COQUÍ
+PLAYBOOK:       painted_oil_film (Hand-Painted Moving Oil Film)
+LOGLINE:        Six-year-old Mateo trades San Francisco's misty morning fog for Puerto Rico's rainbow streets, trade winds, and twilight coquí song on his first island adventure.
+AUDIENCE:       Children & Families (Ages 4–9, animated storybook short)
+ASPECT RATIO:   16:9
+RUNTIME:        0:45 (45 seconds — 5 Scenes, 8s–10s each)
+NARRATOR VOICE: Sulafat (Warm, gentle, cozy storybook narrator with affectionate wonder)
+VISUAL STYLE:   Luminous 2D hand-painted gouache-and-oil children's animation with visible brushwork, soft storybook silhouettes, and paper-grain warmth, shifting from cool silver-blue Bay Area mist to sunlit coral, marigold, emerald palm, and turquoise — zero glossy CGI or watermarks.
+TEMPORAL STYLE: Gentle unhurried storybook camera glides, smooth curving push-ins, and buoyant kid-height tracking in one continuous unbroken take per scene.
+MUSIC SCORE:    Forty-five-second acoustic storybook arc, 104 BPM: cozy celesta and warm fingerpicked coastal guitar in the foggy opening, blossoming into joyful Puerto Rican cuatro, lively shaker percussion, and soaring strings over El Morro, settling into tender lullaby guitar and twilight harp at the close.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- CHARACTERS:
+  * Mateo (Fog Hoodie) — Ordinary joyful 6-year-old boy with bouncy dark brown curls, warm olive-tan skin, and big curious brown eyes; wearing an unzipped mustard-yellow hooded windbreaker over a turquoise-and-white striped cotton t-shirt, khaki shorts, red canvas sneakers, and a small navy explorer backpack; eager forward-leaning posture, animated open hands. Voice: Autonoe (bright, spirited, eager 6-year-old boy).
+  * Mateo (Island Tee) — Same 6-year-old boy Mateo with identical bouncy dark brown curls, warm olive-tan skin, and big brown eyes, now without his yellow windbreaker, wearing his turquoise-and-white striped cotton t-shirt, khaki shorts, red canvas sneakers, and small navy explorer backpack; joyous bounding gait, arms stretched wide to catch the wind. Voice: Autonoe (bright, spirited, eager 6-year-old boy).
+  * Abuela Elena — Ordinary warm late-60s Puerto Rican grandmother with silver-streaked curls pinned back with a coral hibiscus hairclip, laugh lines around gentle dark eyes, wearing a breezy cream embroidered cotton blouse and turquoise skirt; unhurried welcoming poise, arms opening wide with a radiant smile. Voice: Gacrux (warm, tender, affectionate elder matriarch).
+  * Coquí Tree Frog — Tiny charming hand-painted golden-tan Puerto Rican coquí tree frog with big shiny amber eyes and delicate round toe pads, perched peacefully with a softly pulsing throat.
+- PROPS:
+  * Marigold Paper Kite — Handmade diamond-shaped marigold-yellow and coral-pink paper kite with colorful braided tail ribbons on a wooden spool, isolated on a dark matte studio backdrop, unoccupied.
+- SETS:
+  * Bay Area Victorian Window Seat (Interior) — Cozy eye-level interior view of a painted wooden bedroom bay window with soft cushions, overlooking pastel Bay Area hillside rooftops and the terracotta-red towers of the Golden Gate Bridge peeking through rolling silver morning fog, unoccupied.
+  * Airplane Window Cabin (Interior) — Cozy eye-level interior view beside a rounded sunlit airplane cabin window overlooking parting silver-gray cloud banks and brilliant turquoise Caribbean sea with an emerald green tropical coastline far below, unoccupied.
+  * Old San Juan Cobblestone Street (Exterior) — Sun-drenched eye-level view down a narrow Old San Juan blue-gray cobblestone lane lined with coral, butter-yellow, and sky-blue colonial buildings, wrought-iron balconies draped in bright bougainvillea, and festive paper bunting overhead, unoccupied.
+  * El Morro Seaside Lawn (Exterior) — Sweeping eye-level sunlit green hillside lawn sloping toward the warm honey-stone ramparts and sentry box of Castillo San Felipe del Morro overlooking sparkling turquoise ocean waves under a bright sky dotted with distant colorful kites, unoccupied.
+  * Lantern-Lit Tropical Garden Porch (Exterior) — Warm twilight eye-level view of a rustic wooden Puerto Rican veranda framed by glossy emerald banana leaves, blooming red hibiscus flowers, glowing amber string lanterns, and soft drifting fireflies against a deep indigo dusk sky, unoccupied.
+
+================================================================================
+SCENE 1: MORNING IN THE BAY FOG  [00:00 - 00:09]  (9 sec)
+================================================================================
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Bay Area Victorian Window Seat (Interior), Mateo (Fog Hoodie), Marigold Paper Kite
+ON-SCREEN:  SAN FRANCISCO BAY
+DELIVERY:   Warm, affectionate close-mic storybook voice with a gentle smile in the tone, cozy unhurried hush rising into bright anticipation.
+NARRATION:  Every Bay Area morning... <short pause> Mateo wore his fog jacket. <breath> Today, he packed a kite for sunshine.
+VISUAL:     Start frame: Medium-wide painterly shot inside Bay Area Victorian Window Seat (Interior) as cool silver fog drifts gently past the red Golden Gate Bridge towers outside the glass. Action: Camera glides smoothly inward toward Mateo (Fog Hoodie) kneeling on the cushioned window seat; he traces a tiny sun in the misted windowpane with one finger, then hugs the folded Marigold Paper Kite to his chest with a beaming grin while his small navy backpack rests steady beside him. Ends on: Warm close-medium shot of Mateo's sparkling eyes glowing against the misty Bay backdrop.
+SOUND:      Soft distant San Francisco foghorn across the water, light coastal breeze brushing the window glass, and gentle tissue-paper rustle of the folded kite.
+
+================================================================================
+SCENE 2: ABOVE THE CLOUDS  [00:09 - 00:17]  (8 sec)
+================================================================================
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Airplane Window Cabin (Interior), Mateo (Fog Hoodie), Marigold Paper Kite
+VISUAL:     Start frame: Intimate close-up inside Airplane Window Cabin (Interior) as Mateo (Fog Hoodie) sits strapped in beside the oval window with the folded Marigold Paper Kite resting snugly in his lap. Action: Mateo presses both small hands lightly against the window frame as cool gray clouds outside part seamlessly, flooding his face in warm golden Caribbean sunlight and revealing dazzling turquoise sea and lush emerald green mountains of Puerto Rico below; his eyebrows lift and his mouth opens in quiet delighted awe. Ends on: Bright golden sunbeam dancing across Mateo's wide, reflections-filled eyes.
+SOUND:      Gentle muffled cabin air hum, soft tap of small palms on the window frame, and a quiet airy rush outside the glass.
+
+================================================================================
+SCENE 3: COLORS OF OLD SAN JUAN  [00:17 - 00:26]  (9 sec)
+================================================================================
+CONTINUITY: establish
+AUDIO MODE: dialogue
+ASSETS:     Old San Juan Cobblestone Street (Exterior), Mateo (Island Tee), Abuela Elena
+ON-SCREEN:  PUERTO RICO
+VISUAL:     Start frame: Vibrant eye-level wide shot down sun-drenched Old San Juan Cobblestone Street (Exterior) with colorful paper bunting fluttering gently in the warm breeze. Action: Camera glides smoothly forward as Mateo (Island Tee) steps onto the blue-gray cobblestones, spins slowly with wide sparkling eyes, catches an excited breath, and calls out brightly: "Abuela! The whole street is a rainbow!" Ahead in warm sunlight, Abuela Elena kneels with arms thrown wide, laughing warmly as Mateo dashes straight into her hug and she beams softly: "Welcome to Puerto Rico, mi amor." Ends on: Tender sunlit two-shot of Mateo tucked joyfully into Abuela Elena's warm embrace.
+SOUND:      Warm Caribbean breeze fluttering overhead paper bunting, quick cheerful patter of little sneakers on cobblestones, bright child laughter, and soft fabric rustle of a hug.
+
+================================================================================
+SCENE 4: TRADE WINDS AT EL MORRO  [00:26 - 00:35]  (9 sec)
+================================================================================
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     El Morro Seaside Lawn (Exterior), Mateo (Island Tee), Marigold Paper Kite
+VISUAL:     Start frame: Low kid-height wide tracking shot across the sunlit green hillside of El Morro Seaside Lawn (Exterior) with the honey-stone fort ramparts and sparkling turquoise sea gleaming behind. Action: Camera glides buoyantly alongside Mateo (Island Tee) as he sprints left-to-right across the grass unspooling string; the trade wind catches Marigold Paper Kite, lifting its marigold-and-coral diamond body and fluttering ribbon tail gracefully upward into the bright sky beside distant dancing kites while Mateo looks up laughing with arms stretched wide. Ends on: Radiant sweeping frame of Mateo framed against the soaring kite and sunlit ocean horizon.
+SOUND:      Brisk warm ocean trade wind, distant rolling Atlantic surf against stone walls, light rhythmic sneaker steps on grass, joyful child giggles, and taut kite string humming softly as paper flutters aloft.
+
+================================================================================
+SCENE 5: SONG OF THE COQUÍ  [00:35 - 00:45]  (10 sec)
+================================================================================
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Lantern-Lit Tropical Garden Porch (Exterior), Mateo (Island Tee), Coquí Tree Frog
+DELIVERY:   Tender, hushed twilight storytelling warmth with an affectionate soft chuckle and lingering lullaby calm.
+NARRATION:  Miles from the Bay fog... <short pause> a tiny island voice sang goodnight. <chuckle> Two homes... one big heart.
+VISUAL:     Start frame: Intimate glowing twilight close-up on Lantern-Lit Tropical Garden Porch (Exterior) where golden amber string lights illuminate lush banana leaves and a bright red hibiscus bloom. Action: Camera drifts slowly across drifting fireflies onto Mateo (Island Tee) resting his chin happily on folded arms along the wooden railing, watching in hushed wonder inches away as tiny Coquí Tree Frog perched steady on a glossy hibiscus leaf puffs its golden throat twice in rhythmic song; Mateo smiles softly, whispering back silently with shining eyes as warm twilight sparkles float upward. Ends on: Peaceful golden lantern glow framing Mateo and the little coquí against the deep indigo Puerto Rican sky.
+SOUND:      Gentle warm night breeze rustling broad tropical leaves, soft distant evening crickets, two crisp crystalline "Co-quí! Co-quí!" frog chirps, and Mateo's quiet happy giggle.

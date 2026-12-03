@@ -1,0 +1,75 @@
+================================================================================
+TITLE:          THE VIENNA EXCHANGE
+PLAYBOOK:       microdrama_series (Serialized Microdrama / Spy Thriller)
+LOGLINE:        At a rain-slicked Vienna coffeehouse dead drop, a covert operative spots her handler's hidden tracker — and springs a trap of her own.
+AUDIENCE:       Spy thriller & espionage cinema audiences (Teens & Adults)
+ASPECT RATIO:   16:9
+RUNTIME:        0:45 (45 seconds — 2 Scenes / 5 Shots, 8s–10s each)
+NARRATOR VOICE: Charon (Low, dry, razor-quiet espionage baritone with cool ironic restraint)
+VISUAL STYLE:   Cold nocturnal European spy cinema on crisp 35mm film with rain-streaked cobalt glass, warm amber brass table lamps, deep charcoal shadows, tailored wool textures, and tight telephoto framing — zero watermarks or neon gloss.
+TEMPORAL STYLE: Controlled locked-off telephoto close-ups, slow dread-building push-ins, and smooth eye-level nocturnal tracking in one continuous unbroken take per shot.
+MUSIC SCORE:    Forty-five-second taut European espionage score, 94 BPM: pulsing muted cello ostinato, dry ticking percussion, and stealth bass undertones, cutting dead silent during the fourth-shot standoff before resolving in a cool minimal low-string coda.
+================================================================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- CHARACTERS:
+  * Nadia Novak — Ordinary 34-year-old covert field operative with dark hair pinned in a low severe knot and sharp observant hazel eyes, wearing a structured slate-gray wool trench coat over a black turtleneck; poised still shoulders, measured peripheral glances, calm deliberate hands. Voice: Erinome (cool, articulate, ice-steady under pressure).
+  * Viktor Lind — Ordinary late-40s intelligence handler with cropped salt-and-pepper hair and thin steel-rimmed glasses, wearing a tailored charcoal herringbone overcoat and dark silk scarf; unhurried calculated posture, faint dry half-smile, steady resting fingers. Voice: Algenib (low, gravelly, measured menace).
+- PROPS:
+  * Silver Cipher Drive — Brushed gunmetal encrypted micro-drive with a recessed amber status LED on dark matte studio backdrop, isolated and unoccupied.
+  * Espresso Cup & Folded Newspaper — White Viennese porcelain espresso cup on saucer beside a neatly folded newspaper on dark matte studio backdrop, isolated and unoccupied.
+- SETS:
+  * Vienna Rainy Café Booth (Interior) — Dim amber-lit eye-level interior of a historic Vienna coffeehouse corner booth framed by dark walnut paneling, a warm brass table lamp, marble tabletop, and rain-streaked arched street windows, unoccupied.
+  * Rain-Slicked Vienna Alleyway (Exterior) — Nocturnal eye-level cobblestone street outside a softly glowing café window, silver streetlights reflecting on wet stone beside a parked dark sedan with idling headlights, unoccupied.
+
+================================================================================
+SCENE 1: VIENNA RAINY CAFÉ BOOTH  (INT. — NIGHT)
+================================================================================
+SET:      Vienna Rainy Café Booth (Interior)
+LIGHTING: Warm amber brass table lamp pooling across dark marble against cold rain-streaked cobalt window glass; taut shadow falloff under the eyes.
+BLOCKING: Nadia Novak sits screen-left facing right with her back to the dark walnut wall; Viktor Lind sits opposite screen-right facing left near the rain-streaked street window; lock strict 180-degree eye-line across Shots 1.1–1.4.
+
+  SHOT 1.1: THE HANDOFF  [00:00 - 00:08]  (8 sec)
+  CONTINUITY: establish
+  AUDIO MODE: music_action
+  ASSETS:     Vienna Rainy Café Booth (Interior), Nadia Novak, Viktor Lind, Silver Cipher Drive, Espresso Cup & Folded Newspaper
+  ON-SCREEN:  VIENNA — 23:14
+  VISUAL:     Start frame: Tight nocturnal establishing shot inside Vienna Rainy Café Booth (Interior) as cold rain trails down the arched window behind Viktor Lind screen-right. Action: Slow steady push-in across the dark marble tabletop as Viktor glides Espresso Cup & Folded Newspaper calmly toward Nadia Novak screen-left; tucked neatly beneath the saucer rim gleams the brushed metal Silver Cipher Drive. Nadia remains completely still, eyes flicking once past Viktor's shoulder as passing headlights sweep across the wet glass outside. Ends on: Silver Cipher Drive glinting beside Nadia's motionless fingertips.
+  SOUND:      Steady muted rain pattering on thick window glass, crisp porcelain scrape across polished marble, and faint distant rumble of a wet cobblestone street.
+
+  SHOT 1.2: THE OFFER  [00:08 - 00:17]  (9 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: dialogue
+  ASSETS:     Vienna Rainy Café Booth (Interior), Viktor Lind, Nadia Novak, Silver Cipher Drive
+  VISUAL:     Start frame: Tight over-shoulder telephoto medium close-up inside Vienna Rainy Café Booth (Interior) favoring Viktor Lind screen-right across the marble table. Action: Viktor adjusts his steel-rimmed glasses, rests two steady fingers beside the saucer near Silver Cipher Drive, and speaks with a dry, unhurried half-smile: "Twelve names. Every mole in Prague. Take the drive, Nadia... before the street wakes up." In foreground screen-left, Nadia's jaw tightens a millimeter while her hand stays flat on the marble, never touching the drive. Ends on: Viktor's expectant unblinking gaze holding steady across the lamp glow.
+  SOUND:      Quiet nocturnal coffeehouse room tone, soft rain on glass, subtle wool sleeve brush, and Viktor's low gravelly voice.
+
+  SHOT 1.3: THE TELL  [00:17 - 00:26]  (9 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: dialogue
+  ASSETS:     Vienna Rainy Café Booth (Interior), Nadia Novak, Silver Cipher Drive, Espresso Cup & Folded Newspaper
+  VISUAL:     Start frame: Reverse intimate telephoto close-up on Nadia Novak screen-left inside Vienna Rainy Café Booth (Interior) under the warm brass lamp. Action: Nadia's hazel eyes dip calmly down to Silver Cipher Drive resting beside Espresso Cup & Folded Newspaper — its tiny recessed amber LED pulses twice in a silent homing blink — then rise sharply back toward screen-right. She exhales slowly through her nose, corners of her mouth unmoved, and murmurs ice-calm: "Wrong passphrase, Viktor. And your tracker... just called the wrong team." Ends on: Nadia's razor-still gaze locking dead onto screen-right.
+  SOUND:      Hushed café stillness, faint rain streaks on glass, quiet controlled nasal exhale, and Nadia's cool measured whisper.
+
+  SHOT 1.4: CAUGHT IN THE GLASS  [00:26 - 00:35]  (9 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: ambient_only
+  ASSETS:     Vienna Rainy Café Booth (Interior), Viktor Lind, Silver Cipher Drive
+  VISUAL:     Start frame: Locked-off tight close-up on Viktor Lind screen-right inside Vienna Rainy Café Booth (Interior) in sudden heavy stillness. Action: Viktor's half-smile collapses in half a second as his eyes drop to the pulsing amber LED on Silver Cipher Drive, then snap sharply left toward the rain-streaked street window where silent flashing blue-and-amber patrol lights wash across the wet glass and catch sharply across his lenses. His throat swallows hard and his fingers freeze rigid on the marble as Nadia's dark coat silhouette rises smoothly off-frame screen-left. Ends on: Viktor frozen in cold strobing reflections over the blinking drive.
+  SOUND:      Dead quiet room tone, steady slow tick of a distant wall clock, rain tapping glass, faint wooden chair slide, and Viktor's tight shallow inhale.
+
+================================================================================
+SCENE 2: RAIN-SLICKED VIENNA ALLEYWAY  (EXT. — NIGHT)
+================================================================================
+SET:      Rain-Slicked Vienna Alleyway (Exterior)
+LIGHTING: Wet silver streetlight reflections across dark cobblestones with warm amber café light and faint pulsing blue strobes glowing behind.
+BLOCKING: Nadia Novak exits the glowing café doorway mid-ground left and walks steadily toward camera screen-right along the rain-slicked cobblestones; dark parked sedan idling behind her.
+
+  SHOT 2.1: CLEAN EXIT  [00:35 - 00:45]  (10 sec)
+  CONTINUITY: establish
+  AUDIO MODE: narration
+  ASSETS:     Rain-Slicked Vienna Alleyway (Exterior), Nadia Novak
+  DELIVERY:   Low, dry, razor-quiet close-mic espionage baritone; unhurried cool cadence with wry dark restraint.
+  NARRATION:  In this trade... <short pause> the dead drop is never the prize. <breath> It's the bait.
+  VISUAL:     Start frame: Wide nocturnal tracking shot down Rain-Slicked Vienna Alleyway (Exterior) with warm amber light spilling from the arched café window behind. Action: Nadia Novak steps calmly out the wooden café doorway into the fine mist, flips her slate-gray wool trench collar up smoothly, and walks unhurriedly toward camera screen-right as blurred dark silhouettes rush inside the glowing café behind her beside the idling sedan. Without glancing back once, she slips both hands into her coat pockets and passes cleanly past the lens into wet shadow. Ends on: Rain-beaded cobblestones gleaming under cold streetlights as Nadia vanishes into the Vienna night.
+  SOUND:      Soft steady drizzle on cobblestones, muted closing café door latch, distant wet car door thud, and Nadia's crisp unhurried footsteps fading into rain.

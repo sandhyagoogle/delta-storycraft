@@ -14,3 +14,5 @@ Upload any `.txt` file below directly on StoryCraft's **Create Project** screen 
 | [06_documentary.txt](06_documentary.txt) | `historical_mini_doc` | 13 | Observational mini-doc combining poetic narration, real interviews, and dawn portraits |
 | [07_thriller.txt](07_thriller.txt) | `microdrama_series` | 13 | Claustrophobic midnight elevator psychological suspense (*Floor 14*) |
 | [08_romeo_and_juliet.txt](08_romeo_and_juliet.txt) | `microdrama_series` | 13 | 13-scene Renaissance period tragedy with on-screen character dialogue and Friar narration |
+| [09_from_fog_to_coqui.txt](09_from_fog_to_coqui.txt) | `painted_oil_film` | 5 | 45-second hand-painted children's adventure from Bay Area fog to Old San Juan, El Morro, and the twilight coquí |
+| [10_the_vienna_exchange.txt](10_the_vienna_exchange.txt) | `microdrama_series` | 5 | 45-second European spy thriller dead-drop standoff in a rainy Vienna café across 2 scenes / 5 shots |
