@@ -618,7 +618,10 @@ def validate_and_store_audio_upload(
             resampler = av.AudioResampler(format="s16", layout="mono", rate=target_rate)
             for frame in container.decode(audio=0):
                 for rframe in resampler.resample(frame):
-                    chunk = bytes(rframe.planes[0])
+                    valid_bytes = max(0, int(rframe.samples)) * 2
+                    if valid_bytes <= 0:
+                        continue
+                    chunk = bytes(rframe.planes[0])[:valid_bytes]
                     n_samp = len(chunk) // 2
                     if sample_count + n_samp > max_samples:
                         keep = max(0, max_samples - sample_count)
@@ -631,7 +634,10 @@ def validate_and_store_audio_upload(
                     break
             if sample_count < max_samples:
                 for rframe in resampler.resample(None):
-                    chunk = bytes(rframe.planes[0])
+                    valid_bytes = max(0, int(rframe.samples)) * 2
+                    if valid_bytes <= 0:
+                        continue
+                    chunk = bytes(rframe.planes[0])[:valid_bytes]
                     n_samp = len(chunk) // 2
                     keep = min(n_samp, max_samples - sample_count)
                     if keep > 0:

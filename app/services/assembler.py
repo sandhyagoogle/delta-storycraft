@@ -111,6 +111,14 @@ def _read_wav_mono_float(wav_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -
     return out
 
 
+def _extract_s16_plane_bytes(rframe: av.AudioFrame, channels: int) -> bytes:
+    """Return strictly the valid PCM sample bytes from a PyAV s16 AudioFrame, stripping FFmpeg SIMD line-size padding."""
+    valid_bytes = max(0, int(rframe.samples)) * channels * 2
+    if valid_bytes <= 0:
+        return b""
+    return bytes(rframe.planes[0])[:valid_bytes]
+
+
 def _extract_mp4_audio_mono_float(mp4_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> list[float]:
     """Extract and resample existing audio stream from an MP4 clip into mono float samples."""
     if not mp4_path.exists():
@@ -123,12 +131,18 @@ def _extract_mp4_audio_mono_float(mp4_path: Path, target_rate: int = AUDIO_SAMPL
             resampler = av.AudioResampler(format="s16", layout="mono", rate=target_rate)
             for frame in container.decode(audio=0):
                 for rframe in resampler.resample(frame):
+                    raw = _extract_s16_plane_bytes(rframe, 1)
+                    if not raw:
+                        continue
                     pcm = array.array("h")
-                    pcm.frombytes(bytes(rframe.planes[0]))
+                    pcm.frombytes(raw)
                     samples.extend(v / 32768.0 for v in pcm)
             for rframe in resampler.resample(None):
+                raw = _extract_s16_plane_bytes(rframe, 1)
+                if not raw:
+                    continue
                 pcm = array.array("h")
-                pcm.frombytes(bytes(rframe.planes[0]))
+                pcm.frombytes(raw)
                 samples.extend(v / 32768.0 for v in pcm)
     except Exception as exc:
         logger.warning("Could not decode ambient audio from %s: %s", mp4_path.name, exc)
@@ -147,12 +161,18 @@ def _read_audio_file_mono_float(audio_path: Path, target_rate: int = AUDIO_SAMPL
             resampler = av.AudioResampler(format="s16", layout="mono", rate=target_rate)
             for frame in container.decode(audio=0):
                 for rframe in resampler.resample(frame):
+                    raw = _extract_s16_plane_bytes(rframe, 1)
+                    if not raw:
+                        continue
                     pcm = array.array("h")
-                    pcm.frombytes(bytes(rframe.planes[0]))
+                    pcm.frombytes(raw)
                     samples.extend(v / 32768.0 for v in pcm)
             for rframe in resampler.resample(None):
+                raw = _extract_s16_plane_bytes(rframe, 1)
+                if not raw:
+                    continue
                 pcm = array.array("h")
-                pcm.frombytes(bytes(rframe.planes[0]))
+                pcm.frombytes(raw)
                 samples.extend(v / 32768.0 for v in pcm)
         if samples:
             return samples
@@ -221,13 +241,19 @@ def _decode_audio_stereo_float(audio_path: Path, target_rate: int = AUDIO_SAMPLE
             resampler = av.AudioResampler(format="s16", layout="stereo", rate=target_rate)
             for frame in container.decode(audio=0):
                 for rframe in resampler.resample(frame):
+                    raw = _extract_s16_plane_bytes(rframe, 2)
+                    if not raw:
+                        continue
                     pcm = array.array("h")
-                    pcm.frombytes(bytes(rframe.planes[0]))
+                    pcm.frombytes(raw)
                     left.extend(v / 32768.0 for v in pcm[0::2])
                     right.extend(v / 32768.0 for v in pcm[1::2])
             for rframe in resampler.resample(None):
+                raw = _extract_s16_plane_bytes(rframe, 2)
+                if not raw:
+                    continue
                 pcm = array.array("h")
-                pcm.frombytes(bytes(rframe.planes[0]))
+                pcm.frombytes(raw)
                 left.extend(v / 32768.0 for v in pcm[0::2])
                 right.extend(v / 32768.0 for v in pcm[1::2])
         if left:
@@ -779,6 +805,18 @@ def _mix_scene_three_buses_stereo(
         for i in range(n_amb):
             b1_l[i] = amb_l[i] * eff_b1_gain
             b1_r[i] = amb_r[i] * eff_b1_gain
+
+    # 4 ms micro-declick fade at start and active end of Bus 1 so hard cuts or shorter clip audio never click
+    active_b1_end = min(len(amb_l), len(amb_r), clip_sample_count)
+    declick = min(192, active_b1_end // 4)
+    if declick > 1:
+        for k in range(declick):
+            a = k / float(declick)
+            b1_l[k] *= a
+            b1_r[k] *= a
+            tail_idx = active_b1_end - 1 - k
+            b1_l[tail_idx] *= a
+            b1_r[tail_idx] *= a
 
     # --- Bus 3 (True Stereo Lyria 3 Pro Music Score / Cue) with Musical Speech-Gated Ducking ---
     b3_l = [0.0] * clip_sample_count

@@ -3333,6 +3333,88 @@ def test_spoken_dialogue_performance_skill_tags_srt_and_timing():
     assert "tremor" in item.narration_delivery
 
 
+def test_step5_audio_decode_zero_simd_padding_static(tmp_path: Path):
+    """Verify PyAV s16 resampled frames strip FFmpeg SIMD line-size padding so Step 5 MP4/WAV & voice uploads have ZERO static clicks or length drift."""
+    import array
+    import math
+    import wave
+
+    import av
+
+    from app.security import validate_and_store_audio_upload
+    from app.services.assembler import (
+        AUDIO_SAMPLE_RATE,
+        _decode_audio_stereo_float,
+        _read_audio_file_mono_float,
+    )
+
+    # 1. Pure 440Hz L / 554.37Hz R 2-second 44.1kHz stereo MP3 (triggers FFmpeg SIMD padding on every resampled frame!)
+    mp3_path = tmp_path / "pure_sine.mp3"
+    n_src = 44100 * 2
+    with av.open(str(mp3_path), mode="w", format="mp3") as out:
+        st = out.add_stream("libmp3lame", rate=44100)
+        st.layout = "stereo"
+        st.bit_rate = 192000
+        res = av.AudioResampler(format="s16p", layout="stereo", rate=44100)
+        for start in range(0, n_src, 1152):
+            cnt = min(1152, n_src - start)
+            pcm = array.array("h", [0]) * (cnt * 2)
+            for i in range(cnt):
+                t = (start + i) / 44100.0
+                pcm[2 * i] = int(0.4 * math.sin(2 * math.pi * 440.0 * t) * 32767)
+                pcm[2 * i + 1] = int(0.4 * math.sin(2 * math.pi * 554.37 * t) * 32767)
+            fr = av.AudioFrame(format="s16", layout="stereo", samples=cnt)
+            fr.sample_rate = 44100
+            fr.pts = start
+            fr.planes[0].update(pcm.tobytes())
+            for rf in res.resample(fr):
+                for pkt in st.encode(rf):
+                    out.mux(pkt)
+        for pkt in st.encode(None):
+            out.mux(pkt)
+
+    dec_l, dec_r = _decode_audio_stereo_float(mp3_path, AUDIO_SAMPLE_RATE)
+    assert abs(len(dec_l) - AUDIO_SAMPLE_RATE * 2) <= 2500
+    assert len(dec_l) == len(dec_r)
+    expected_step_l = 0.4 * 2 * math.pi * 440.0 / AUDIO_SAMPLE_RATE
+    big_jumps_l = sum(
+        1 for i in range(2000, len(dec_l) - 2000) if abs(dec_l[i] - dec_l[i - 1]) > expected_step_l * 3.0
+    )
+    assert big_jumps_l == 0, f"Detected {big_jumps_l} static clicks in stereo PyAV decode!"
+
+    # 2. Pure 300Hz 2-second 24kHz mono WAV (like Gemini 3.8 Flash TTS) -> 48kHz mono decode
+    wav_path = tmp_path / "pure_tts.wav"
+    with wave.open(str(wav_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        pcm24 = array.array("h", [int(0.5 * math.sin(2 * math.pi * 300.0 * i / 24000.0) * 32767) for i in range(48000)])
+        wf.writeframes(pcm24.tobytes())
+
+    dec_mono = _read_audio_file_mono_float(wav_path, AUDIO_SAMPLE_RATE)
+    assert abs(len(dec_mono) - AUDIO_SAMPLE_RATE * 2) <= 1024
+    expected_step_m = 0.5 * 2 * math.pi * 300.0 / AUDIO_SAMPLE_RATE
+    big_jumps_m = sum(
+        1 for i in range(2000, len(dec_mono) - 2000) if abs(dec_mono[i] - dec_mono[i - 1]) > expected_step_m * 3.0
+    )
+    assert big_jumps_m == 0, f"Detected {big_jumps_m} static clicks in mono PyAV decode!"
+
+    # 3. Voice upload transcode in security.py also strips SIMD padding cleanly
+    up_dir = tmp_path / "up"
+    up_dir.mkdir()
+    stored, mime, _sz, dur_s = validate_and_store_audio_upload(mp3_path.read_bytes(), "pure_sine.mp3", media_root=up_dir)
+    assert mime == "audio/wav" and 1.8 <= dur_s <= 2.2
+    with wave.open(str(up_dir / stored), "rb") as wf:
+        raw = wf.readframes(wf.getnframes())
+    up_pcm = array.array("h")
+    up_pcm.frombytes(raw)
+    up_f = [v / 32768.0 for v in up_pcm]
+    # L+R downmix of 440Hz + 554Hz at 24kHz has max step <= ~0.06
+    big_jumps_up = sum(1 for i in range(1000, len(up_f) - 1000) if abs(up_f[i] - up_f[i - 1]) > 0.16)
+    assert big_jumps_up == 0, f"Detected {big_jumps_up} static clicks in uploaded audio transcode!"
+
+
+
 
 
 
