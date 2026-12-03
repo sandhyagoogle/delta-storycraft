@@ -5,7 +5,7 @@
  */
 
 import { apiGet, apiPost, apiUpload, clearClientAuth, setCsrfToken, setSessionRefreshHandler } from "./api.js?v=20261202h";
-import { createInfoTrigger } from "./craft_info.js?v=20261202b";
+import { createInfoTrigger, openSkillsLibraryModal } from "./craft_info.js?v=20261203c";
 import { clear, el } from "./dom.js?v=20261201b";
 import { closeModal, confirmDialog, openImageLightbox, openModal, showToast } from "./modals.js?v=20261202d";
 import { openVoiceStudioModal } from "./voice_studio.js?v=20261202b";
@@ -115,6 +115,10 @@ async function init() {
         };
       })
     );
+  }
+  const skillsNavBtn = document.getElementById("btn-open-skills");
+  if (skillsNavBtn) {
+    skillsNavBtn.addEventListener("click", () => openSkillsLibraryModal(state.session));
   }
   document.getElementById("btn-open-settings").addEventListener("click", openStudioStatusModal);
   const lockStudioBtn = document.getElementById("btn-lock-studio");
@@ -10041,30 +10045,80 @@ function openStudioStatusModal() {
     el("div", { text: m.tts || "-" })
   );
 
-  const skillsData = s.skills || { core: [], playbooks: [] };
-  const skillsDrawer = el(
-    "details",
-    { className: "disclosure mt-12" },
-    el("summary", {
-      text: `Active Gemini-Adapted Skills (${(skillsData.core || []).length} core • ${(skillsData.playbooks || []).length} playbooks)`,
-    }),
+  const skillsData = s.skills || { core: [], playbooks: [], core_groups: [], playbook_groups: [] };
+  const coreGroups = Array.isArray(skillsData.core_groups) ? skillsData.core_groups : [];
+  const playbookGroups = Array.isArray(skillsData.playbook_groups) ? skillsData.playbook_groups : [];
+
+  const skillsOverview = el(
+    "div",
+    { className: "studio-skills-overview panel-soft mt-12" },
     el(
       "div",
-      { className: "disclosure-body stack-col-12" },
-      ...(skillsData.core || []).map((sk) =>
-        el(
+      { className: "row-between" },
+      el(
+        "div",
+        {},
+        el("strong", {
+          className: "studio-skills-title",
+          text: `Craft Skills Library (${(skillsData.core || []).length} core • ${(skillsData.playbooks || []).length} playbooks)`,
+        }),
+        el("div", {
+          className: "muted-xs",
+          text: `${coreGroups.length} filmmaking departments & ${playbookGroups.length} genre playbook groups`,
+        })
+      ),
+      el("button", {
+        type: "button",
+        className: "btn btn-secondary btn-sm",
+        text: "Browse All Skills →",
+        onClick: () => openSkillsLibraryModal(state.session),
+      })
+    ),
+    coreGroups.length
+      ? el(
           "div",
-          { className: "row-between" },
-          el("span", { text: sk.title }),
-          el("span", { className: "badge badge-muted", text: sk.stage })
+          { className: "studio-skills-section" },
+          el("div", { className: "craft-info-heading", text: "Core Craft Departments" }),
+          el(
+            "div",
+            { className: "studio-skills-pill-row" },
+            ...coreGroups.map((grp, idx) =>
+              el("button", {
+                type: "button",
+                className: "studio-skill-group-pill",
+                text: `${idx + 1}. ${grp.title} (${(grp.skills || []).length})`,
+                title: grp.description || "",
+                onClick: () => openSkillsLibraryModal(state.session, { tab: "core", groupId: grp.id }),
+              })
+            )
+          )
         )
-      )
-    )
+      : null,
+    playbookGroups.length
+      ? el(
+          "div",
+          { className: "studio-skills-section" },
+          el("div", { className: "craft-info-heading", text: "Genre Playbook Groups" }),
+          el(
+            "div",
+            { className: "studio-skills-pill-row" },
+            ...playbookGroups.map((grp) =>
+              el("button", {
+                type: "button",
+                className: "studio-skill-group-pill is-playbook",
+                text: `${grp.title} (${(grp.skills || []).length})`,
+                title: grp.description || "",
+                onClick: () => openSkillsLibraryModal(state.session, { tab: "playbooks", groupId: grp.id }),
+              })
+            )
+          )
+        )
+      : null
   );
 
   openModal(
     "Studio & Cloud Status",
-    [kv, skillsDrawer],
+    [kv, skillsOverview],
     [
       el("button", {
         type: "button",

@@ -126,7 +126,7 @@ PACING_TEMPLATES = {
     "faceless_2d_explainer": {
         "id": "faceless_2d_explainer",
         "group": "Explainers & Documentaries",
-        "name": "Faceless 2D & Infographic Explainer",
+        "name": "2D Illustrated & Infographic Explainer",
         "description": "Fact-checked flat 2D vector or hand-drawn infographic card explainer with 10s modular blocks and a persistent anchor visual.",
         "scene_duration_target_sec": 10,
         "words_per_10s": 22,
@@ -146,7 +146,7 @@ PACING_TEMPLATES = {
     "app_promo_remix": {
         "id": "app_promo_remix",
         "group": "Brand & Product Promos",
-        "name": "App, UI & Kinetic Product Promo",
+        "name": "App, UI & Product Launch Promo",
         "description": "Beat-synced software/UI showcase or product launch remix with crisp flat-screen transitions, zoom crops, and punchy typographic slams.",
         "scene_duration_target_sec": 6,
         "words_per_10s": 18,

@@ -78,15 +78,61 @@ def _sample_png() -> bytes:
 
 
 def test_all_gemini_adapted_skills_and_playbooks_loaded():
+    from app.seed_rules import PACING_TEMPLATES
+
     summary = list_active_skills()
     assert len(summary["core"]) == len(CORE_SKILLS) == 23
     assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 11
     assert len(summary["core_groups"]) == 6
     assert len(summary["playbook_groups"]) == 4
+    assert [g["order"] for g in summary["core_groups"]] == [1, 2, 3, 4, 5, 6]
+    assert [g["order"] for g in summary["playbook_groups"]] == [1, 2, 3, 4]
     assert sum(len(g["skills"]) for g in summary["core_groups"]) == 23
     assert sum(len(g["skills"]) for g in summary["playbook_groups"]) == 11
-    assert all(s["loaded"] and s["group_id"] and s["group"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
-    assert all(p["loaded"] and p["group_id"] and p["group"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
+    assert all(g["title"] and g["description"] and g["skills"] for g in summary["core_groups"])
+    assert all(g["title"] and g["description"] and g["skills"] for g in summary["playbook_groups"])
+    assert all(
+        s["loaded"]
+        and s["group_id"]
+        and s["group"]
+        and 1 <= s["group_order"] <= 6
+        and s["title"]
+        and s["summary"]
+        and s["stages"]
+        and s["description"]
+        and s["models"]
+        and s["source"]
+        for s in summary["core"]
+    )
+    assert all(
+        p["loaded"]
+        and p["group_id"]
+        and p["group"]
+        and 1 <= p["group_order"] <= 4
+        and p["title"]
+        and p["summary"]
+        and p["stages"]
+        and p["description"]
+        and p["models"]
+        and p["source"]
+        for p in summary["playbooks"]
+    )
+    # Unique plain-English titles across all core skills & playbooks, matching PACING_TEMPLATES verbatim
+    assert len({s["title"] for s in summary["core"]}) == 23
+    assert len({p["title"] for p in summary["playbooks"]}) == 11
+    for p in summary["playbooks"]:
+        assert p["id"] in PACING_TEMPLATES
+        assert PACING_TEMPLATES[p["id"]]["name"] == p["title"]
+        assert PACING_TEMPLATES[p["id"]]["group"] == p["group"]
+
+    # skills/README.md stays synced with every skill title and clean sequential 1..23 / 1..11 numbering
+    readme_text = (config.BASE_DIR / "skills" / "README.md").read_text(encoding="utf-8")
+    for s in summary["core"]:
+        assert s["title"] in readme_text
+    for p in summary["playbooks"]:
+        assert p["title"] in readme_text
+    for n in range(1, 24):
+        assert f"\n{n}. **[" in readme_text
     assert all(s["file"].startswith("skills/core/") and s["file"].endswith(".md") for s in summary["core"])
     assert all(p["file"].startswith("skills/playbooks/") and p["file"].endswith(".md") for p in summary["playbooks"])
 
