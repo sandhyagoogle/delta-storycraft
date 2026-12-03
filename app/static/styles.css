@@ -2968,6 +2968,13 @@ audio {
   color: var(--text-secondary);
 }
 
+.backup-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* ==================== LIVE MEDIA STATUS: QUEUED VS GENERATING VS ACTION NEEDED ==================== */
 
 @keyframes storycraft-spin {

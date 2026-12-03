@@ -31,8 +31,38 @@ from app.services.storage import get_media_storage, validate_backup_id
 logger = logging.getLogger("storycraft.backup")
 
 BACKUP_SCHEMA_VERSION = 1
+AUTOSAVE_LABEL_PREFIX = "Autosave"
 _MEDIA_ENTRY_RE = re.compile(r"^media/([a-f0-9]{32}\.(?:png|jpg|webp|wav|mp3|mp4|srt))$")
 _SLUG_RE = re.compile(r"[^a-zA-Z0-9_-]+")
+
+
+def is_autosave_backup(backup: Optional[dict[str, Any]]) -> bool:
+    """Return True if a backup record was created by the periodic generation autosave engine."""
+    if not isinstance(backup, dict):
+        return False
+    return str(backup.get("label") or "").strip().startswith(AUTOSAVE_LABEL_PREFIX)
+
+
+def prune_old_autosave_backups(project_id: str, keep: int = 3) -> int:
+    """Keep only the newest `keep` rolling autosave snapshots for a project; never touch manual Save Film backups."""
+    keep_n = max(1, int(keep))
+    records = db.list_backup_records(project_id=project_id, limit=100)
+    autosaves = [r for r in records if is_autosave_backup(r)]
+    if len(autosaves) <= keep_n:
+        return 0
+    storage = get_media_storage()
+    pruned = 0
+    for old in autosaves[keep_n:]:
+        bid = str(old.get("id") or "")
+        if not bid:
+            continue
+        try:
+            storage.delete_backup(bid)
+        except Exception as exc:
+            logger.warning("Could not delete expired autosave blob %s: %s", bid, exc)
+        if db.delete_backup_record(bid):
+            pruned += 1
+    return pruned
 
 
 class BackupMediaEntry(BaseModel):
@@ -70,7 +100,8 @@ def compute_project_save_status(
     When GCS is the active storage backend, only backups persisted to GCP (`storage_backend == "gcs"`)
     count as saved.
     """
-    active_backend = get_settings().storage_backend
+    settings = get_settings()
+    active_backend = settings.storage_backend
     qualifying_backups = [
         b for b in backups
         if active_backend != "gcs" or b.get("storage_backend") == "gcs"
@@ -97,9 +128,13 @@ def compute_project_save_status(
         "has_unsaved_changes": not is_saved_current,
         "last_saved_at": last_saved_at,
         "last_backup_id": latest_backup.get("id") if latest_backup else None,
+        "last_backup_label": str(latest_backup.get("label") or "") if latest_backup else "",
+        "last_saved_by_autosave": is_autosave_backup(latest_backup) if latest_backup else False,
         "storage_backend": latest_backup.get("storage_backend") if latest_backup else None,
         "active_storage_backend": active_backend,
         "latest_modified_at": latest_modified_at,
+        "autosave_enabled": settings.autosave_enabled,
+        "autosave_interval_sec": settings.autosave_interval_sec,
     }
 
 
@@ -301,7 +336,7 @@ def save_film_backup(
             on_progress(96, "Finalizing backup record…")
         src_proj = db.get_project(summary["project_id"]) or {}
         owner_email = (src_proj.get("owner_email") or DEFAULT_OWNER_EMAIL).strip().lower()
-        return db.create_backup_record(
+        rec = db.create_backup_record(
             backup_id=backup_id,
             project_id=summary["project_id"],
             project_title=summary["project_title"],
@@ -314,6 +349,14 @@ def save_film_backup(
             storage_backend=backend_name,
             created_at=summary["saved_at"],
         )
+        if not is_autosave_backup(rec):
+            try:
+                from app.services.autosave import autosave_manager
+
+                autosave_manager.clear_dirty(summary["project_id"], mark_saved_now=True)
+            except Exception:
+                pass
+        return rec
     finally:
         try:
             if tmp_zip.exists():
@@ -714,6 +757,13 @@ def restore_film_from_zip_bytes(
             status=status_val,
         )
 
+    try:
+        from app.services.autosave import autosave_manager
+
+        autosave_manager.clear_dirty(new_pid)
+    except Exception:
+        pass
+
     return {
         "project": restored_project,
         "assets_restored": len(asset_id_map),
@@ -963,6 +1013,12 @@ def duplicate_project_for_user(
         continuity_report_json=json.dumps(cont_rep if isinstance(cont_rep, dict) else {}),
         status=str(proj.get("status") or ("assembled" if final_vid else "scenes"))[:30],
     )
+    try:
+        from app.services.autosave import autosave_manager
+
+        autosave_manager.clear_dirty(new_pid)
+    except Exception:
+        pass
     return {
         "project": cloned_project,
         "assets_cloned": len(asset_id_map),

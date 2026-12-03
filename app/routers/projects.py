@@ -38,6 +38,7 @@ from app.services.asset_foundry import (
     ensure_character_profile,
     preview_tts_voice,
 )
+from app.services.autosave import autosave_manager
 from app.services.backup_service import (
     build_film_backup_zip,
     build_film_backup_zip_file,
@@ -515,6 +516,7 @@ async def upload_project_script(
         project_id,
         project.get("intake_answers") or {},
     )
+    autosave_manager.mark_generation_dirty(project_id, reason="upload_script", sync_db=False)
     if blueprint.get("project"):
         blueprint["project"] = annotate_project_for_session(blueprint["project"], session)
     return {
@@ -583,6 +585,7 @@ async def update_project_script(
         project_id,
         project.get("intake_answers") or {},
     )
+    autosave_manager.mark_generation_dirty(project_id, reason="edit_script", sync_db=False)
     if blueprint.get("project"):
         blueprint["project"] = annotate_project_for_session(blueprint["project"], session)
     return {
@@ -759,6 +762,7 @@ async def generate_blueprint(
     rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
     require_project_access(project_id, session, write=True)
     result = await asyncio.to_thread(build_and_persist_blueprint, project_id, body.answers)
+    autosave_manager.mark_generation_dirty(project_id, reason="blueprint", sync_db=False)
     if result.get("project"):
         result["project"] = annotate_project_for_session(result["project"], session)
     return result
@@ -790,6 +794,7 @@ async def delete_project(
 ):
     rate_limiter.check(request.client.host if request.client else "local", "write", 30)
     require_project_access(project_id, session, write=True)
+    autosave_manager.clear_dirty(project_id)
 
     # Clean up private vault files (local or GCS) belonging to this project
     storage = get_media_storage()

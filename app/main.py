@@ -45,6 +45,7 @@ from app.security import (
     verify_studio_password,
 )
 from app.seed_rules import PACING_TEMPLATES
+from app.services.autosave import autosave_manager
 from app.services.db_sync import (
     cancel_pending_db_sync,
     restore_db_from_gcs_if_missing,
@@ -85,8 +86,9 @@ async def lifespan(_app: FastAPI):
         logger.info("Recovered %d orphaned background job(s) from prior process.", recovered)
         schedule_db_sync(db.db_path)
     settings = get_settings()
+    autosave_manager.start()
     logger.info(
-        "StoryCraft initialized (host=%s, port=%s, auth_mode=%s, storage=%s, gcp_project=%s, password_required=%s, db_sync=%s)",
+        "StoryCraft initialized (host=%s, port=%s, auth_mode=%s, storage=%s, gcp_project=%s, password_required=%s, db_sync=%s, autosave=%s/%ds)",
         settings.host,
         settings.port,
         settings.resolved_auth_mode,
@@ -94,10 +96,13 @@ async def lifespan(_app: FastAPI):
         settings.gcp_project_id or "none",
         is_password_auth_required(),
         settings.sync_db_to_gcs,
+        settings.autosave_enabled,
+        settings.autosave_interval_sec,
     )
     try:
         yield
     finally:
+        await autosave_manager.stop()
         cancel_pending_db_sync()
         upload_db_snapshot_to_gcs(db.db_path, only_if_dirty=True)
 
@@ -191,6 +196,7 @@ def _build_authenticated_session_payload(rec: SessionRecord, *, password_require
             "tts": MODEL_TTS,
             "music": MODEL_MUSIC,
         },
+        "autosave": autosave_manager.get_status_summary(),
         "skills": list_active_skills(),
     }
 
@@ -220,6 +226,7 @@ async def health_check():
             "tts": MODEL_TTS,
             "music": MODEL_MUSIC,
         },
+        "autosave": autosave_manager.get_status_summary(),
         "skills": list_active_skills(),
     }
 

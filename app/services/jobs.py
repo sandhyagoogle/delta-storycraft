@@ -34,6 +34,9 @@ class JobManager:
                 self._subscribers.pop(project_id, None)
 
     async def publish(self, project_id: str, event_type: str, payload: dict[str, Any]) -> None:
+        if event_type == "project_refresh":
+            # Persist incremental mid-batch SQLite updates to GCS immediately (4s debounce)
+            schedule_db_sync(db.db_path)
         subs = list(self._subscribers.get(project_id, ()))
         event = {"type": event_type, "payload": payload}
         for q in subs:
@@ -91,6 +94,15 @@ class JobManager:
                     await self.publish(project_id, "job_update", done)
                 await self.publish(project_id, "project_refresh", {"project_id": project_id, "job_type": job_type})
                 schedule_db_sync(db.db_path)
+                try:
+                    from app.services.autosave import autosave_manager
+
+                    if job_type == "save_backup":
+                        autosave_manager.clear_dirty(project_id, mark_saved_now=True)
+                    else:
+                        autosave_manager.mark_generation_dirty(project_id, reason=job_type, sync_db=False)
+                except Exception:
+                    pass
             except Exception as exc:
                 safe_err = sanitize_error(exc) or "Background generation failed."
                 logger.error("Job %s (%s) failed: %s", job_id, job_type, safe_err)

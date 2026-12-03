@@ -447,3 +447,99 @@ def test_compute_project_save_status_requires_gcs_when_gcs_active(monkeypatch: p
     assert st_edited["is_saved_current"] is False
     assert st_edited["has_unsaved_changes"] is True
 
+
+def test_periodic_generation_autosave_intervals_and_rolling_pruning(
+    isolated_backup_studio: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Generations mark projects dirty automatically, autosave on regular intervals (mid-batch & post-job), defer during assembly, and keep N rolling autosaves without deleting manual saves."""
+    import asyncio
+    from app.db import db
+    from app.services.autosave import autosave_manager
+    from app.services.backup_service import is_autosave_backup, save_film_backup
+
+    monkeypatch.setenv("AUTOSAVE_ENABLED", "true")
+    monkeypatch.setenv("AUTOSAVE_INTERVAL_SEC", "60")
+    monkeypatch.setenv("AUTOSAVE_MAX_KEEP", "2")
+    autosave_manager.reset_state()
+
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        assert sess["autosave"]["enabled"] is True
+        assert sess["autosave"]["interval_sec"] == 60
+        assert sess["autosave"]["max_keep_per_project"] == 2
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        # Create film + blueprint
+        r_proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "title": "Autosave Chronicle",
+                "premise": "A clockmaker's lantern keeps time across storm clouds.",
+                "skip_intake_questions": True,
+            },
+        )
+        assert r_proj.status_code == 200
+        pid = r_proj.json()["project"]["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+
+        # Take 1 manual permanent backup that must NEVER be pruned by rolling autosaves
+        manual_bak = save_film_backup(pid, label="Manual Milestone v1")
+        assert not is_autosave_backup(manual_bak)
+
+        # Simulate a new generated media artifact via db.create_media_file (triggers on_media_created hook!)
+        time.sleep(0.08)
+        from app.services.storage import get_media_storage
+
+        storage = get_media_storage()
+        stored_png = storage.put_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 64, ".png", mime_type="image/png")
+        mrec = db.create_media_file(pid, stored_png, "image/png", 72)
+        scenes = db.list_scenes(pid)
+        db.update_scene(scenes[0]["id"], anchor_frame_media_id=mrec["id"])
+        t0 = time.time()
+
+        # 1. While an assemble_film job is active, autosave must defer (never compete for RAM)
+        asm_job = db.create_job(pid, "assemble_film", target_id=pid, message="Assembling...")
+        db.update_job(asm_job["id"], status="running", progress_pct=40)
+        res_deferred = asyncio.run(autosave_manager.run_due_autosaves_once(now=t0 + 180.0))
+        assert res_deferred == []
+        db.update_job(asm_job["id"], status="completed", progress_pct=100)
+
+        # 2. During an active scene_batch job: skip before interval (30s), trigger right at interval (65s)
+        batch_job = db.create_job(pid, "scene_batch", target_id=pid, message="Rendering scenes...")
+        db.update_job(batch_job["id"], status="running", progress_pct=30)
+        res_too_early = asyncio.run(autosave_manager.run_due_autosaves_once(now=t0 + 25.0))
+        assert res_too_early == []
+
+        res_interval = asyncio.run(autosave_manager.run_due_autosaves_once(now=t0 + 65.0))
+        assert len(res_interval) == 1
+        assert res_interval[0]["project_id"] == pid
+        assert res_interval[0]["save_status"]["is_saved_current"] is True
+        assert res_interval[0]["save_status"]["last_saved_by_autosave"] is True
+        assert res_interval[0]["backup"]["label"].startswith("Autosave")
+        db.update_job(batch_job["id"], status="completed", progress_pct=100)
+
+        # 3. Generate two more times and trigger two more autosaves -> rolling prune keeps ONLY 2 autosaves + manual save!
+        for step in (1, 2):
+            time.sleep(0.08)
+            fn = storage.put_bytes(b"\x89PNG\r\n\x1a\n" + bytes([step]) * 64, ".png", mime_type="image/png")
+            mf = db.create_media_file(pid, fn, "image/png", 72)
+            db.update_scene(scenes[0]["id"], continuity_frame_media_id=mf["id"])
+            res_next = asyncio.run(autosave_manager.run_due_autosaves_once(now=time.time() + 120.0 * (step + 1)))
+            assert len(res_next) == 1
+
+        all_baks = db.list_backup_records(project_id=pid, limit=50)
+        autosaves = [b for b in all_baks if is_autosave_backup(b)]
+        manuals = [b for b in all_baks if not is_autosave_backup(b)]
+        assert len(autosaves) == 2, f"Expected max_keep=2 rolling autosaves, got {len(autosaves)}"
+        assert len(manuals) == 1 and manuals[0]["id"] == manual_bak["id"]
+
+        # Verify workspace save_status reflects current Autosaved state
+        ws = client.get(f"/api/projects/{pid}").json()
+        assert ws["save_status"]["is_saved_current"] is True
+        assert ws["save_status"]["last_saved_by_autosave"] is True
+
+    autosave_manager.reset_state()
+
+

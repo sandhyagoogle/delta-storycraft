@@ -69,6 +69,7 @@ const state = {
   assemblingFilm: false,
   applyingContinuity: false,
   savingFilm: false,
+  autosavingProjectIds: new Set(),
   imageQuality: "fast",
   editingDirection: false,
   creatingNew: false,
@@ -1174,6 +1175,34 @@ function connectEvents(projectId) {
         } else if (job.status === "failed") {
           showToast(job.error_public || "Task failed.", true);
         }
+      } else if (msg.type === "autosave_status" && msg.payload) {
+        const payload = msg.payload;
+        const pid = payload.project_id;
+        if (pid) {
+          if (payload.status === "saving") {
+            state.autosavingProjectIds.add(pid);
+          } else {
+            state.autosavingProjectIds.delete(pid);
+          }
+          if (
+            payload.status === "saved" &&
+            state.workspace &&
+            state.workspace.project &&
+            state.workspace.project.id === pid
+          ) {
+            if (payload.save_status) {
+              state.workspace.save_status = payload.save_status;
+            }
+            if (payload.backup && payload.backup.id) {
+              const existing = Array.isArray(state.workspace.backups) ? state.workspace.backups : [];
+              state.workspace.backups = [
+                payload.backup,
+                ...existing.filter((b) => b && b.id !== payload.backup.id),
+              ];
+            }
+          }
+          renderTopbar();
+        }
       } else if (msg.type === "project_refresh") {
         refreshWorkspace().catch(() => {});
       }
@@ -1388,16 +1417,32 @@ function renderTopbar() {
   }
   if (canEdit) {
     const isSaving = isSaveFilmRunning();
-    const isSaved = !isSaving && isFilmSavedCurrent();
+    const isAutosaving = !isSaving && state.autosavingProjectIds.has(project.id);
+    const isSaved = !isSaving && !isAutosaving && isFilmSavedCurrent();
+    const saveStatus = state.workspace.save_status || {};
+    const autosaveCfg = (state.session && state.session.autosave) || {};
+    const autosaveOn = saveStatus.autosave_enabled !== false && autosaveCfg.enabled !== false;
+    const intervalSec = Number(saveStatus.autosave_interval_sec || autosaveCfg.interval_sec || 120);
+    const intervalTxt = formatAutosaveIntervalLabel(intervalSec);
     const saveWhere = getSavedVaultLabel();
+    const savedByAuto = Boolean(saveStatus.last_saved_by_autosave);
+    const savedAtTxt = saveStatus.last_saved_at ? ` at ${formatBackupTimestamp(saveStatus.last_saved_at)}` : "";
     const saveTopBtn = el("button", {
       type: "button",
       className: isSaved ? "btn btn-saved btn-sm" : "btn btn-secondary btn-sm",
-      text: isSaving ? "Saving…" : isSaved ? "✓ Saved" : "Save Film",
-      disabled: isSaving || isSaved,
-      title: isSaved
-        ? `All current film changes are saved in ${saveWhere}. Changes back to Save Film automatically when you edit or generate new content.`
-        : "Save complete recoverable backup (all styles, cast, clips, voiceover & final MP4)",
+      text: isSaving
+        ? "Saving…"
+        : isAutosaving
+        ? "Autosaving…"
+        : isSaved
+        ? (savedByAuto ? "✓ Autosaved" : "✓ Saved")
+        : "Save Film",
+      disabled: isSaving || isAutosaving || isSaved,
+      title: isAutosaving
+        ? `Autosaving film checkpoint to ${saveWhere}…`
+        : isSaved
+        ? `${savedByAuto ? "Autosaved" : "Saved"}${savedAtTxt} in ${saveWhere}.${autosaveOn ? ` Generations autosave automatically ${intervalTxt}.` : ""}`
+        : `Save a permanent recoverable snapshot now.${autosaveOn ? ` New generations also autosave automatically ${intervalTxt}.` : ""}`,
       onClick: () => triggerSaveFilmBackup(project.id),
     });
     titleBar.appendChild(saveTopBtn);
@@ -10331,6 +10376,15 @@ function formatByteSize(bytes) {
   return `${n} B`;
 }
 
+function formatAutosaveIntervalLabel(seconds) {
+  const s = Math.max(1, Math.round(Number(seconds || 120)));
+  if (s >= 60 && s % 60 === 0) {
+    const mins = s / 60;
+    return mins === 1 ? "every 1 min" : `every ${mins} min`;
+  }
+  return `every ${s}s`;
+}
+
 function formatBackupTimestamp(epochSec) {
   if (!epochSec) return "Saved snapshot";
   try {
@@ -10498,6 +10552,17 @@ async function openRecoverFilmModal() {
       );
     } else {
       for (const b of backups) {
+        const labelStr = String(b.label || "").trim();
+        const isAuto = labelStr.startsWith("Autosave");
+        const subtitleParts = [
+          formatBackupTimestamp(b.created_at),
+          `${b.rendered_scene_count}/${b.scene_count} clips`,
+          formatByteSize(b.byte_size),
+          b.storage_backend === "gcs" ? "GCS Vault" : "Local Vault",
+        ];
+        if (labelStr && !isAuto) {
+          subtitleParts.unshift(labelStr);
+        }
         listWrap.appendChild(
           el(
             "div",
@@ -10508,10 +10573,20 @@ async function openRecoverFilmModal() {
               el(
                 "div",
                 {},
-                el("strong", { text: b.project_title || "Saved Film" }),
+                el(
+                  "div",
+                  { className: "backup-title-row" },
+                  el("strong", { text: b.project_title || "Saved Film" }),
+                  isAuto
+                    ? el("span", {
+                        className: "badge badge-muted",
+                        text: labelStr,
+                      })
+                    : null
+                ),
                 el("div", {
                   className: "card-subtitle",
-                  text: `${formatBackupTimestamp(b.created_at)} • ${b.rendered_scene_count}/${b.scene_count} clips • ${formatByteSize(b.byte_size)} • ${b.storage_backend === "gcs" ? "GCS Vault" : "Local Vault"}`,
+                  text: subtitleParts.join(" • "),
                 })
               ),
               el(
@@ -10700,6 +10775,11 @@ function openStudioStatusModal() {
   const gcp = s.gcp || {};
   const m = s.models || {};
 
+  const autosave = s.autosave || {};
+  const autosaveLabel = autosave.enabled === false
+    ? "Disabled"
+    : `Active • ${formatAutosaveIntervalLabel(autosave.interval_sec || 120)} (last ${autosave.max_keep_per_project || 3} rolling checkpoints/film)`;
+
   const kv = el(
     "div",
     { className: "kv-grid panel-soft" },
@@ -10711,6 +10791,8 @@ function openStudioStatusModal() {
     el("div", { text: gcp.auth_mode || "mock" }),
     el("div", { className: "kv-label", text: "Media Storage" }),
     el("div", { text: gcp.storage_backend === "gcs" ? "Private GCS Bucket" : "Local Private Vault" }),
+    el("div", { className: "kv-label", text: "Generation Autosave" }),
+    el("div", { text: autosaveLabel }),
     el("div", { className: "kv-label", text: "Planner & Vision QA" }),
     el("div", { text: m.planner || "-" }),
     el("div", { className: "kv-label", text: "Style & Cast Images" }),

@@ -238,10 +238,44 @@ class Settings:
             or DEFAULT_OWNER_EMAIL
         )
     )
+    autosave_enabled_setting: str = field(
+        default_factory=lambda: os.environ.get("AUTOSAVE_ENABLED", "auto").strip().lower()
+    )
+    autosave_interval_sec_setting: str = field(
+        default_factory=lambda: os.environ.get("AUTOSAVE_INTERVAL_SEC", "120").strip()
+    )
+    autosave_max_keep_setting: str = field(
+        default_factory=lambda: os.environ.get("AUTOSAVE_MAX_KEEP", "3").strip()
+    )
 
     @property
     def is_cloud_run(self) -> bool:
         return bool(os.environ.get("K_SERVICE"))
+
+    @property
+    def autosave_enabled(self) -> bool:
+        if self.autosave_enabled_setting in ("1", "true", "yes"):
+            return True
+        if self.autosave_enabled_setting in ("0", "false", "no"):
+            return False
+        # Auto: enabled everywhere except unit test runs (unless explicitly opted in)
+        return not bool(os.environ.get("PYTEST_CURRENT_TEST"))
+
+    @property
+    def autosave_interval_sec(self) -> int:
+        try:
+            val = int(self.autosave_interval_sec_setting)
+        except ValueError:
+            val = 120
+        return max(30, min(3600, val))
+
+    @property
+    def autosave_max_keep(self) -> int:
+        try:
+            val = int(self.autosave_max_keep_setting)
+        except ValueError:
+            val = 3
+        return max(1, min(10, val))
 
     @property
     def iap_required(self) -> bool:

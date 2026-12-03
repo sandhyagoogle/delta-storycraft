@@ -11,7 +11,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional
 
 from app.config import DB_PATH, DEFAULT_OWNER_EMAIL, SHARED_EXAMPLE_PROJECT_IDS, ensure_storage_dirs
 from app.seed_rules import DEFAULT_FAILURE_RULES
@@ -24,6 +24,7 @@ class Database:
 
     def __init__(self, db_path: Optional[Path] = None) -> None:
         self.db_path = Path(db_path or DB_PATH)
+        self.on_media_created: Optional[Callable[[str, str], None]] = None
 
     def init(self) -> None:
         ensure_storage_dirs()
@@ -521,7 +522,13 @@ class Database:
                 (mid, project_id, stored_filename, mime_type, byte_size, now),
             )
             conn.commit()
-        return self.get_media_file(mid)  # type: ignore[return-value]
+        rec = self.get_media_file(mid)  # type: ignore[return-value]
+        if self.on_media_created is not None:
+            try:
+                self.on_media_created(project_id, mime_type)
+            except Exception:
+                pass
+        return rec
 
     def get_media_file(self, media_id: str) -> Optional[dict[str, Any]]:
         with self.connect() as conn:
