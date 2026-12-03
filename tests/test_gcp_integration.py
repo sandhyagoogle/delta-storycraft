@@ -505,3 +505,77 @@ def test_legacy_fragmented_mp4_remux_and_gcs_local_cache_range_serving(tmp_path,
         )
         assert r_stale.status_code == 200
         assert r_stale.content == repaired
+
+
+def test_streaming_assembler_low_ram_compact_audio_and_progress(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    """Streaming frame iterator + compact float32 audio arrays must yield exact resampled/held frames and report progress."""
+    import array
+    import io
+    from PIL import Image
+    from app.db import db
+    from app.services import assembler
+    from app.services.storage import LocalMediaStorage
+
+    db_path = tmp_path / "stream_asm.db"
+    media_dir = tmp_path / "media"
+    monkeypatch.setattr(db, "db_path", db_path)
+    db.init()
+    local_store = LocalMediaStorage(root=media_dir)
+    monkeypatch.setattr(assembler, "get_media_storage", lambda: local_store)
+
+    still_buf = io.BytesIO()
+    Image.new("RGB", (640, 360), (42, 64, 96)).save(still_buf, format="PNG")
+    clip_bytes, _, _ = assembler.render_mock_scene_mp4(still_buf.getvalue(), duration_sec=2)
+    clip_path = tmp_path / "clip.mp4"
+    clip_path.write_bytes(clip_bytes)
+
+    # 1. Demux frame counter & streaming iterator (both exact match, resample up/down, and TTS extra_hold_frames)
+    src_cnt = assembler._count_video_frames(clip_path)
+    assert src_cnt == 2 * assembler.TARGET_FPS
+
+    gen = assembler._iter_resampled_clip_frames(clip_path, 320, 180, target_count=30, extra_hold_frames=7)
+    streamed = list(gen)
+    assert len(streamed) == 37
+    assert all(img.size == (320, 180) for img in streamed)
+
+    # 2. Compact float32 array storage (4 bytes/sample instead of 32 bytes for Python list[float])
+    dec_l, dec_r = assembler._decode_audio_stereo_float(clip_path, assembler.AUDIO_SAMPLE_RATE)
+    assert isinstance(dec_l, array.array) and dec_l.typecode == "f"
+    assert isinstance(dec_r, array.array) and dec_r.typecode == "f"
+    assert dec_l.itemsize == 4
+
+    # 3. Full multi-scene assembly reports monotonic progress callbacks & produces valid faststart MP4
+    proj = db.create_project(
+        "Streaming Assembly Film",
+        "Prompt",
+        "General audiences",
+        6,
+        "16:9",
+        "720p",
+        "cinema_dramatic",
+        "Charon",
+        "Warm tone",
+        [],
+    )
+    for idx in (1, 2, 3):
+        sc = db.create_scene(proj["id"], idx, f"Scene {idx}", "Beat", "", "", "Action", "Sound", [], duration_sec=2)
+        fn = local_store.put_bytes(clip_bytes, ".mp4", mime_type="video/mp4")
+        mf = db.create_media_file(proj["id"], fn, "video/mp4", len(clip_bytes))
+        db.update_scene(sc["id"], video_media_id=mf["id"], status="rendered")
+
+    progress_events: list[tuple[int, str]] = []
+    res = assembler.assemble_project_film(
+        proj["id"],
+        crossfade_sec=0.25,
+        include_subtitles=True,
+        progress_cb=lambda pct, msg: progress_events.append((pct, msg)),
+    )
+    assert res["scene_count"] == 3
+    assert res["final_video_media_id"]
+    assert res["final_srt_media_id"]
+    assert len(progress_events) >= 5
+    pcts = [p for p, _ in progress_events]
+    assert pcts == sorted(pcts)
+    assert any("Encoding Scene 1/3" in m for _, m in progress_events)
+    assert any("Encoding Scene 3/3" in m for _, m in progress_events)
+    assert any("Mastering True Stereo" in m for _, m in progress_events)

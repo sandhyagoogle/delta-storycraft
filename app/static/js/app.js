@@ -74,6 +74,9 @@ const state = {
   creatingNew: false,
   eventSource: null,
   sseReconnectTimer: null,
+  sseReconnectAttempt: 0,
+  lastSseActivityAt: 0,
+  activeJobWatchdogTimer: null,
   activeJob: null,
   lastJobSignature: "",
   scrubbingVideo: false,
@@ -376,16 +379,29 @@ function ensureEventsConnected(projectId) {
   }
 }
 
+const JOB_STATUS_RANK = { queued: 0, running: 1, completed: 2, failed: 2 };
+
 function upsertWorkspaceJob(job) {
-  if (!job || !job.id || !state.workspace) return;
+  if (!job || !job.id || !state.workspace) return job;
   const list = Array.isArray(state.workspace.jobs) ? [...state.workspace.jobs] : [];
   const idx = list.findIndex((j) => j.id === job.id);
   if (idx >= 0) {
+    const prev = list[idx];
+    const prevRank = JOB_STATUS_RANK[prev.status] ?? 0;
+    const nextRank = JOB_STATUS_RANK[job.status] ?? 0;
+    // Never let a stale "queued" HTTP response overwrite a newer SSE "running"/"completed"/"failed" update
+    if (nextRank < prevRank) {
+      return prev;
+    }
+    if (nextRank === prevRank && Number(job.progress_pct || 0) < Number(prev.progress_pct || 0)) {
+      return prev;
+    }
     list[idx] = job;
   } else {
     list.unshift(job);
   }
   state.workspace.jobs = list;
+  return job;
 }
 
 function getJobQueueSignature(job) {
@@ -395,7 +411,8 @@ function getJobQueueSignature(job) {
   const r = Array.isArray(m.running_ids) ? m.running_ids.join(",") : "";
   const f = Array.isArray(m.failed_ids) ? m.failed_ids.join(",") : "";
   const c = Array.isArray(m.completed_ids) ? m.completed_ids.length : 0;
-  return `${job.id}|${job.status}|${job.target_id || ""}|${q}|${r}|${f}|${c}`;
+  const detail = job.job_type === "assemble_film" ? `|${job.progress_pct || 0}|${job.message || ""}` : "";
+  return `${job.id}|${job.status}|${job.target_id || ""}|${q}|${r}|${f}|${c}${detail}`;
 }
 
 function getActiveJobs() {
@@ -505,15 +522,17 @@ function syncJobStateFromWorkspace() {
     }
   }
   renderJobBanner();
+  ensureActiveJobWatchdog();
 }
 
 function registerStartedJob(job) {
   if (!job) return;
-  upsertWorkspaceJob(job);
-  state.activeJob = job;
-  state.lastJobSignature = getJobQueueSignature(job);
+  const effective = upsertWorkspaceJob(job) || job;
+  state.activeJob = effective;
+  state.lastJobSignature = getJobQueueSignature(effective);
   renderJobBanner();
   renderWorkspace();
+  ensureActiveJobWatchdog();
 }
 
 function getStyleMediaStatus(pillar, hasMedia, optionalPreview = false) {
@@ -987,11 +1006,59 @@ function inferStageFromStatus(status, assets, scenes) {
   return "stage1";
 }
 
+function hasPendingStudioWork() {
+  return (
+    getActiveJobs().length > 0 ||
+    state.assemblingFilm ||
+    state.renderingSceneBatch ||
+    state.generatingAssetBatch ||
+    state.voicingSceneBatch ||
+    state.tighteningSceneBatch ||
+    state.applyingContinuity ||
+    state.savingFilm ||
+    state.renderingSceneIds.size > 0 ||
+    state.generatingAssetIds.size > 0 ||
+    state.generatingStyleTargets.size > 0 ||
+    state.generatingSceneMusicIds.size > 0
+  );
+}
+
+function stopActiveJobWatchdog() {
+  if (state.activeJobWatchdogTimer) {
+    window.clearInterval(state.activeJobWatchdogTimer);
+    state.activeJobWatchdogTimer = null;
+  }
+}
+
+function ensureActiveJobWatchdog() {
+  if (!state.activeProjectId || !hasPendingStudioWork()) {
+    stopActiveJobWatchdog();
+    return;
+  }
+  if (state.activeJobWatchdogTimer) return;
+  state.activeJobWatchdogTimer = window.setInterval(() => {
+    if (!state.activeProjectId || !hasPendingStudioWork()) {
+      stopActiveJobWatchdog();
+      return;
+    }
+    const sseOpen = state.eventSource && state.eventSource.readyState === 1;
+    const silentMs = Date.now() - Number(state.lastSseActivityAt || 0);
+    if (sseOpen && silentMs < 9000) return;
+    const userTyping =
+      document.activeElement &&
+      (document.activeElement.tagName === "TEXTAREA" || document.activeElement.tagName === "INPUT");
+    if (state.scrubbingVideo || userTyping) return;
+    refreshWorkspace().catch(() => {});
+  }, 6000);
+}
+
 function disconnectEvents() {
+  stopActiveJobWatchdog();
   if (state.sseReconnectTimer) {
     window.clearTimeout(state.sseReconnectTimer);
     state.sseReconnectTimer = null;
   }
+  state.sseReconnectAttempt = 0;
   if (state.eventSource) {
     state.eventSource.close();
     state.eventSource = null;
@@ -1000,17 +1067,55 @@ function disconnectEvents() {
   renderJobBanner();
 }
 
+function scheduleEventsReconnect(projectId) {
+  if (state.sseReconnectTimer || state.activeProjectId !== projectId) return;
+  const attempt = state.sseReconnectAttempt;
+  state.sseReconnectAttempt = Math.min(attempt + 1, 12);
+  const delayMs = Math.min(10000, Math.round(1800 * Math.pow(1.6, Math.min(attempt, 4))));
+  state.sseReconnectTimer = window.setTimeout(async () => {
+    state.sseReconnectTimer = null;
+    if (state.activeProjectId !== projectId) return;
+    try {
+      const fresh = await apiGet("/api/auth/session");
+      state.session = fresh;
+      setCsrfToken(fresh.csrf_token);
+      if (!fresh.authenticated) {
+        showLockScreen("Your studio session expired. Enter your password to continue.");
+        return;
+      }
+      renderModeDot();
+      if (state.activeProjectId === projectId) {
+        state.sseReconnectAttempt = 0;
+        connectEvents(projectId);
+        // Sync latest job/project state after any transient disconnect or server restart
+        refreshWorkspace().catch(() => {});
+      }
+    } catch {
+      // Server may still be restarting (e.g. Cloud Run cold start); keep retrying with backoff
+      if (state.activeProjectId === projectId && state.sseReconnectAttempt < 12) {
+        scheduleEventsReconnect(projectId);
+      }
+    }
+  }, delayMs);
+}
+
 function connectEvents(projectId) {
   disconnectEvents();
   const es = new EventSource(`/api/projects/${projectId}/events`);
+  es.onopen = () => {
+    state.sseReconnectAttempt = 0;
+    state.lastSseActivityAt = Date.now();
+  };
   es.onmessage = (evt) => {
+    state.sseReconnectAttempt = 0;
+    state.lastSseActivityAt = Date.now();
     try {
       const msg = JSON.parse(evt.data);
       if (msg.type === "job_update" && msg.payload) {
-        const job = msg.payload;
-        upsertWorkspaceJob(job);
+        const job = upsertWorkspaceJob(msg.payload) || msg.payload;
         state.activeJob = job;
         renderJobBanner();
+        ensureActiveJobWatchdog();
 
         const isTerminal = job.status === "completed" || job.status === "failed";
         if (isTerminal) {
@@ -1080,28 +1185,10 @@ function connectEvents(projectId) {
     if (state.eventSource !== es) return;
     es.close();
     state.eventSource = null;
-    if (state.sseReconnectTimer || state.activeProjectId !== projectId) return;
-    state.sseReconnectTimer = window.setTimeout(async () => {
-      state.sseReconnectTimer = null;
-      if (state.activeProjectId !== projectId) return;
-      try {
-        const fresh = await apiGet("/api/auth/session");
-        state.session = fresh;
-        setCsrfToken(fresh.csrf_token);
-        if (!fresh.authenticated) {
-          showLockScreen("Your studio session expired. Enter your password to continue.");
-          return;
-        }
-        renderModeDot();
-        if (state.activeProjectId === projectId) {
-          connectEvents(projectId);
-        }
-      } catch {
-        // Server temporarily unavailable; next user action or auto-reauth will reconnect
-      }
-    }, 1800);
+    scheduleEventsReconnect(projectId);
   };
   state.eventSource = es;
+  ensureActiveJobWatchdog();
 }
 
 function renderJobBanner() {

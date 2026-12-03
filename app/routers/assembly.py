@@ -198,9 +198,22 @@ async def trigger_assemble_film(
         raise HTTPException(status_code=400, detail="Generate at least one scene video before assembling the film.")
 
     async def _run(job_id: str):
-        u = db.update_job(job_id, progress_pct=20, message=f"Stitching {len(scenes)} scenes + 3-bus audio mix (dialogue, narrator, Lyria music)...")
+        loop = asyncio.get_running_loop()
+        u = db.update_job(job_id, progress_pct=12, message=f"Stitching {len(scenes)} scenes + 3-bus audio mix (dialogue, narrator, Lyria music)...")
         if u:
             await job_manager.publish(project_id, "job_update", u)
+
+        def _on_progress(pct: int, msg: str) -> None:
+            upd = db.update_job(job_id, progress_pct=max(10, min(98, int(pct))), message=msg)
+            if upd:
+                try:
+                    asyncio.run_coroutine_threadsafe(
+                        job_manager.publish(project_id, "job_update", upd),
+                        loop,
+                    )
+                except RuntimeError:
+                    pass
+
         return await asyncio.to_thread(
             assemble_project_film,
             project_id,
@@ -209,6 +222,7 @@ async def trigger_assemble_film(
             music_duck_db=body.music_duck_db,
             crossfade_sec=body.crossfade_sec,
             include_subtitles=body.include_subtitles,
+            progress_cb=_on_progress,
         )
 
     job = job_manager.spawn(

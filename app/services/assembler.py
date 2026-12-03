@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import array
+import gc
 import io
 import logging
 import math
@@ -13,7 +14,7 @@ import tempfile
 import wave
 import zipfile
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Iterator, Optional, Sequence, Union
 
 import av
 from PIL import Image, ImageDraw, ImageFont
@@ -31,7 +32,25 @@ logger = logging.getLogger("storycraft.assembler")
 TARGET_FPS = 24
 AUDIO_SAMPLE_RATE = 48000
 MASTER_AUDIO_BITRATE = 256000  # 256 kbps True Stereo 48 kHz AAC cinema master
-StereoSamples = tuple[list[float], list[float]]
+FloatSamples = Union[array.array, list[float]]
+StereoSamples = tuple[FloatSamples, FloatSamples]
+
+
+def _empty_f32() -> array.array:
+    """Create an empty compact float32 audio buffer (4 bytes/sample vs 32 bytes for Python list[float])."""
+    return array.array("f")
+
+
+def _zeros_f32(n: int) -> array.array:
+    """Allocate `n` zeroed float32 samples in contiguous C memory."""
+    if n <= 0:
+        return array.array("f")
+    return array.array("f", [0.0]) * n
+
+
+def _clone_f32(samples: Sequence[float]) -> array.array:
+    """Copy any float sequence into a compact float32 array."""
+    return array.array("f", samples)
 
 
 def _format_srt_ts(seconds: float) -> str:
@@ -70,10 +89,10 @@ def build_srt_text(scenes: list[dict[str, Any]], crossfade_sec: float = 0.0) -> 
     return "\n".join(lines).strip() + "\n"
 
 
-def _read_wav_mono_float(wav_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> list[float]:
-    """Read a WAV file (any standard PCM rate/channels) and linear-resample to mono float32 list."""
+def _read_wav_mono_float(wav_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> array.array:
+    """Read a WAV file (any standard PCM rate/channels) and linear-resample to mono float32 array."""
     if not wav_path.exists():
-        return []
+        return _empty_f32()
     try:
         with wave.open(str(wav_path), "rb") as wf:
             n_channels = wf.getnchannels()
@@ -81,37 +100,28 @@ def _read_wav_mono_float(wav_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -
             src_rate = wf.getframerate()
             raw = wf.readframes(wf.getnframes())
     except Exception:
-        return []
+        return _empty_f32()
 
     if sampwidth != 2 or not raw or src_rate <= 0:
-        return []
+        return _empty_f32()
 
     ints = array.array("h")
     ints.frombytes(raw)
     if n_channels > 1:
-        mono = [
-            sum(ints[i + ch] for ch in range(n_channels)) / (n_channels * 32768.0)
-            for i in range(0, len(ints) - n_channels + 1, n_channels)
-        ]
+        mono = array.array(
+            "f",
+            (
+                sum(ints[i + ch] for ch in range(n_channels)) / (n_channels * 32768.0)
+                for i in range(0, len(ints) - n_channels + 1, n_channels)
+            ),
+        )
     else:
-        mono = [v / 32768.0 for v in ints]
+        mono = array.array("f", (v / 32768.0 for v in ints))
 
     if src_rate == target_rate or not mono:
         return mono
 
-    ratio = src_rate / float(target_rate)
-    out_len = max(1, int(round(len(mono) / ratio)))
-    out: list[float] = []
-    max_idx = len(mono) - 1
-    for i in range(out_len):
-        pos = i * ratio
-        idx = int(pos)
-        frac = pos - idx
-        if idx >= max_idx:
-            out.append(mono[max_idx])
-        else:
-            out.append(mono[idx] * (1.0 - frac) + mono[idx + 1] * frac)
-    return out
+    return _resample_linear_float(mono, src_rate, target_rate)
 
 
 def _extract_s16_plane_bytes(rframe: av.AudioFrame, channels: int) -> bytes:
@@ -122,15 +132,15 @@ def _extract_s16_plane_bytes(rframe: av.AudioFrame, channels: int) -> bytes:
     return bytes(rframe.planes[0])[:valid_bytes]
 
 
-def _extract_mp4_audio_mono_float(mp4_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> list[float]:
-    """Extract and resample existing audio stream from an MP4 clip into mono float samples."""
+def _extract_mp4_audio_mono_float(mp4_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> array.array:
+    """Extract and resample existing audio stream from an MP4 clip into compact mono float32 samples."""
     if not mp4_path.exists():
-        return []
-    samples: list[float] = []
+        return _empty_f32()
+    samples = _empty_f32()
     try:
         with av.open(str(mp4_path)) as container:
             if not container.streams.audio:
-                return []
+                return _empty_f32()
             resampler = av.AudioResampler(format="s16", layout="mono", rate=target_rate)
             for frame in container.decode(audio=0):
                 for rframe in resampler.resample(frame):
@@ -152,11 +162,11 @@ def _extract_mp4_audio_mono_float(mp4_path: Path, target_rate: int = AUDIO_SAMPL
     return samples
 
 
-def _read_audio_file_mono_float(audio_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> list[float]:
-    """Decode any supported audio container (MP3, WAV, M4A, OGG, FLAC, AAC) via PyAV into 48 kHz mono float samples."""
+def _read_audio_file_mono_float(audio_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> array.array:
+    """Decode any supported audio container (MP3, WAV, M4A, OGG, FLAC, AAC) via PyAV into 48 kHz mono float32 samples."""
     if not audio_path.exists():
-        return []
-    samples: list[float] = []
+        return _empty_f32()
+    samples = _empty_f32()
     try:
         with av.open(str(audio_path)) as container:
             if not container.streams.audio:
@@ -184,28 +194,28 @@ def _read_audio_file_mono_float(audio_path: Path, target_rate: int = AUDIO_SAMPL
     return _read_wav_mono_float(audio_path, target_rate)
 
 
-def _resample_linear_float(samples: list[float], src_rate: int, target_rate: int) -> list[float]:
+def _resample_linear_float(samples: FloatSamples, src_rate: int, target_rate: int) -> array.array:
     if src_rate == target_rate or not samples or src_rate <= 0:
-        return samples
+        return samples if isinstance(samples, array.array) and samples.typecode == "f" else _clone_f32(samples)
     ratio = src_rate / float(target_rate)
     out_len = max(1, int(round(len(samples) / ratio)))
-    out: list[float] = []
+    out = _zeros_f32(out_len)
     max_idx = len(samples) - 1
     for i in range(out_len):
         pos = i * ratio
         idx = int(pos)
         frac = pos - idx
         if idx >= max_idx:
-            out.append(samples[max_idx])
+            out[i] = samples[max_idx]
         else:
-            out.append(samples[idx] * (1.0 - frac) + samples[idx + 1] * frac)
+            out[i] = samples[idx] * (1.0 - frac) + samples[idx + 1] * frac
     return out
 
 
 def _read_wav_stereo_float(wav_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> StereoSamples:
     """Read a 16-bit PCM WAV file preserving true Left/Right stereo separation (duplicating mono to dual-channel)."""
     if not wav_path.exists():
-        return [], []
+        return _empty_f32(), _empty_f32()
     try:
         with wave.open(str(wav_path), "rb") as wf:
             n_channels = wf.getnchannels()
@@ -213,30 +223,30 @@ def _read_wav_stereo_float(wav_path: Path, target_rate: int = AUDIO_SAMPLE_RATE)
             src_rate = wf.getframerate()
             raw = wf.readframes(wf.getnframes())
     except Exception:
-        return [], []
+        return _empty_f32(), _empty_f32()
 
     if sampwidth != 2 or not raw or src_rate <= 0:
-        return [], []
+        return _empty_f32(), _empty_f32()
 
     ints = array.array("h")
     ints.frombytes(raw)
     if n_channels >= 2:
-        left = [v / 32768.0 for v in ints[0::n_channels]]
-        right = [v / 32768.0 for v in ints[1::n_channels]]
+        left = array.array("f", (v / 32768.0 for v in ints[0::n_channels]))
+        right = array.array("f", (v / 32768.0 for v in ints[1::n_channels]))
         left = _resample_linear_float(left, src_rate, target_rate)
         right = _resample_linear_float(right, src_rate, target_rate)
         return left, right
 
-    mono = _resample_linear_float([v / 32768.0 for v in ints], src_rate, target_rate)
-    return mono, list(mono)
+    mono = _resample_linear_float(array.array("f", (v / 32768.0 for v in ints)), src_rate, target_rate)
+    return mono, _clone_f32(mono)
 
 
 def _decode_audio_stereo_float(audio_path: Path, target_rate: int = AUDIO_SAMPLE_RATE) -> StereoSamples:
-    """Decode any audio/video container (MP4, MP3, WAV, M4A, OGG, FLAC, AAC) into True Stereo 48 kHz float lists."""
+    """Decode any audio/video container (MP4, MP3, WAV, M4A, OGG, FLAC, AAC) into compact True Stereo 48 kHz float32 arrays."""
     if not audio_path.exists():
-        return [], []
-    left: list[float] = []
-    right: list[float] = []
+        return _empty_f32(), _empty_f32()
+    left = _empty_f32()
+    right = _empty_f32()
     try:
         with av.open(str(audio_path)) as container:
             if not container.streams.audio:
@@ -267,16 +277,16 @@ def _decode_audio_stereo_float(audio_path: Path, target_rate: int = AUDIO_SAMPLE
 
 
 def _calibrate_loudness_mono(
-    samples: list[float],
+    samples: FloatSamples,
     *,
     target_rms: float = 0.17,
     min_gain: float = 0.60,
     max_gain: float = 2.00,
     noise_floor: float = 0.008,
-) -> list[float]:
+) -> array.array:
     """Gently calibrate active RMS loudness of a mono voice track while protecting transient headroom."""
     if not samples:
-        return samples
+        return samples if isinstance(samples, array.array) and samples.typecode == "f" else _empty_f32()
     sq_sum = 0.0
     active_n = 0
     peak = 0.0
@@ -288,16 +298,16 @@ def _calibrate_loudness_mono(
             sq_sum += v * v
             active_n += 1
     if active_n < 120 or peak <= 1e-4:
-        return samples
+        return samples if isinstance(samples, array.array) and samples.typecode == "f" else _clone_f32(samples)
     rms = math.sqrt(sq_sum / active_n)
     if rms <= 1e-4:
-        return samples
+        return samples if isinstance(samples, array.array) and samples.typecode == "f" else _clone_f32(samples)
     gain = max(min_gain, min(max_gain, target_rms / rms))
     if peak * gain > 0.92:
         gain = 0.92 / peak
     if 0.94 <= gain <= 1.06:
-        return samples
-    return [s * gain for s in samples]
+        return samples if isinstance(samples, array.array) and samples.typecode == "f" else _clone_f32(samples)
+    return array.array("f", (s * gain for s in samples))
 
 
 def _calibrate_loudness_stereo(
@@ -335,7 +345,7 @@ def _calibrate_loudness_stereo(
         gain = 0.92 / peak
     if 0.94 <= gain <= 1.06:
         return left, right
-    return [s * gain for s in left], [s * gain for s in right]
+    return array.array("f", (s * gain for s in left)), array.array("f", (s * gain for s in right))
 
 
 def _slice_looped_music_stereo(
@@ -347,8 +357,8 @@ def _slice_looped_music_stereo(
     """Slice `length` stereo samples from a music track starting at `start_idx`, looping seamlessly on both channels."""
     left, right = stereo
     if not left or length <= 0:
-        zeros = [0.0] * max(0, length)
-        return zeros, list(zeros)
+        zeros = _zeros_f32(max(0, length))
+        return zeros, _clone_f32(zeros)
     return (
         _slice_looped_music(left, start_idx, length, loop_xfade_samples=loop_xfade_samples),
         _slice_looped_music(right, start_idx, length, loop_xfade_samples=loop_xfade_samples),
@@ -356,21 +366,22 @@ def _slice_looped_music_stereo(
 
 
 def _slice_looped_music(
-    samples: list[float],
+    samples: FloatSamples,
     start_idx: int,
     length: int,
     loop_xfade_samples: int = AUDIO_SAMPLE_RATE // 2,
-) -> list[float]:
+) -> array.array:
     """Slice `length` samples from a music track starting at `start_idx`, looping seamlessly with crossfades if needed."""
     if not samples or length <= 0:
-        return [0.0] * max(0, length)
+        return _zeros_f32(max(0, length))
     n = len(samples)
     if start_idx >= 0 and start_idx + length <= n:
-        return samples[start_idx : start_idx + length]
+        sliced = samples[start_idx : start_idx + length]
+        return sliced if isinstance(sliced, array.array) and sliced.typecode == "f" else _clone_f32(sliced)
 
     xfade = min(loop_xfade_samples, n // 4)
     eff_len = max(1, n - xfade) if xfade > 0 else n
-    out = [0.0] * length
+    out = _zeros_f32(length)
     for i in range(length):
         abs_pos = max(0, start_idx) + i
         pos = abs_pos % eff_len
@@ -549,8 +560,8 @@ def _mix_scene_three_buses(
 
     # --- Bus 1 (Video Dialogue & Foley) + Bus 2 (Narrator TTS) ---
     block_len = AUDIO_SAMPLE_RATE // 20  # 50 ms
-    bus1 = [0.0] * clip_sample_count
-    bus2 = [0.0] * clip_sample_count
+    bus1 = _zeros_f32(clip_sample_count)
+    bus2 = _zeros_f32(clip_sample_count)
 
     use_tts = bool(tts) and eff_mode == "narration" and not has_native_omni_narration
     if use_tts:
@@ -588,7 +599,7 @@ def _mix_scene_three_buses(
             bus1[i] = ambient[i] * eff_b1_gain
 
     # --- Bus 3 (Lyria Music Score / Cue) with Musical Speech-Gated Ducking ---
-    bus3 = [0.0] * clip_sample_count
+    bus3 = _zeros_f32(clip_sample_count)
     if raw_music:
         scene_music_trim_db = float(sc.get("music_gain_db") or 0.0)
         base_music_gain = 10.0 ** ((music_gain_db + scene_music_trim_db) / 20.0)
@@ -651,7 +662,7 @@ def _mix_scene_three_buses(
 def _write_audio_samples_to_stream(
     container: av.container.OutputContainer,
     audio_stream: av.audio.stream.AudioStream,
-    mono_samples: list[float],
+    mono_samples: FloatSamples,
 ) -> None:
     """Encode float mono samples as stereo 48kHz AAC frames into the output MP4."""
     frame_size = 1024
@@ -659,9 +670,9 @@ def _write_audio_samples_to_stream(
     pts = 0
     total = len(mono_samples)
     for start in range(0, total, frame_size):
-        chunk = mono_samples[start : start + frame_size]
+        chunk = list(mono_samples[start : start + frame_size])
         if len(chunk) < frame_size:
-            chunk = chunk + [0.0] * (frame_size - len(chunk))
+            chunk.extend([0.0] * (frame_size - len(chunk)))
         pcm = array.array("h", (int(max(-0.98, min(0.98, s)) * 32767) for s in chunk))
         in_frame = av.AudioFrame(format="s16", layout="mono", samples=frame_size)
         in_frame.sample_rate = AUDIO_SAMPLE_RATE
@@ -685,14 +696,16 @@ def _encode_stereo_float_to_wav_bytes(
     """Encode a True Stereo 48 kHz float timeline into standard 2-channel 16-bit PCM WAV bytes for NLE stem export."""
     left, right = stereo
     n = max(len(left), len(right))
-    if len(left) < n:
-        left = left + [0.0] * (n - len(left))
-    if len(right) < n:
-        right = right + [0.0] * (n - len(right))
     pcm = array.array("h", [0]) * (n * 2)
     if n > 0:
-        pcm[0::2] = array.array("h", (int(max(-0.98, min(0.98, _soft_limit(s))) * 32767) for s in left))
-        pcm[1::2] = array.array("h", (int(max(-0.98, min(0.98, _soft_limit(s))) * 32767) for s in right))
+        pcm_l = array.array("h", (int(max(-0.98, min(0.98, _soft_limit(s))) * 32767) for s in left))
+        if len(pcm_l) < n:
+            pcm_l.extend([0] * (n - len(pcm_l)))
+        pcm_r = array.array("h", (int(max(-0.98, min(0.98, _soft_limit(s))) * 32767) for s in right))
+        if len(pcm_r) < n:
+            pcm_r.extend([0] * (n - len(pcm_r)))
+        pcm[0::2] = pcm_l
+        pcm[1::2] = pcm_r
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(2)
@@ -775,9 +788,9 @@ def _mix_scene_three_buses_stereo(
 
     # --- Bus 1 (True Stereo Video Dialogue & Spatial Foley) + Bus 2 (Center-Channel Studio Narrator) ---
     block_len = AUDIO_SAMPLE_RATE // 20  # 50 ms
-    b1_l = [0.0] * clip_sample_count
-    b1_r = [0.0] * clip_sample_count
-    b2_mono = [0.0] * clip_sample_count
+    b1_l = _zeros_f32(clip_sample_count)
+    b1_r = _zeros_f32(clip_sample_count)
+    b2_mono = _zeros_f32(clip_sample_count)
 
     use_tts = bool(tts) and eff_mode == "narration" and not has_native_omni_narration
     if use_tts:
@@ -832,8 +845,8 @@ def _mix_scene_three_buses_stereo(
             b1_r[tail_idx] *= a
 
     # --- Bus 3 (True Stereo Lyria 3 Pro Music Score / Cue) with Musical Speech-Gated Ducking ---
-    b3_l = [0.0] * clip_sample_count
-    b3_r = [0.0] * clip_sample_count
+    b3_l = _zeros_f32(clip_sample_count)
+    b3_r = _zeros_f32(clip_sample_count)
     if raw_music_l:
         scene_music_trim_db = float(sc.get("music_gain_db") or 0.0)
         base_music_gain = 10.0 ** ((music_gain_db + scene_music_trim_db) / 20.0)
@@ -898,7 +911,7 @@ def _mix_scene_three_buses_stereo(
                 b3_l[i] = raw_music_l[i] * fallback_gain
                 b3_r[i] = raw_music_r[i] * fallback_gain
 
-    return (b1_l, b1_r), (b2_mono, list(b2_mono)), (b3_l, b3_r), eff_mode, active_music_source
+    return (b1_l, b1_r), (b2_mono, _clone_f32(b2_mono)), (b3_l, b3_r), eff_mode, active_music_source
 
 
 def _write_stereo_audio_samples_to_stream(
@@ -913,12 +926,12 @@ def _write_stereo_audio_samples_to_stream(
     pts = 0
     total = max(len(left), len(right))
     for start in range(0, total, frame_size):
-        l_chunk = left[start : start + frame_size]
-        r_chunk = right[start : start + frame_size]
+        l_chunk = list(left[start : start + frame_size])
+        r_chunk = list(right[start : start + frame_size])
         if len(l_chunk) < frame_size:
-            l_chunk = l_chunk + [0.0] * (frame_size - len(l_chunk))
+            l_chunk.extend([0.0] * (frame_size - len(l_chunk)))
         if len(r_chunk) < frame_size:
-            r_chunk = r_chunk + [0.0] * (frame_size - len(r_chunk))
+            r_chunk.extend([0.0] * (frame_size - len(r_chunk)))
         pcm = array.array("h", [0]) * (frame_size * 2)
         pcm[0::2] = array.array("h", (int(max(-0.98, min(0.98, s)) * 32767) for s in l_chunk))
         pcm[1::2] = array.array("h", (int(max(-0.98, min(0.98, s)) * 32767) for s in r_chunk))
@@ -1218,69 +1231,122 @@ def render_mock_temporal_style_mp4(
         return out_path.read_bytes(), "video/mp4", ".mp4"
 
 
-def _decode_clip_frames(mp4_path: Path, out_w: int, out_h: int, target_count: int) -> list[Image.Image]:
-    """Decode video frames from a scene MP4, scaling uniformly and matching target frame count."""
-    frames: list[Image.Image] = []
+def _count_video_frames(mp4_path: Path) -> int:
+    """Count total video frames in an MP4 by demuxing video packets without decoding pixels (0 MB RAM)."""
     with av.open(str(mp4_path)) as container:
         if not container.streams.video:
-            return []
-        for frame in container.decode(video=0):
+            return 0
+        vstream = container.streams.video[0]
+        count = 0
+        for pkt in container.demux(vstream):
+            if pkt.dts is not None:
+                count += 1
+        if count > 0:
+            return count
+        return int(vstream.frames or 0)
+
+
+def _iter_resampled_clip_frames(
+    mp4_path: Path,
+    out_w: int,
+    out_h: int,
+    target_count: int,
+    *,
+    extra_hold_frames: int = 0,
+    src_len: Optional[int] = None,
+) -> Iterator[Image.Image]:
+    """Stream-decode and resample video frames one-by-one (~1 frame in RAM instead of entire clip)."""
+    if target_count <= 0:
+        return
+    total_src = src_len if (src_len is not None and src_len > 0) else _count_video_frames(mp4_path)
+    if total_src <= 0:
+        return
+
+    hold = max(0, int(extra_hold_frames))
+    total_out = target_count + hold
+
+    if total_src == target_count:
+        repeats = [1] * total_src
+    else:
+        repeats = [0] * total_src
+        denom = max(1, target_count - 1)
+        last_src = total_src - 1
+        for i in range(target_count):
+            src_idx = min(last_src, int((i / denom) * last_src))
+            repeats[src_idx] += 1
+    repeats[-1] += hold
+
+    emitted = 0
+    last_img: Optional[Image.Image] = None
+    with av.open(str(mp4_path)) as container:
+        if not container.streams.video:
+            return
+        for src_idx, frame in enumerate(container.decode(video=0)):
+            if src_idx >= total_src:
+                break
+            rep = repeats[src_idx]
+            if rep <= 0 and last_img is not None:
+                continue
             img = frame.to_image().convert("RGB")
             if img.size != (out_w, out_h):
                 img = img.resize((out_w, out_h), Image.Resampling.BILINEAR)
-            frames.append(img)
+            last_img = img
+            for _ in range(rep):
+                yield img
+                emitted += 1
+                if emitted >= total_out:
+                    return
 
-    if not frames:
-        return []
-    if len(frames) == target_count:
-        return frames
-    # Resample frame indices smoothly to match exact scene duration
-    resampled: list[Image.Image] = []
-    src_len = len(frames)
-    for i in range(target_count):
-        src_idx = min(src_len - 1, int((i / max(1, target_count - 1)) * (src_len - 1)))
-        resampled.append(frames[src_idx])
-    return resampled
+    # Guarantee exact frame count if decoded frame count was slightly below demuxed packet count
+    if last_img is not None:
+        while emitted < total_out:
+            yield last_img
+            emitted += 1
+
+
+def _decode_clip_frames(mp4_path: Path, out_w: int, out_h: int, target_count: int) -> list[Image.Image]:
+    """Decode video frames from a scene MP4, scaling uniformly and matching target frame count."""
+    return list(_iter_resampled_clip_frames(mp4_path, out_w, out_h, target_count))
 
 
 def _load_project_film_score_stereo(project: dict[str, Any], storage: Any) -> StereoSamples:
-    """Load the Step 2 continuous Lyria 3 Pro Film Score as True Stereo 48 kHz loudness-calibrated floats."""
+    """Load the Step 2 continuous Lyria 3 Pro Film Score as True Stereo 48 kHz loudness-calibrated float32 arrays."""
     style_cfg = project.get("style_config") if isinstance(project.get("style_config"), dict) else {}
     music_cfg = style_cfg.get("music") if isinstance(style_cfg.get("music"), dict) else {}
     if not music_cfg.get("enabled", True):
-        return [], []
+        return _empty_f32(), _empty_f32()
     media_id = music_cfg.get("media_id")
     if not media_id:
-        return [], []
+        return _empty_f32(), _empty_f32()
     m_row = db.get_media_file(str(media_id))
     if not m_row or not storage.exists(m_row["stored_filename"]):
-        return [], []
+        return _empty_f32(), _empty_f32()
     with storage.local_copy(m_row["stored_filename"]) as m_path:
         stereo = _decode_audio_stereo_float(m_path, AUDIO_SAMPLE_RATE)
         return _calibrate_loudness_stereo(stereo)
 
 
 def _load_scene_cue_stereo(sc: dict[str, Any], storage: Any) -> StereoSamples:
-    """Load a scene's custom Lyria 3 Pro / uploaded music cue as True Stereo 48 kHz loudness-calibrated floats."""
+    """Load a scene's custom Lyria 3 Pro / uploaded music cue as True Stereo 48 kHz loudness-calibrated float32 arrays."""
     media_id = sc.get("music_media_id")
     if not media_id:
-        return [], []
+        return _empty_f32(), _empty_f32()
     m_row = db.get_media_file(str(media_id))
     if not m_row or not storage.exists(m_row["stored_filename"]):
-        return [], []
+        return _empty_f32(), _empty_f32()
     with storage.local_copy(m_row["stored_filename"]) as m_path:
         stereo = _decode_audio_stereo_float(m_path, AUDIO_SAMPLE_RATE)
         return _calibrate_loudness_stereo(stereo)
 
 
 def _sum_three_buses_master(
-    bus1: list[float],
-    bus2: list[float],
-    bus3: list[float],
-) -> list[float]:
+    bus1: FloatSamples,
+    bus2: FloatSamples,
+    bus3: FloatSamples,
+) -> array.array:
     """Combine Bus 1 (Dialogue/Foley), Bus 2 (Narrator), and Bus 3 (Lyria Music) through a transparent soft limiter."""
     n = max(len(bus1), len(bus2), len(bus3))
-    out = [0.0] * n
+    out = _zeros_f32(n)
     n1, n2, n3 = len(bus1), len(bus2), len(bus3)
     for i in range(n):
         s = (bus1[i] if i < n1 else 0.0) + (bus2[i] if i < n2 else 0.0) + (bus3[i] if i < n3 else 0.0)
@@ -1298,8 +1364,8 @@ def _sum_three_stereo_buses_master(
     b2_l, b2_r = bus2
     b3_l, b3_r = bus3
     n = max(len(b1_l), len(b1_r), len(b2_l), len(b2_r), len(b3_l), len(b3_r))
-    out_l = [0.0] * n
-    out_r = [0.0] * n
+    out_l = _zeros_f32(n)
+    out_r = _zeros_f32(n)
     n1l, n1r = len(b1_l), len(b1_r)
     n2l, n2r = len(b2_l), len(b2_r)
     n3l, n3r = len(b3_l), len(b3_r)
@@ -1326,8 +1392,17 @@ def assemble_project_film(
     music_duck_db: float = -17.0,
     crossfade_sec: float = 0.25,
     include_subtitles: bool = True,
+    progress_cb: Optional[Callable[[int, str], None]] = None,
 ) -> dict[str, Any]:
     """Concatenate rendered scene clips, run the True Stereo 48 kHz 3-bus audio mixer (256 kbps AAC), and export MP4 + SRT."""
+    def _emit_progress(pct: int, msg: str) -> None:
+        if progress_cb is None:
+            return
+        try:
+            progress_cb(pct, msg)
+        except Exception:
+            pass
+
     project = db.get_project(project_id)
     if not project:
         raise ValueError("Project not found.")
@@ -1358,14 +1433,15 @@ def assemble_project_film(
     xfade_frames = max(0, min(TARGET_FPS, int(round(crossfade_sec * TARGET_FPS))))
     xfade_samples = int(round((xfade_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
 
+    _emit_progress(12, "Loading music score & preparing 3-bus stereo master...")
     film_score_stereo = _load_project_film_score_stereo(project, storage)
     has_any_music = False
 
-    # Stream-encode video frames scene-by-scene into H.264 while building aligned True Stereo 3-bus timelines,
+    # Stream-encode video frames one-by-one into H.264 while building compact float32 True Stereo 3-bus timelines,
     # then zero-copy interleave video + audio into a progressive +faststart MP4 with a front-loaded moov seek table.
-    bus1_stereo: StereoSamples = ([], [])
-    bus2_stereo: StereoSamples = ([], [])
-    bus3_stereo: StereoSamples = ([], [])
+    bus1_stereo: StereoSamples = (_empty_f32(), _empty_f32())
+    bus2_stereo: StereoSamples = (_empty_f32(), _empty_f32())
+    bus3_stereo: StereoSamples = (_empty_f32(), _empty_f32())
     tail_frames: list[Image.Image] = []
     encoded_frame_count = 0
 
@@ -1389,110 +1465,152 @@ def assemble_project_film(
                 for pkt in vstream.encode(vf):
                     vout.mux(pkt)
 
+            total_scenes = len(scenes)
             for s_idx, sc in enumerate(scenes):
                 v_media = db.get_media_file(sc["video_media_id"])
                 if not v_media:
                     continue
+                scene_pct = 15 + int((s_idx / max(1, total_scenes)) * 63)
+                scene_title = str(sc.get("title") or f"Scene {s_idx + 1}")[:48]
+                _emit_progress(scene_pct, f"Encoding Scene {s_idx + 1}/{total_scenes} ({scene_title})...")
+
                 dur_sec = int(sc.get("duration_sec") or 8)
                 target_frame_count = max(TARGET_FPS, dur_sec * TARGET_FPS)
                 with storage.local_copy(v_media["stored_filename"]) as v_path:
-                    clip_frames = _decode_clip_frames(v_path, out_w, out_h, target_frame_count)
-                    if not clip_frames:
+                    src_frame_count = _count_video_frames(v_path)
+                    if src_frame_count <= 0:
                         continue
                     ambient_stereo = _decode_audio_stereo_float(v_path, AUDIO_SAMPLE_RATE)
 
-                has_ambient = bool(ambient_stereo[0])
-                compiled_p = str(sc.get("compiled_prompt") or "")
-                is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
-                has_native_omni_narration = (
-                    not is_mock_clip
-                    and has_ambient
-                    and "Off-screen narrator voiceover overlay" in compiled_p
-                )
-                has_native_char_dialogue = (
-                    not is_mock_clip
-                    and has_ambient
-                    and "Character voice references:" in compiled_p
-                )
-                eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
+                    has_ambient = bool(ambient_stereo[0])
+                    compiled_p = str(sc.get("compiled_prompt") or "")
+                    is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
+                    has_native_omni_narration = (
+                        not is_mock_clip
+                        and has_ambient
+                        and "Off-screen narrator voiceover overlay" in compiled_p
+                    )
+                    has_native_char_dialogue = (
+                        not is_mock_clip
+                        and has_ambient
+                        and "Character voice references:" in compiled_p
+                    )
+                    eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
 
-                tts: list[float] = []
-                if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
-                    t_media = db.get_media_file(sc["tts_media_id"])
-                    if t_media and storage.exists(t_media["stored_filename"]):
-                        with storage.local_copy(t_media["stored_filename"]) as t_path:
-                            tts = _calibrate_loudness_mono(_read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE))
+                    tts: FloatSamples = _empty_f32()
+                    if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
+                        t_media = db.get_media_file(sc["tts_media_id"])
+                        if t_media and storage.exists(t_media["stored_filename"]):
+                            with storage.local_copy(t_media["stored_filename"]) as t_path:
+                                tts = _calibrate_loudness_mono(_read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE))
 
-                tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
-                clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+                    tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
+                    clip_sample_count = int(round((target_frame_count / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+                    extra_hold_frames = 0
 
-                # Zero mid-word truncation safety net for narrated scenes
-                if tts:
-                    needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
-                    if needed_samples > clip_sample_count:
-                        max_pad_frames = int(4.5 * TARGET_FPS)
-                        extra_frames = min(
-                            max_pad_frames,
-                            math.ceil(((needed_samples - clip_sample_count) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
+                    # Zero mid-word truncation safety net for narrated scenes
+                    if tts:
+                        needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
+                        if needed_samples > clip_sample_count:
+                            max_pad_frames = int(4.5 * TARGET_FPS)
+                            extra_hold_frames = min(
+                                max_pad_frames,
+                                math.ceil(((needed_samples - clip_sample_count) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
+                            )
+                            if extra_hold_frames > 0:
+                                clip_sample_count = int(
+                                    round(((target_frame_count + extra_hold_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE)
+                                )
+
+                    total_clip_frames = target_frame_count + extra_hold_frames
+                    will_xfade = bool(tail_frames and xfade_frames > 0 and total_clip_frames > xfade_frames)
+                    planned_overlap = min(xfade_samples, len(bus1_stereo[0]), clip_sample_count) if will_xfade else 0
+                    timeline_cursor = max(0, len(bus3_stereo[0]) - planned_overlap)
+
+                    scene_cue_stereo = (
+                        _load_scene_cue_stereo(sc, storage)
+                        if sc.get("music_source") == "scene_cue"
+                        else (_empty_f32(), _empty_f32())
+                    )
+                    b1, b2, b3, _eff_mode, active_m_src = _mix_scene_three_buses_stereo(
+                        sc,
+                        clip_sample_count=clip_sample_count,
+                        ambient_stereo=ambient_stereo,
+                        tts=tts,
+                        tts_offset=tts_offset,
+                        has_native_omni_narration=has_native_omni_narration,
+                        has_native_char_dialogue=has_native_char_dialogue,
+                        film_score_stereo=film_score_stereo,
+                        scene_cue_stereo=scene_cue_stereo,
+                        timeline_sample_cursor=timeline_cursor,
+                        ambient_duck_db=ambient_duck_db,
+                        music_gain_db=music_gain_db,
+                        music_duck_db=music_duck_db,
+                    )
+                    # Release per-scene source audio before streaming video frames
+                    ambient_stereo = (_empty_f32(), _empty_f32())
+                    tts = _empty_f32()
+                    scene_cue_stereo = (_empty_f32(), _empty_f32())
+
+                    blend_len = min(len(tail_frames), xfade_frames) if will_xfade else 0
+                    body_len = total_clip_frames - blend_len
+                    keep_tail = (
+                        xfade_frames
+                        if (xfade_frames > 0 and s_idx < total_scenes - 1 and body_len > xfade_frames)
+                        else 0
+                    )
+                    tail_start_idx = total_clip_frames - keep_tail
+                    next_tail_frames: list[Image.Image] = []
+                    decoded_any = False
+
+                    for f_idx, img in enumerate(
+                        _iter_resampled_clip_frames(
+                            v_path,
+                            out_w,
+                            out_h,
+                            target_frame_count,
+                            extra_hold_frames=extra_hold_frames,
+                            src_len=src_frame_count,
                         )
-                        if extra_frames > 0 and clip_frames:
-                            clip_frames.extend([clip_frames[-1]] * extra_frames)
-                            clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+                    ):
+                        if not decoded_any:
+                            decoded_any = True
+                            if active_m_src != "none":
+                                has_any_music = True
+                            if will_xfade:
+                                _overlap_append_stereo_bus(bus1_stereo, b1, planned_overlap)
+                                _overlap_append_stereo_bus(bus2_stereo, b2, planned_overlap)
+                                _overlap_append_stereo_bus(bus3_stereo, b3, planned_overlap)
+                            else:
+                                for tf in tail_frames:
+                                    _encode_video_frame(tf)
+                                tail_frames.clear()
+                                bus1_stereo[0].extend(b1[0])
+                                bus1_stereo[1].extend(b1[1])
+                                bus2_stereo[0].extend(b2[0])
+                                bus2_stereo[1].extend(b2[1])
+                                bus3_stereo[0].extend(b3[0])
+                                bus3_stereo[1].extend(b3[1])
+                            b1 = (_empty_f32(), _empty_f32())
+                            b2 = (_empty_f32(), _empty_f32())
+                            b3 = (_empty_f32(), _empty_f32())
 
-                will_xfade = bool(tail_frames and xfade_frames > 0 and len(clip_frames) > xfade_frames)
-                planned_overlap = min(xfade_samples, len(bus1_stereo[0]), clip_sample_count) if will_xfade else 0
-                timeline_cursor = max(0, len(bus3_stereo[0]) - planned_overlap)
+                        if f_idx < blend_len:
+                            alpha = (f_idx + 1) / float(blend_len + 1)
+                            _encode_video_frame(Image.blend(tail_frames[f_idx], img, alpha))
+                            if f_idx == blend_len - 1:
+                                tail_frames.clear()
+                        elif keep_tail > 0 and f_idx >= tail_start_idx:
+                            next_tail_frames.append(img)
+                        else:
+                            _encode_video_frame(img)
 
-                scene_cue_stereo = _load_scene_cue_stereo(sc, storage) if sc.get("music_source") == "scene_cue" else ([], [])
-                b1, b2, b3, _eff_mode, active_m_src = _mix_scene_three_buses_stereo(
-                    sc,
-                    clip_sample_count=clip_sample_count,
-                    ambient_stereo=ambient_stereo,
-                    tts=tts,
-                    tts_offset=tts_offset,
-                    has_native_omni_narration=has_native_omni_narration,
-                    has_native_char_dialogue=has_native_char_dialogue,
-                    film_score_stereo=film_score_stereo,
-                    scene_cue_stereo=scene_cue_stereo,
-                    timeline_sample_cursor=timeline_cursor,
-                    ambient_duck_db=ambient_duck_db,
-                    music_gain_db=music_gain_db,
-                    music_duck_db=music_duck_db,
-                )
-                if active_m_src != "none":
-                    has_any_music = True
-
-                # Stream-encode video with smooth crossfade overlap using only tail_frames
-                if will_xfade:
-                    blend_len = min(len(tail_frames), xfade_frames)
-                    for k in range(blend_len):
-                        alpha = (k + 1) / float(blend_len + 1)
-                        _encode_video_frame(Image.blend(tail_frames[k], clip_frames[k], alpha))
-                    body_frames = clip_frames[blend_len:]
-                    _overlap_append_stereo_bus(bus1_stereo, b1, planned_overlap)
-                    _overlap_append_stereo_bus(bus2_stereo, b2, planned_overlap)
-                    _overlap_append_stereo_bus(bus3_stereo, b3, planned_overlap)
-                else:
-                    for tf in tail_frames:
-                        _encode_video_frame(tf)
-                    body_frames = clip_frames
-                    bus1_stereo[0].extend(b1[0])
-                    bus1_stereo[1].extend(b1[1])
-                    bus2_stereo[0].extend(b2[0])
-                    bus2_stereo[1].extend(b2[1])
-                    bus3_stereo[0].extend(b3[0])
-                    bus3_stereo[1].extend(b3[1])
-
-                tail_frames = []
-                if xfade_frames > 0 and s_idx < len(scenes) - 1 and len(body_frames) > xfade_frames:
-                    for img in body_frames[:-xfade_frames]:
-                        _encode_video_frame(img)
-                    tail_frames = list(body_frames[-xfade_frames:])
-                else:
-                    for img in body_frames:
-                        _encode_video_frame(img)
-                clip_frames.clear()
-                body_frames = []
+                    if decoded_any:
+                        tail_frames = next_tail_frames
+                    b1 = (_empty_f32(), _empty_f32())
+                    b2 = (_empty_f32(), _empty_f32())
+                    b3 = (_empty_f32(), _empty_f32())
+                    gc.collect()
 
             for tf in tail_frames:
                 _encode_video_frame(tf)
@@ -1504,17 +1622,30 @@ def assemble_project_film(
             for pkt in vstream.encode(None):
                 vout.mux(pkt)
 
+        # Free full film score before final master sum & AAC encoding
+        film_score_stereo = (_empty_f32(), _empty_f32())
+        _emit_progress(82, "Mastering True Stereo 48 kHz 3-bus audio mix (256 kbps AAC)...")
         if has_any_music:
             _apply_stereo_music_outro_fade(bus3_stereo, fade_sec=1.2)
         final_audio_stereo = _sum_three_stereo_buses_master(bus1_stereo, bus2_stereo, bus3_stereo)
+        bus1_stereo = (_empty_f32(), _empty_f32())
+        bus2_stereo = (_empty_f32(), _empty_f32())
+        bus3_stereo = (_empty_f32(), _empty_f32())
+        gc.collect()
+
         with av.open(str(a_tmp_path), mode="w", format="mp4") as aout:
             astream = aout.add_stream("aac", rate=AUDIO_SAMPLE_RATE)
             astream.layout = "stereo"
             astream.bit_rate = MASTER_AUDIO_BITRATE
             _write_stereo_audio_samples_to_stream(aout, astream, final_audio_stereo)
+        final_audio_stereo = (_empty_f32(), _empty_f32())
+        gc.collect()
 
+        _emit_progress(91, "Interleaving faststart MP4 & generating subtitles...")
         _remux_interleaved_faststart_mp4(v_tmp_path, a_tmp_path, final_tmp_path)
         mp4_bytes = final_tmp_path.read_bytes()
+
+    _emit_progress(96, "Saving final film to Media Vault...")
     stored_mp4 = storage.put_bytes(mp4_bytes, ".mp4", mime_type="video/mp4")
     mp4_media = db.create_media_file(project_id, stored_mp4, "video/mp4", len(mp4_bytes))
 
@@ -1568,9 +1699,9 @@ def build_project_audio_stems_zip_bytes(
     xfade_samples = int(round((xfade_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
     film_score_stereo = _load_project_film_score_stereo(project, storage)
 
-    bus1_stereo: StereoSamples = ([], [])
-    bus2_stereo: StereoSamples = ([], [])
-    bus3_stereo: StereoSamples = ([], [])
+    bus1_stereo: StereoSamples = (_empty_f32(), _empty_f32())
+    bus2_stereo: StereoSamples = (_empty_f32(), _empty_f32())
+    bus3_stereo: StereoSamples = (_empty_f32(), _empty_f32())
     manifest_lines: list[str] = [
         f"StoryCraft Multi-Stem Audio Export — {project.get('title', 'Untitled Film')}",
         f"Format: True Stereo (2ch), {AUDIO_SAMPLE_RATE} Hz, 16-bit PCM WAV (all stems start identically at 00:00:00.000)",
@@ -1613,7 +1744,7 @@ def build_project_audio_stems_zip_bytes(
         )
         eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
 
-        tts: list[float] = []
+        tts: FloatSamples = _empty_f32()
         if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
             t_media = db.get_media_file(sc["tts_media_id"])
             if t_media and storage.exists(t_media["stored_filename"]):
@@ -1638,7 +1769,11 @@ def build_project_audio_stems_zip_bytes(
         planned_overlap = min(xfade_samples, len(bus1_stereo[0]), clip_sample_count) if will_xfade else 0
         timeline_cursor = max(0, len(bus3_stereo[0]) - planned_overlap)
 
-        scene_cue_stereo = _load_scene_cue_stereo(sc, storage) if sc.get("music_source") == "scene_cue" else ([], [])
+        scene_cue_stereo = (
+            _load_scene_cue_stereo(sc, storage)
+            if sc.get("music_source") == "scene_cue"
+            else (_empty_f32(), _empty_f32())
+        )
         b1, b2, b3, eff_mode, active_m_src = _mix_scene_three_buses_stereo(
             sc,
             clip_sample_count=clip_sample_count,
@@ -1682,9 +1817,11 @@ def build_project_audio_stems_zip_bytes(
     if not bus1_stereo[0]:
         raise ValueError("No audio timeline could be rendered from scene clips.")
 
+    film_score_stereo = (_empty_f32(), _empty_f32())
     if has_any_music:
         _apply_stereo_music_outro_fade(bus3_stereo, fade_sec=1.2)
     master_stereo = _sum_three_stereo_buses_master(bus1_stereo, bus2_stereo, bus3_stereo)
+    gc.collect()
 
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:

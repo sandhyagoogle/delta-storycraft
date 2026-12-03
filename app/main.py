@@ -83,6 +83,7 @@ async def lifespan(_app: FastAPI):
     recovered = db.recover_orphaned_jobs()
     if recovered:
         logger.info("Recovered %d orphaned background job(s) from prior process.", recovered)
+        schedule_db_sync(db.db_path)
     settings = get_settings()
     logger.info(
         "StoryCraft initialized (host=%s, port=%s, auth_mode=%s, storage=%s, gcp_project=%s, password_required=%s, db_sync=%s)",
