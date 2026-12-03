@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -42,6 +43,7 @@ class GCSMediaCache:
         self.max_file_bytes = max_file_bytes
         self._lock = threading.Lock()
         self._inflight: set[str] = set()
+        self._access_ts: dict[str, float] = {}
 
     def _ensure_dir(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
@@ -53,18 +55,19 @@ class GCSMediaCache:
     def _safe_path(self, stored_filename: str) -> Path:
         clean = _validate_stored_filename(stored_filename)
         candidate = (self.root / clean).resolve()
-        if not str(candidate).startswith(str(self.root) + os.sep):
+        if not candidate.is_relative_to(self.root):
             raise ValueError("Invalid media cache path.")
         return candidate
 
     def get_path(self, stored_filename: str) -> Optional[Path]:
         try:
-            p = self._safe_path(stored_filename)
+            clean = _validate_stored_filename(stored_filename)
+            p = self._safe_path(clean)
             if p.is_file() and p.stat().st_size > 0:
-                try:
-                    os.utime(p, None)
-                except OSError:
-                    pass
+                # Track LRU recency purely in memory — NEVER call os.utime() on cached media files,
+                # because mutating st_mtime changes HTTP ETag/Last-Modified and breaks If-Range video scrubbing!
+                with self._lock:
+                    self._access_ts[clean] = time.time()
                 return p
         except Exception:
             return None
@@ -74,8 +77,9 @@ class GCSMediaCache:
         if not raw_bytes or len(raw_bytes) > self.max_file_bytes:
             return None
         try:
+            clean = _validate_stored_filename(stored_filename)
             self._ensure_dir()
-            target = self._safe_path(stored_filename)
+            target = self._safe_path(clean)
             tmp_path = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.tmp")
             tmp_path.write_bytes(raw_bytes)
             try:
@@ -83,6 +87,8 @@ class GCSMediaCache:
             except OSError:
                 pass
             os.replace(tmp_path, target)
+            with self._lock:
+                self._access_ts[clean] = time.time()
             self._evict_if_needed()
             return target
         except Exception as exc:
@@ -91,9 +97,12 @@ class GCSMediaCache:
 
     def delete(self, stored_filename: str) -> None:
         try:
-            p = self._safe_path(stored_filename)
+            clean = _validate_stored_filename(stored_filename)
+            p = self._safe_path(clean)
             if p.exists():
                 p.unlink()
+            with self._lock:
+                self._access_ts.pop(clean, None)
         except Exception:
             pass
 
@@ -129,18 +138,20 @@ class GCSMediaCache:
                         continue
                     try:
                         st = p.stat()
-                        entries.append((st.st_mtime, st.st_size, p))
+                        last_used = self._access_ts.get(p.name, st.st_mtime)
+                        entries.append((last_used, st.st_size, p))
                         total += st.st_size
                     except OSError:
                         continue
                 if total <= self.max_bytes:
                     return
                 entries.sort(key=lambda item: item[0])  # Oldest first (LRU)
-                for _mtime, sz, p in entries:
+                for _last_used, sz, p in entries:
                     if total <= int(self.max_bytes * 0.85):
                         break
                     try:
                         p.unlink()
+                        self._access_ts.pop(p.name, None)
                         total -= sz
                     except OSError:
                         pass

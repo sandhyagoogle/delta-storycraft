@@ -6088,6 +6088,237 @@ function openAddAssetModal(projectId, defaultKind = "character") {
   );
 }
 
+function formatScrubTime(sec, showTenths = false) {
+  const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
+  const mins = Math.floor(safe / 60);
+  const rem = safe - mins * 60;
+  if (showTenths) {
+    const whole = Math.floor(rem);
+    const tenths = Math.floor((rem - whole) * 10);
+    return `${mins}:${String(whole).padStart(2, "0")}.${tenths}`;
+  }
+  return `${mins}:${String(Math.floor(rem)).padStart(2, "0")}`;
+}
+
+/**
+ * Always-visible, smooth draggable timeline transport bar synced bidirectionally
+ * with an HTML5 <video> element (supports click/drag scrubbing, frame/time stepping,
+ * live timecode, and optional scene-chapter indicators).
+ */
+function buildVideoScrubberBar(videoEl, options = {}) {
+  const fallbackDuration = Number(options.fallbackDurationSec || 0);
+  const showTenths = Boolean(options.showTenths);
+  const frameStep = Boolean(options.frameStep);
+  const jumpStepSec = Number(options.jumpStepSec || (frameStep ? 0.5 : 5));
+  const sceneOffsets = Array.isArray(options.sceneOffsets) ? options.sceneOffsets : [];
+  const totalPlannedSec = sceneOffsets.reduce((acc, s) => acc + (Number(s.duration) || 0), 0);
+
+  let dragging = false;
+
+  const getDuration = () => {
+    if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+      return videoEl.duration;
+    }
+    return fallbackDuration > 0 ? fallbackDuration : 0;
+  };
+
+  const playBtn = el("button", {
+    type: "button",
+    className: "btn btn-secondary btn-xs cinema-scrub-play-btn",
+    text: "▶ Play",
+    "aria-label": "Play or pause video",
+  });
+
+  const rangeInp = el("input", {
+    type: "range",
+    className: "cinema-scrubber-range",
+    min: "0",
+    max: "1000",
+    step: "1",
+    value: "0",
+    "aria-label": options.ariaLabel || "Video timeline scrubber",
+  });
+
+  const timecodeEl = el("span", {
+    className: "cinema-scrub-timecode",
+    text: `${formatScrubTime(0, showTenths)} / ${formatScrubTime(fallbackDuration, showTenths)}`,
+  });
+
+  const chapterPillEl = sceneOffsets.length
+    ? el("span", { className: "badge badge-muted cinema-scrub-chapter", text: sceneOffsets[0].label })
+    : null;
+
+  function findChapterAt(currentSec, dur) {
+    if (!sceneOffsets.length) return null;
+    const scale = totalPlannedSec > 0 && dur > 0 ? dur / totalPlannedSec : 1;
+    let active = sceneOffsets[0];
+    for (const item of sceneOffsets) {
+      if (currentSec >= item.start * scale - 0.15) {
+        active = item;
+      } else {
+        break;
+      }
+    }
+    return active;
+  }
+
+  function syncUI(overrideSec = null) {
+    const dur = getDuration();
+    const ct = overrideSec !== null ? overrideSec : Number(videoEl.currentTime || 0);
+    const clamped = dur > 0 ? Math.max(0, Math.min(dur, ct)) : Math.max(0, ct);
+    timecodeEl.textContent = `${formatScrubTime(clamped, showTenths)} / ${formatScrubTime(dur, showTenths)}`;
+    if (!dragging && dur > 0) {
+      rangeInp.value = String(Math.round((clamped / dur) * 1000));
+    }
+    playBtn.textContent = videoEl.paused || videoEl.ended ? "▶ Play" : "❚❚ Pause";
+    if (chapterPillEl) {
+      const ch = findChapterAt(clamped, dur);
+      if (ch) chapterPillEl.textContent = ch.label;
+    }
+  }
+
+  function seekToSeconds(targetSec, { pauseFirst = false } = {}) {
+    if (pauseFirst && !videoEl.paused) {
+      try {
+        videoEl.pause();
+      } catch (_) {}
+    }
+    const dur = getDuration();
+    const clamped = dur > 0 ? Math.max(0, Math.min(dur, targetSec)) : Math.max(0, targetSec);
+    if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+      try {
+        videoEl.currentTime = clamped;
+      } catch (_) {}
+    } else {
+      const applyOnceLoaded = () => {
+        if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+          videoEl.currentTime = Math.max(0, Math.min(videoEl.duration, clamped));
+        }
+        syncUI();
+      };
+      videoEl.addEventListener("loadedmetadata", applyOnceLoaded, { once: true });
+      try {
+        videoEl.load();
+      } catch (_) {}
+    }
+    syncUI(clamped);
+  }
+
+  function seekFromSlider() {
+    const dur = getDuration();
+    if (dur <= 0) return;
+    const targetSec = (Number(rangeInp.value) / 1000) * dur;
+    seekToSeconds(targetSec);
+  }
+
+  playBtn.addEventListener("click", () => {
+    if (videoEl.paused || videoEl.ended) {
+      const playPromise = videoEl.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {});
+      }
+    } else {
+      videoEl.pause();
+    }
+    syncUI();
+  });
+
+  rangeInp.addEventListener("pointerdown", () => {
+    dragging = true;
+  });
+  rangeInp.addEventListener("mousedown", () => {
+    dragging = true;
+  });
+  rangeInp.addEventListener("touchstart", () => {
+    dragging = true;
+  }, { passive: true });
+
+  rangeInp.addEventListener("input", () => {
+    seekFromSlider();
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    seekFromSlider();
+  };
+  rangeInp.addEventListener("pointerup", endDrag);
+  rangeInp.addEventListener("mouseup", endDrag);
+  rangeInp.addEventListener("touchend", endDrag);
+  rangeInp.addEventListener("change", () => {
+    dragging = false;
+    seekFromSlider();
+  });
+
+  for (const ev of ["loadedmetadata", "durationchange", "timeupdate", "seeked", "play", "pause", "ended"]) {
+    videoEl.addEventListener(ev, () => syncUI());
+  }
+
+  const nudgeBtns = [];
+  if (frameStep) {
+    nudgeBtns.push(
+      el("button", {
+        type: "button",
+        className: "btn btn-ghost btn-xs",
+        text: `−${jumpStepSec}s`,
+        title: `Jump back ${jumpStepSec} seconds`,
+        onClick: () => seekToSeconds((videoEl.currentTime || 0) - jumpStepSec),
+      }),
+      el("button", {
+        type: "button",
+        className: "btn btn-ghost btn-xs",
+        text: "‹ 1f",
+        title: "Step back 1 frame (1/24s)",
+        onClick: () => seekToSeconds((videoEl.currentTime || 0) - 1 / 24, { pauseFirst: true }),
+      }),
+      el("button", {
+        type: "button",
+        className: "btn btn-ghost btn-xs",
+        text: "1f ›",
+        title: "Step forward 1 frame (1/24s)",
+        onClick: () => seekToSeconds((videoEl.currentTime || 0) + 1 / 24, { pauseFirst: true }),
+      }),
+      el("button", {
+        type: "button",
+        className: "btn btn-ghost btn-xs",
+        text: `+${jumpStepSec}s`,
+        title: `Jump forward ${jumpStepSec} seconds`,
+        onClick: () => seekToSeconds((videoEl.currentTime || 0) + jumpStepSec),
+      })
+    );
+  } else {
+    nudgeBtns.push(
+      el("button", {
+        type: "button",
+        className: "btn btn-ghost btn-xs",
+        text: `−${jumpStepSec}s`,
+        title: `Jump back ${jumpStepSec} seconds`,
+        onClick: () => seekToSeconds((videoEl.currentTime || 0) - jumpStepSec),
+      }),
+      el("button", {
+        type: "button",
+        className: "btn btn-ghost btn-xs",
+        text: `+${jumpStepSec}s`,
+        title: `Jump forward ${jumpStepSec} seconds`,
+        onClick: () => seekToSeconds((videoEl.currentTime || 0) + jumpStepSec),
+      })
+    );
+  }
+
+  const bar = el(
+    "div",
+    { className: "cinema-scrubber-bar" },
+    el("div", { className: "cinema-scrub-controls" }, playBtn, ...nudgeBtns),
+    el("div", { className: "cinema-scrub-track-wrap" }, rangeInp),
+    el("div", { className: "cinema-scrub-meta" }, chapterPillEl, timecodeEl)
+  );
+
+  bar.seekTo = (sec, opts) => seekToSeconds(sec, opts);
+  bar.getDuration = getDuration;
+  syncUI();
+  return bar;
+}
+
 // ==================== STAGE 4: MASTER-DETAIL SCENE DIRECTOR ====================
 
 function buildStage4ScenesDirectorView() {
@@ -6569,6 +6800,7 @@ function buildStage4ScenesDirectorView() {
   );
   let musicPreviewBar = null;
   let frameCaptureBar = null;
+  let sceneScrubberBar = null;
   if (scene.video_media_id) {
     const sceneVideoEl = el("video", {
       src: `/api/media/${scene.video_media_id}`,
@@ -6577,6 +6809,13 @@ function buildStage4ScenesDirectorView() {
       preload: "auto",
     });
     cinema.appendChild(sceneVideoEl);
+    sceneScrubberBar = buildVideoScrubberBar(sceneVideoEl, {
+      fallbackDurationSec: Number(scene.duration_sec || 8),
+      showTenths: true,
+      frameStep: true,
+      jumpStepSec: 0.5,
+      ariaLabel: `Timeline scrubber for ${scene.title}`,
+    });
 
     if (nextSameSceneShot || activeStoryScene) {
       const nextShotLbl = nextSameSceneShot ? formatShotCode(nextSameSceneShot) : "";
@@ -8542,6 +8781,7 @@ function buildStage4ScenesDirectorView() {
       { className: "director-stage" },
       sceneContextBar,
       cinema,
+      sceneScrubberBar,
       frameCaptureBar,
       continuityAnchorBar,
       musicPreviewBar,
@@ -8722,6 +8962,24 @@ function buildStage5FinalFilmView() {
     }
   }
 
+  // Compute approximate timeline offsets for each rendered scene so clicking a filmstrip tile jumps the Final Film playhead
+  let stage5VideoEl = null;
+  let stage5ScrubberBar = null;
+  const stage5SceneOffsets = [];
+  let runningStage5OffsetSec = 0;
+  for (const sc of rendered) {
+    const dSec = Number(sc.duration_sec || 8);
+    stage5SceneOffsets.push({
+      sceneId: sc.id,
+      sceneIndex: sc.scene_index,
+      label: `Scene ${sc.scene_index}: ${sc.title}`,
+      start: runningStage5OffsetSec,
+      duration: dSec,
+    });
+    runningStage5OffsetSec += dSec;
+  }
+  const stage5OffsetById = new Map(stage5SceneOffsets.map((o) => [o.sceneId, o]));
+
   const filmstrip = el("div", { className: "filmstrip" });
   for (const sc of scenes) {
     const scSt = getSceneMediaStatus(sc);
@@ -8767,14 +9025,33 @@ function buildStage5FinalFilmView() {
         buildMediaStatusBlock({ state: "action_needed", pillText: "Needs Render", compact: true })
       );
     }
-    const tileCls = sc.video_media_id ? "filmstrip-tile" : "filmstrip-tile filmstrip-tile-clickable";
+    const scOffset = stage5OffsetById.get(sc.id);
+    const canJumpInFinal = Boolean(sc.video_media_id && project.final_video_media_id && scOffset);
+    const tileCls = sc.video_media_id
+      ? canJumpInFinal
+        ? "filmstrip-tile filmstrip-tile-clickable"
+        : "filmstrip-tile"
+      : "filmstrip-tile filmstrip-tile-clickable";
     filmstrip.appendChild(
       el(
         "div",
         {
           className: tileCls,
-          title: sc.video_media_id ? `Scene ${sc.scene_index}: ${sc.title}` : "Click to open in Step 4 and render",
-          onClick: sc.video_media_id
+          title: canJumpInFinal
+            ? `Jump Final Film to Scene ${sc.scene_index} (~${formatScrubTime(scOffset.start)})`
+            : sc.video_media_id
+            ? `Scene ${sc.scene_index}: ${sc.title}`
+            : "Click to open in Step 4 and render",
+          onClick: canJumpInFinal
+            ? () => {
+                if (stage5ScrubberBar && stage5VideoEl) {
+                  const actualDur = stage5ScrubberBar.getDuration();
+                  const scale = runningStage5OffsetSec > 0 && actualDur > 0 ? actualDur / runningStage5OffsetSec : 1;
+                  stage5ScrubberBar.seekTo(scOffset.start * scale);
+                  screeningFrame.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }
+              }
+            : sc.video_media_id
             ? null
             : () => {
                 state.activeSceneId = sc.id;
@@ -8787,7 +9064,9 @@ function buildStage5FinalFilmView() {
         el("div", {
           className: "project-item-meta",
           text: `${sc.duration_sec}s • ${getAudioModeMeta(resolveClientSceneAudioMode(sc)).shortLabel} • ${
-            sc.video_media_id
+            canJumpInFinal
+              ? `Jump @ ${formatScrubTime(scOffset.start)}`
+              : sc.video_media_id
               ? "Ready"
               : scSt.videoState === "running"
               ? "Rendering…"
@@ -8858,14 +9137,21 @@ function buildStage5FinalFilmView() {
     }, "craft-info-btn-overlay")
   );
   if (project.final_video_media_id) {
-    screeningFrame.appendChild(
-      el("video", {
-        src: `/api/media/${project.final_video_media_id}`,
-        controls: "true",
-        playsinline: "true",
-        preload: "auto",
-      })
-    );
+    stage5VideoEl = el("video", {
+      src: `/api/media/${project.final_video_media_id}`,
+      controls: "true",
+      playsinline: "true",
+      preload: "auto",
+    });
+    screeningFrame.appendChild(stage5VideoEl);
+    stage5ScrubberBar = buildVideoScrubberBar(stage5VideoEl, {
+      fallbackDurationSec: runningStage5OffsetSec || Number(project.target_duration_sec || 60),
+      showTenths: false,
+      frameStep: false,
+      jumpStepSec: 5,
+      sceneOffsets: stage5SceneOffsets,
+      ariaLabel: `Final film timeline scrubber for ${project.title}`,
+    });
     if (assembleSt.isBusy) {
       screeningFrame.appendChild(
         buildMediaBusyOverlay({
@@ -9410,7 +9696,7 @@ function buildStage5FinalFilmView() {
         assembleBtn
       )
     ),
-    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5OverflowNotice, continuityPanel, filmstrip, stage5ScoreBar, mixDrawer, backupsDrawer)
+    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5ScrubberBar, stage5OverflowNotice, continuityPanel, filmstrip, stage5ScoreBar, mixDrawer, backupsDrawer)
   );
 }
 

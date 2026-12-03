@@ -448,9 +448,60 @@ def test_legacy_fragmented_mp4_remux_and_gcs_local_cache_range_serving(tmp_path,
 
     with TestClient(app) as client:
         assert client.get("/api/auth/session").status_code == 200
-        r = client.get(f"/api/media/{mrec['id']}", headers={"Range": "bytes=0-1023"})
-        assert r.status_code == 206
-        assert r.headers["accept-ranges"] == "bytes"
-        assert "etag" in r.headers
-        assert r.headers["content-range"] == f"bytes 0-1023/{len(repaired)}"
-        assert r.content == repaired[:1024]
+        mtime_before = cached_file.stat().st_mtime_ns
+
+        r1 = client.get(f"/api/media/{mrec['id']}", headers={"Range": "bytes=0-1023"})
+        assert r1.status_code == 206
+        assert r1.headers["accept-ranges"] == "bytes"
+        etag_1 = r1.headers["etag"]
+        lm_1 = r1.headers["last-modified"]
+        assert r1.headers["content-range"] == f"bytes 0-1023/{len(repaired)}"
+        assert r1.content == repaired[:1024]
+
+        # Subsequent scrub requests with If-Range: <ETag> and If-Range: <Last-Modified> must NEVER downgrade to 200 OK
+        r2 = client.get(
+            f"/api/media/{mrec['id']}",
+            headers={"Range": "bytes=1024-2047", "If-Range": etag_1},
+        )
+        assert r2.status_code == 206
+        assert r2.headers["etag"] == etag_1
+        assert r2.headers["last-modified"] == lm_1
+        assert r2.headers["content-range"] == f"bytes 1024-2047/{len(repaired)}"
+        assert r2.content == repaired[1024:2048]
+
+        r3 = client.get(
+            f"/api/media/{mrec['id']}",
+            headers={"Range": "bytes=2048-3071", "If-Range": lm_1},
+        )
+        assert r3.status_code == 206
+        assert r3.headers["etag"] == etag_1
+        assert r3.headers["last-modified"] == lm_1
+        assert r3.content == repaired[2048:3072]
+
+        # Reading from cache must NEVER mutate st_mtime on disk (which would corrupt ETag/Last-Modified)
+        assert cached_file.stat().st_mtime_ns == mtime_before
+
+        # Cold GCS cache-miss -> warm SSD cache-hit transition must emit identical ETag & Last-Modified
+        cached_storage._cache.delete(stored)
+        assert cached_storage.get_cached_local_path(stored) is None
+        r_cold = client.get(f"/api/media/{mrec['id']}", headers={"Range": "bytes=0-511"})
+        assert r_cold.status_code == 206
+        assert r_cold.headers["etag"] == etag_1
+        assert r_cold.headers["last-modified"] == lm_1
+
+        cached_storage._cache.put_bytes(stored, repaired)
+        r_warm_seek = client.get(
+            f"/api/media/{mrec['id']}",
+            headers={"Range": "bytes=512-1023", "If-Range": r_cold.headers["etag"]},
+        )
+        assert r_warm_seek.status_code == 206
+        assert r_warm_seek.headers["etag"] == etag_1
+        assert r_warm_seek.content == repaired[512:1024]
+
+        # Mismatched If-Range cleanly falls back to 200 OK per RFC 9110
+        r_stale = client.get(
+            f"/api/media/{mrec['id']}",
+            headers={"Range": "bytes=512-1023", "If-Range": '"stale-etag"'},
+        )
+        assert r_stale.status_code == 200
+        assert r_stale.content == repaired
