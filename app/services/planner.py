@@ -908,7 +908,11 @@ def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dic
     if not project:
         raise ValueError("Project not found.")
 
-    active_rules = db.list_rules(project_id=project_id, only_enabled=True)
+    active_rules = db.list_rules(
+        project_id=project_id,
+        only_enabled=True,
+        owner_email=project.get("owner_email") or "",
+    )
     template = PACING_TEMPLATES.get(project["pacing_template"], PACING_TEMPLATES["historical_mini_doc"])
     source_script = (project.get("source_script") or "").strip()
     script_scene_blocks = extract_script_scene_blocks(source_script) if source_script else []

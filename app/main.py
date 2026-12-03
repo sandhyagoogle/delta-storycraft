@@ -31,9 +31,13 @@ from app.security import (
     get_client_ip,
     get_session_cookie_name,
     is_password_auth_required,
+    is_studio_admin,
+    mask_email_for_ui,
+    normalize_user_email,
     rate_limiter,
     require_authenticated_session,
     require_csrf_session,
+    resolve_request_user_identity,
     resolve_studio_password_hash,
     sanitize_error,
     session_store,
@@ -160,6 +164,11 @@ def _build_authenticated_session_payload(rec: SessionRecord, *, password_require
         "authenticated": True,
         "password_required": password_required,
         "csrf_token": rec.csrf_token,
+        "user": {
+            "masked_email": mask_email_for_ui(rec.user_email),
+            "is_admin": is_studio_admin(rec),
+            "auth_provider": "iap" if settings.iap_required else ("password" if password_required else "local"),
+        },
         "mock_mode": settings.is_mock_mode,
         "has_gemini_api_key": bool(settings.gemini_api_key),
         "gcp": {
@@ -216,21 +225,25 @@ async def health_check():
 
 @app.get("/api/auth/session")
 async def bootstrap_local_session(request: Request, response: Response):
-    """Bootstrap or validate the studio session and return the synchronizer CSRF token.
-
-    When password protection is active (Cloud Run or STUDIO_PASSWORD_HASH configured),
-    unauthenticated visitors only receive a pre-auth CSRF session and must unlock via POST /api/auth/login.
-    TODO(security): In multi-user SaaS deployments, replace shared studio password with OAuth 2.0 / OIDC
-    + MFA authentication (or Google Cloud IAP identity verification) and per-user RBAC ownership checks.
-    """
+    """Bootstrap or validate the studio session bound to the verified IAP (or local) user identity."""
     rate_limiter.check(get_client_ip(request), "auth", 60)
+    user_email, user_sub = resolve_request_user_identity(request)
     pw_required = is_password_auth_required()
     cookie_val = request.cookies.get(get_session_cookie_name())
     rec = session_store.get_valid(cookie_val)
 
+    # Rotate immediately whenever the underlying Google IAP identity changes
+    if rec is not None and normalize_user_email(rec.user_email) != user_email:
+        session_store.invalidate(cookie_val)
+        rec = None
+
     if pw_required:
         if rec is None:
-            rec, signed_cookie = session_store.create(authenticated=False)
+            rec, signed_cookie = session_store.create(
+                authenticated=False,
+                user_email=user_email,
+                user_sub=user_sub,
+            )
             set_session_cookie(response, signed_cookie)
         if not rec.authenticated:
             return {
@@ -242,7 +255,11 @@ async def bootstrap_local_session(request: Request, response: Response):
         return _build_authenticated_session_payload(rec, password_required=True)
 
     if rec is None or not rec.authenticated:
-        rec, signed_cookie = session_store.create(authenticated=True)
+        rec, signed_cookie = session_store.create(
+            authenticated=True,
+            user_email=user_email,
+            user_sub=user_sub,
+        )
         set_session_cookie(response, signed_cookie)
     return _build_authenticated_session_payload(rec, password_required=False)
 
@@ -259,6 +276,7 @@ async def login_with_password(
     Never logs submitted credentials or accepts credentials in URL query parameters.
     """
     rate_limiter.check(get_client_ip(request), "login", 10, window_sec=300)
+    user_email, user_sub = resolve_request_user_identity(request)
     pw_required = is_password_auth_required()
 
     if pw_required:
@@ -273,7 +291,11 @@ async def login_with_password(
             raise HTTPException(status_code=401, detail="Incorrect studio password.")
 
     old_cookie = request.cookies.get(get_session_cookie_name())
-    new_rec, signed_cookie = session_store.rotate_to_authenticated(old_cookie)
+    new_rec, signed_cookie = session_store.rotate_to_authenticated(
+        old_cookie,
+        user_email=user_email,
+        user_sub=user_sub,
+    )
     set_session_cookie(response, signed_cookie)
     return _build_authenticated_session_payload(new_rec, password_required=pw_required)
 
@@ -282,10 +304,10 @@ async def login_with_password(
 async def logout_session(
     request: Request,
     response: Response,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
-    """Sign out and invalidate all active studio sessions (single-tenant security guarantee)."""
-    session_store.invalidate_all()
+    """Sign out and invalidate all active sessions for this user without disrupting other users."""
+    session_store.invalidate_user_sessions(session.user_email)
     clear_session_cookie(response)
     return {"logged_out": True}
 
@@ -301,11 +323,25 @@ async def serve_studio_index(request: Request):
     if not index_path.exists():
         return JSONResponse(status_code=503, content={"detail": "Studio frontend assets not built yet."})
     resp = FileResponse(str(index_path), media_type="text/html; charset=utf-8")
-    # Provision a session cookie right on initial page load (pre-auth when password protection is enabled)
+    # Provision a session cookie right on initial page load bound to the verified IAP/local user
     pw_required = is_password_auth_required()
+    settings = get_settings()
+    try:
+        user_email, user_sub = resolve_request_user_identity(request)
+    except HTTPException:
+        if settings.iap_required:
+            raise
+        user_email, user_sub = settings.local_user_email, "local"
     cookie_val = request.cookies.get(get_session_cookie_name())
-    if session_store.get_valid(cookie_val) is None:
-        _, signed_cookie = session_store.create(authenticated=not pw_required)
+    existing = session_store.get_valid(cookie_val)
+    if existing is None or normalize_user_email(existing.user_email) != user_email:
+        if existing is not None:
+            session_store.invalidate(cookie_val)
+        _, signed_cookie = session_store.create(
+            authenticated=not pw_required,
+            user_email=user_email,
+            user_sub=user_sub,
+        )
         set_session_cookie(resp, signed_cookie)
     return resp
 

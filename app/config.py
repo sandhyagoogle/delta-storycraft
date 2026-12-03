@@ -130,6 +130,14 @@ MAX_CLIP_DURATION_SEC = 15
 
 GCP_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$")
 
+# Multi-user ownership & curated shared showcase examples
+DEFAULT_OWNER_EMAIL = "sandhyapatil@google.com"
+SHARED_EXAMPLE_PROJECT_IDS: tuple[str, ...] = (
+    "7bfae84f-1912-4a1f-b664-2f54982b03b6",  # First Night in the Great Hall (Harry Potter)
+    "768d76c9-a3d4-450d-a52a-f9768a2e4a28",  # The Golden Tick
+    "e1349943-9d86-45af-9677-399d5b357162",  # Why 'The Cloud' Is Actually at the Bottom of the Ocean
+)
+
 
 def _load_local_dotenv() -> None:
     """Load non-secret / local config from workspace .env if present without overriding shell env."""
@@ -213,10 +221,29 @@ class Settings:
     sync_db_to_gcs_setting: str = field(
         default_factory=lambda: os.environ.get("SYNC_DB_TO_GCS", "auto").strip().lower()
     )
+    iap_audience: str | None = field(
+        default_factory=lambda: os.environ.get("IAP_AUDIENCE", "").strip() or None
+    )
+    studio_admin_email: str = field(
+        default_factory=lambda: (
+            os.environ.get("STUDIO_ADMIN_EMAIL", DEFAULT_OWNER_EMAIL).strip().lower()
+            or DEFAULT_OWNER_EMAIL
+        )
+    )
+    local_user_email: str = field(
+        default_factory=lambda: (
+            os.environ.get("STUDIO_LOCAL_USER_EMAIL", DEFAULT_OWNER_EMAIL).strip().lower()
+            or DEFAULT_OWNER_EMAIL
+        )
+    )
 
     @property
     def is_cloud_run(self) -> bool:
         return bool(os.environ.get("K_SERVICE"))
+
+    @property
+    def iap_required(self) -> bool:
+        return bool(self.iap_audience)
 
     @property
     def studio_password_required(self) -> bool:

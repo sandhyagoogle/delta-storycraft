@@ -24,8 +24,12 @@ from app.models import (
 )
 from app.security import (
     SessionRecord,
+    annotate_project_for_session,
+    can_write_project,
+    normalize_user_email,
     rate_limiter,
     require_authenticated_session,
+    require_project_access,
     validate_uuid,
 )
 from app.services.asset_foundry import (
@@ -37,6 +41,7 @@ from app.services.backup_service import (
     build_film_backup_zip,
     build_film_backup_zip_file,
     compute_project_save_status,
+    duplicate_project_for_user,
     list_recoverable_backups,
     restore_film_from_saved_backup,
     restore_film_from_zip_bytes,
@@ -61,14 +66,35 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 # ---------- Film Save & Recovery Routes (placed BEFORE /{project_id}) ----------
 
 
+def _sanitize_backup_record(rec: dict) -> dict:
+    out = dict(rec)
+    out.pop("owner_email", None)
+    return out
+
+
+def _require_user_backup_record(backup_id: str, session: SessionRecord) -> tuple[str, dict]:
+    try:
+        clean_id = validate_backup_id(backup_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid backup identifier.")
+    rec = db.get_backup_record(clean_id)
+    if not rec:
+        # Attempt single rediscovery for this user if backup exists in vault but not yet in SQLite
+        list_recoverable_backups(owner_email=session.user_email)
+        rec = db.get_backup_record(clean_id)
+    if not rec or normalize_user_email(rec.get("owner_email")) != normalize_user_email(session.user_email):
+        raise HTTPException(status_code=404, detail="Saved backup not found.")
+    return clean_id, rec
+
+
 @router.get("/backups")
 async def list_saved_film_backups(
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     rate_limiter.check(request.client.host if request.client else "local", "read", 60)
-    backups = await asyncio.to_thread(list_recoverable_backups)
-    return {"backups": backups}
+    backups = await asyncio.to_thread(list_recoverable_backups, None, owner_email=session.user_email)
+    return {"backups": [_sanitize_backup_record(b) for b in backups]}
 
 
 def _cleanup_temp_zip(tmp_zip: Path, tmp_dir: Path) -> None:
@@ -93,15 +119,11 @@ def _format_backup_size(byte_size: int) -> str:
 async def download_saved_film_backup(
     backup_id: str,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     rate_limiter.check(request.client.host if request.client else "local", "read", 30)
-    try:
-        clean_id = validate_backup_id(backup_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid backup identifier.")
+    clean_id, rec = _require_user_backup_record(backup_id, session)
     storage = get_media_storage()
-    rec = db.get_backup_record(clean_id)
     fname = safe_backup_download_filename((rec or {}).get("project_title") or "film")
     headers = {
         "Content-Disposition": f'attachment; filename="{fname}"',
@@ -160,16 +182,22 @@ async def download_saved_film_backup(
 async def restore_saved_film_backup(
     backup_id: str,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     rate_limiter.check(request.client.host if request.client else "local", "write", 20)
+    clean_id, _rec = _require_user_backup_record(backup_id, session)
     try:
-        clean_id = validate_backup_id(backup_id)
-        restored = await asyncio.to_thread(restore_film_from_saved_backup, clean_id)
+        restored = await asyncio.to_thread(
+            restore_film_from_saved_backup,
+            clean_id,
+            owner_email=session.user_email,
+        )
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Saved backup not found.")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    if restored.get("project"):
+        restored["project"] = annotate_project_for_session(restored["project"], session)
     return restored
 
 
@@ -177,7 +205,7 @@ async def restore_saved_film_backup(
 async def import_film_backup_upload(
     request: Request,
     file: UploadFile = File(...),
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     rate_limiter.check(request.client.host if request.client else "local", "write", 15)
     raw = await file.read(MAX_BACKUP_UPLOAD_BYTES + 1)
@@ -187,9 +215,15 @@ async def import_film_backup_upload(
             detail=f"Backup file exceeds {MAX_BACKUP_UPLOAD_BYTES // (1024 * 1024)} MB limit.",
         )
     try:
-        restored = await asyncio.to_thread(restore_film_from_zip_bytes, raw)
+        restored = await asyncio.to_thread(
+            restore_film_from_zip_bytes,
+            raw,
+            owner_email=session.user_email,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    if restored.get("project"):
+        restored["project"] = annotate_project_for_session(restored["project"], session)
     return restored
 
 
@@ -256,17 +290,18 @@ async def analyze_pasted_script(
 @router.get("")
 async def list_projects(
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     rate_limiter.check(request.client.host if request.client else "local", "read", 120)
-    return {"projects": db.list_projects()}
+    visible = db.list_projects(owner_email=session.user_email, include_examples=True)
+    return {"projects": [annotate_project_for_session(p, session) for p in visible]}
 
 
 @router.post("")
 async def create_project(
     body: CreateProjectRequest,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     rate_limiter.check(request.client.host if request.client else "local", "gen", 30)
     clean_script = (body.source_script or "").strip()
@@ -338,29 +373,30 @@ async def create_project(
         intake_questions=questions,
         source_script=clean_script,
         script_filename=clean_script_name,
+        owner_email=session.user_email,
+        is_example=False,
     )
     if voice_user_locked:
         project = db.update_project_fields(
             project["id"],
             style_guide_json='{"voice_user_locked": true}',
         ) or project
-    return {"project": project}
+    return {"project": annotate_project_for_session(project, session)}
 
 
 @router.get("/{project_id}")
 async def get_project_workspace(
     project_id: str,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "read", 120)
-    project = db.get_project(project_id)
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found.")
+    raw_project = require_project_access(project_id, session, write=False)
+    is_owner = can_write_project(raw_project, session)
+    project = annotate_project_for_session(raw_project, session)
     assets_list = db.list_assets(project_id)
     style_asset = next((a for a in assets_list if a["kind"] == "style_key"), None)
-    style_config = get_normalized_style_config(project, style_asset=style_asset)
+    style_config = get_normalized_style_config(raw_project, style_asset=style_asset)
     project["style_config"] = style_config
     visual_cfg = style_config.get("visual") or {}
     has_step2_ref = bool(
@@ -370,9 +406,9 @@ async def get_project_workspace(
     )
     for asset in assets_list:
         if asset["kind"] == "character":
-            asset["character_profile"] = ensure_character_profile(asset, project)
+            asset["character_profile"] = ensure_character_profile(asset, raw_project)
         asset["compiled_image_prompt"] = build_style_conditioned_asset_prompt(
-            project,
+            raw_project,
             asset,
             asset.get("visual_prompt", ""),
             has_style_reference_image=has_step2_ref,
@@ -383,8 +419,14 @@ async def get_project_workspace(
         attach_scene_audio_fit(sc, previous_scene=(raw_scenes[i - 1] if i > 0 else None))
         for i, sc in enumerate(raw_scenes)
     ]
-    rules_list = db.list_rules(project_id=project_id)
-    backups_list = db.list_backup_records(project_id=project_id)
+    rules_list = db.list_rules(project_id=project_id, owner_email=session.user_email)
+    for r in rules_list:
+        r.pop("owner_email", None)
+    backups_list = (
+        [_sanitize_backup_record(b) for b in db.list_backup_records(project_id=project_id, owner_email=session.user_email)]
+        if is_owner
+        else []
+    )
     return {
         "project": project,
         "style_config": style_config,
@@ -392,10 +434,30 @@ async def get_project_workspace(
         "story_scenes": story_scenes_list,
         "scenes": scenes_list,
         "rules": rules_list,
-        "jobs": db.list_jobs(project_id, limit=25),
+        "jobs": db.list_jobs(project_id, limit=25) if is_owner else [],
         "backups": backups_list,
-        "save_status": compute_project_save_status(project, assets_list, scenes_list, rules_list, backups_list),
+        "save_status": compute_project_save_status(raw_project, assets_list, scenes_list, rules_list, backups_list)
+        if is_owner
+        else {"is_saved_current": True, "has_unsaved_changes": False},
     }
+
+
+@router.post("/{project_id}/duplicate")
+async def duplicate_project_route(
+    project_id: str,
+    request: Request,
+    session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Clone a shared Example Film (or your own film) into a private editable copy owned by the active user."""
+    rate_limiter.check(request.client.host if request.client else "local", "duplicate", 15)
+    require_project_access(project_id, session, write=False)
+    try:
+        res = await asyncio.to_thread(duplicate_project_for_user, project_id, session.user_email)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if res.get("project"):
+        res["project"] = annotate_project_for_session(res["project"], session)
+    return res
 
 
 @router.post("/{project_id}/upload-script")
@@ -403,14 +465,11 @@ async def upload_project_script(
     project_id: str,
     request: Request,
     file: UploadFile = File(...),
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Upload a script file onto an existing project and adapt its Storyboard faithfully from the script."""
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
-    project = db.get_project(project_id)
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found.")
+    project = require_project_access(project_id, session, write=True)
 
     raw = await file.read(MAX_SCRIPT_UPLOAD_BYTES + 1)
     if len(raw) > MAX_SCRIPT_UPLOAD_BYTES:
@@ -448,6 +507,8 @@ async def upload_project_script(
         project_id,
         project.get("intake_answers") or {},
     )
+    if blueprint.get("project"):
+        blueprint["project"] = annotate_project_for_session(blueprint["project"], session)
     return {
         "script": {
             "filename": parsed.filename,
@@ -474,13 +535,11 @@ async def preview_project_voice(
     project_id: str,
     body: PreviewVoiceRequest,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Synthesize a live audition WAV clip for any of the 30 Gemini 3.8 Flash TTS voices."""
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 40)
-    if not db.get_project(project_id):
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=True)
     try:
         return await asyncio.to_thread(
             preview_tts_voice,
@@ -499,17 +558,15 @@ async def save_project_film_backup(
     request: Request,
     body: Optional[SaveFilmBackupRequest] = None,
     background: bool = Query(default=False),
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Save a complete recoverable backup snapshot of the entire film (metadata + all media).
 
     Pass ?background=true (used by the web UI) to run asynchronously with live SSE progress so
     large multi-scene archives never hit browser or proxy HTTP timeouts.
     """
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "write", 20)
-    if not db.get_project(project_id):
-        raise HTTPException(status_code=404, detail="Project not found.")
+    project = require_project_access(project_id, session, write=True)
     label = (body.label if body else "").strip()
 
     if background:
@@ -573,15 +630,15 @@ async def save_project_film_backup(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     proj_now = db.get_project(project_id) or {}
-    backups_now = db.list_backup_records(project_id=project_id)
+    backups_now = db.list_backup_records(project_id=project_id, owner_email=session.user_email)
     return {
-        "backup": backup,
-        "backups": backups_now,
+        "backup": _sanitize_backup_record(backup),
+        "backups": [_sanitize_backup_record(b) for b in backups_now],
         "save_status": compute_project_save_status(
             proj_now,
             db.list_assets(project_id),
             db.list_scenes(project_id),
-            db.list_rules(project_id=project_id),
+            db.list_rules(project_id=project_id, owner_email=session.user_email),
             backups_now,
         ),
     }
@@ -591,14 +648,11 @@ async def save_project_film_backup(
 async def export_project_film_backup_download(
     project_id: str,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Export and stream a complete self-contained .zip backup of the active film."""
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "read", 20)
-    project = db.get_project(project_id)
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found.")
+    project = require_project_access(project_id, session, write=True)
     tmp_dir = Path(tempfile.mkdtemp(prefix="storycraft_exp_bak_"))
     tmp_zip = tmp_dir / "export.zip"
     try:
@@ -624,13 +678,13 @@ async def generate_blueprint(
     project_id: str,
     body: GenerateBlueprintRequest,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
-    if not db.get_project(project_id):
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=True)
     result = await asyncio.to_thread(build_and_persist_blueprint, project_id, body.answers)
+    if result.get("project"):
+        result["project"] = annotate_project_for_session(result["project"], session)
     return result
 
 
@@ -639,32 +693,27 @@ async def update_project_settings(
     project_id: str,
     body: UpdateProjectSettingsRequest,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "write", 60)
-    if not db.get_project(project_id):
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=True)
 
     fields = body.model_dump(exclude_none=True)
     updated = db.update_project_fields(project_id, **fields)
     # Recompile scenes if narrative/visual settings changed
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
-    return {"project": updated}
+    return {"project": annotate_project_for_session(updated, session) if updated else updated}
 
 
 @router.post("/{project_id}/delete")
 async def delete_project(
     project_id: str,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "write", 30)
-    project = db.get_project(project_id)
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=True)
 
     # Clean up private vault files (local or GCS) belonging to this project
     storage = get_media_storage()

@@ -23,7 +23,13 @@ from app.models import (
     UpdateSceneRequest,
     UpdateStorySceneRequest,
 )
-from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
+from app.security import (
+    SessionRecord,
+    rate_limiter,
+    require_authenticated_session,
+    require_project_write,
+    validate_uuid,
+)
 from app.services.jobs import job_manager
 from app.services.planner import diagnose_and_patch_scene_failure
 from app.services.prompt_compiler import (
@@ -49,7 +55,11 @@ from app.services.scene_studio import (
 )
 from app.services.style_studio import get_normalized_style_config
 
-router = APIRouter(prefix="/api/projects/{project_id}/scenes", tags=["scenes"])
+router = APIRouter(
+    prefix="/api/projects/{project_id}/scenes",
+    tags=["scenes"],
+    dependencies=[Depends(require_project_write)],
+)
 
 
 @router.post("/story-scenes/{story_scene_id}/update")
@@ -862,7 +872,7 @@ async def report_scene_issue(
     scene_id: str,
     body: ReportSceneIssueRequest,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Reject-and-Learn loop: patches this scene AND optionally logs a permanent Failure Rule."""
     validate_uuid(project_id, "project_id")
@@ -884,6 +894,7 @@ async def report_scene_issue(
             symptom=diagnosis["rule_symptom"],
             rule_instruction=diagnosis["rule_instruction"],
             scope="global",
+            owner_email=session.user_email,
         )
 
     db.update_scene(

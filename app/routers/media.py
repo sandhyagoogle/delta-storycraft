@@ -15,6 +15,8 @@ from app.security import (
     SessionRecord,
     rate_limiter,
     require_authenticated_session,
+    require_media_access,
+    require_project_access,
     resolve_safe_media_path,
     validate_uuid,
 )
@@ -87,13 +89,10 @@ def serve_private_media(
     media_id: str,
     request: Request,
     download: bool = Query(default=False),
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
-    validate_uuid(media_id, "media_id")
     rate_limiter.check(request.client.host if request.client else "local", "media", 600)
-    media = db.get_media_file(media_id)
-    if not media:
-        raise HTTPException(status_code=404, detail="Media asset not found.")
+    media = require_media_access(media_id, session)
 
     stored_name = os.path.basename(media["stored_filename"] or "")
     if stored_name != media["stored_filename"] or not SAFE_MEDIA_FILENAME_RE.match(stored_name):
@@ -232,11 +231,9 @@ def serve_private_media(
 async def stream_project_events(
     project_id: str,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
-    validate_uuid(project_id, "project_id")
-    if not db.get_project(project_id):
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=False)
     return StreamingResponse(
         job_manager.stream_events(project_id),
         media_type="text/event-stream",

@@ -24,6 +24,7 @@ from app.security import (
     SessionRecord,
     rate_limiter,
     require_authenticated_session,
+    require_project_write,
     validate_and_store_image_upload,
     validate_uuid,
 )
@@ -41,7 +42,11 @@ from app.services.jobs import job_manager
 from app.services.scene_studio import recompile_scene
 from app.services.style_studio import sync_style_key_asset_to_config
 
-router = APIRouter(prefix="/api/projects/{project_id}/assets", tags=["assets"])
+router = APIRouter(
+    prefix="/api/projects/{project_id}/assets",
+    tags=["assets"],
+    dependencies=[Depends(require_project_write)],
+)
 
 
 @router.post("")

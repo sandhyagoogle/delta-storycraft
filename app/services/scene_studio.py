@@ -399,7 +399,11 @@ def recompile_scene(project_id: str, scene_id: str) -> dict[str, Any]:
     style_asset = db.get_asset(project["style_key_asset_id"]) if project.get("style_key_asset_id") else None
     all_assets = {a["id"]: a for a in db.list_assets(project_id)}
     scene_assets = [all_assets[aid] for aid in scene.get("asset_ids", []) if aid in all_assets]
-    active_rules = db.list_rules(project_id=project_id, only_enabled=True)
+    active_rules = db.list_rules(
+        project_id=project_id,
+        only_enabled=True,
+        owner_email=project.get("owner_email") or "",
+    )
 
     story_scene = (
         db.get_story_scene(scene["story_scene_id"])
@@ -1761,12 +1765,14 @@ def _create_project_rule_if_new(
     for r in existing:
         if (r.get("symptom") or "").strip().lower() == sym_low or (r.get("rule_instruction") or "").strip().lower() == inst_low:
             return None
+    owner_email = (db.get_project(project_id) or {}).get("owner_email") or ""
     return db.create_rule(
         category=valid_cat,
         symptom=clean_symptom,
         rule_instruction=clean_instruction,
         scope="project",
         project_id=project_id,
+        owner_email=owner_email,
     )
 
 

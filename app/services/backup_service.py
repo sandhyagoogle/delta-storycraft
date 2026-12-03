@@ -18,6 +18,7 @@ from typing import Any, Callable, Optional
 from pydantic import BaseModel, Field
 
 from app.config import (
+    DEFAULT_OWNER_EMAIL,
     MAX_BACKUP_ENTRIES,
     MAX_BACKUP_UNCOMPRESSED_BYTES,
     MAX_BACKUP_UPLOAD_BYTES,
@@ -298,10 +299,13 @@ def save_film_backup(
             backup_id = storage.put_backup_bytes(tmp_zip.read_bytes())
         if on_progress:
             on_progress(96, "Finalizing backup record…")
+        src_proj = db.get_project(summary["project_id"]) or {}
+        owner_email = (src_proj.get("owner_email") or DEFAULT_OWNER_EMAIL).strip().lower()
         return db.create_backup_record(
             backup_id=backup_id,
             project_id=summary["project_id"],
             project_title=summary["project_title"],
+            owner_email=owner_email,
             label=summary["label"],
             scene_count=summary["scene_count"],
             rendered_scene_count=summary["rendered_scene_count"],
@@ -335,6 +339,7 @@ def _peek_manifest_summary_from_zip(raw_bytes: bytes) -> Optional[dict[str, Any]
         return {
             "project_id": str(proj.get("id") or ""),
             "project_title": str(proj.get("title") or "Saved Film"),
+            "owner_email": str(proj.get("owner_email") or DEFAULT_OWNER_EMAIL).strip().lower(),
             "label": manifest.label,
             "scene_count": len(manifest.scenes),
             "rendered_scene_count": sum(1 for s in manifest.scenes if s.get("video_media_id")),
@@ -346,13 +351,18 @@ def _peek_manifest_summary_from_zip(raw_bytes: bytes) -> Optional[dict[str, Any]
         return None
 
 
-def list_recoverable_backups(project_id: Optional[str] = None) -> list[dict[str, Any]]:
-    """List saved backups; when listing globally, also rediscover vault/GCS backups missing from SQLite."""
-    records = db.list_backup_records(project_id=project_id)
+def list_recoverable_backups(
+    project_id: Optional[str] = None,
+    *,
+    owner_email: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    """List saved backups scoped strictly to owner_email; also rediscover missing vault/GCS backups."""
+    clean_owner = owner_email.strip().lower() if owner_email is not None else None
+    records = db.list_backup_records(project_id=project_id, owner_email=clean_owner)
     if project_id:
         return records
 
-    known_ids = {r["id"] for r in records}
+    all_known_ids = {r["id"] for r in db.list_backup_records(limit=500)}
     storage = get_media_storage()
     backend_name = get_settings().storage_backend
     try:
@@ -362,7 +372,7 @@ def list_recoverable_backups(project_id: Optional[str] = None) -> list[dict[str,
         vault_ids = []
 
     for bid in vault_ids[:30]:
-        if bid in known_ids:
+        if bid in all_known_ids:
             continue
         try:
             raw = storage.get_backup_bytes(bid)
@@ -372,6 +382,7 @@ def list_recoverable_backups(project_id: Optional[str] = None) -> list[dict[str,
                     backup_id=bid,
                     project_id=meta["project_id"] or bid,
                     project_title=meta["project_title"],
+                    owner_email=meta["owner_email"],
                     label=meta["label"],
                     scene_count=meta["scene_count"],
                     rendered_scene_count=meta["rendered_scene_count"],
@@ -380,7 +391,8 @@ def list_recoverable_backups(project_id: Optional[str] = None) -> list[dict[str,
                     storage_backend=backend_name,
                     created_at=meta["created_at"],
                 )
-                records.append(rec)
+                if clean_owner is None or (rec.get("owner_email") or "").strip().lower() == clean_owner:
+                    records.append(rec)
         except Exception:
             continue
 
@@ -413,7 +425,11 @@ def _validate_restored_media_magic(raw: bytes, ext: str) -> bool:
     return False
 
 
-def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
+def restore_film_from_zip_bytes(
+    raw_zip_bytes: bytes,
+    *,
+    owner_email: str = DEFAULT_OWNER_EMAIL,
+) -> dict[str, Any]:
     """Validate and restore an entire StoryCraft film project from a .zip backup into a fresh project record.
 
     Security controls:
@@ -481,11 +497,12 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
         orig_title = str(proj.get("title") or "Recovered Film").strip()[:120]
         recovered_title = orig_title if orig_title.endswith("(Recovered)") else f"{orig_title} (Recovered)"
 
+        clean_owner = (owner_email or DEFAULT_OWNER_EMAIL).strip().lower()
         new_project = db.create_project(
             title=recovered_title,
             premise=str(proj.get("premise") or orig_title)[:2000],
             audience=str(proj.get("audience") or "All ages")[:120],
-            target_duration_sec=max(15, min(180, int(proj.get("target_duration_sec") or 60))),
+            target_duration_sec=max(15, min(600, int(proj.get("target_duration_sec") or 60))),
             aspect_ratio=str(proj.get("aspect_ratio") or "16:9") if proj.get("aspect_ratio") in ("16:9", "9:16") else "16:9",
             resolution=str(proj.get("resolution") or "720p") if proj.get("resolution") in ("360p", "720p", "1080p", "4k") else "720p",
             pacing_template=str(proj.get("pacing_template") or "historical_mini_doc")[:80],
@@ -494,6 +511,8 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
             intake_questions=list(proj.get("intake_questions") or []),
             source_script=str(proj.get("source_script") or "")[:30000],
             script_filename=str(proj.get("script_filename") or "")[:120],
+            owner_email=clean_owner,
+            is_example=False,
         )
         new_pid = new_project["id"]
 
@@ -661,6 +680,7 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
                 rule_instruction=str(r.get("rule_instruction") or "")[:1000],
                 scope="project",
                 project_id=new_pid,
+                owner_email=clean_owner,
             )
 
         # 6. Finalize project pointers
@@ -703,9 +723,249 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
     }
 
 
-def restore_film_from_saved_backup(backup_id: str) -> dict[str, Any]:
+def restore_film_from_saved_backup(
+    backup_id: str,
+    *,
+    owner_email: str = DEFAULT_OWNER_EMAIL,
+) -> dict[str, Any]:
     """Recover an entire film project from a previously saved vault/GCS backup."""
     clean_id = validate_backup_id(backup_id)
     storage = get_media_storage()
     raw = storage.get_backup_bytes(clean_id)
-    return restore_film_from_zip_bytes(raw)
+    return restore_film_from_zip_bytes(raw, owner_email=owner_email)
+
+
+def duplicate_project_for_user(
+    source_project_id: str,
+    new_owner_email: str,
+    *,
+    title_suffix: str = " (My Copy)",
+) -> dict[str, Any]:
+    """Deep-clone a film (e.g. a shared Example Film) into a private editable copy owned by `new_owner_email`.
+
+    Copies every referenced media blob independently (server-side copy on GCS, file copy on local vault)
+    so editing or deleting the clone can never affect the original film.
+    """
+    proj = db.get_project(source_project_id)
+    if not proj:
+        raise ValueError("Source project not found.")
+
+    clean_owner = (new_owner_email or DEFAULT_OWNER_EMAIL).strip().lower()
+    assets = db.list_assets(source_project_id)
+    story_scenes = db.list_story_scenes(source_project_id)
+    scenes = db.list_scenes(source_project_id)
+    project_rules = [r for r in db.list_rules(project_id=source_project_id) if r.get("scope") == "project"]
+    media_ids = _collect_project_media_ids(proj, assets, scenes)
+
+    base_title = str(proj.get("title") or "Untitled Film").strip()
+    suffix = title_suffix if (title_suffix and not base_title.endswith(title_suffix.strip())) else ""
+    cloned_title = (base_title[: max(1, 140 - len(suffix))] + suffix).strip()
+
+    new_project = db.create_project(
+        title=cloned_title,
+        premise=str(proj.get("premise") or cloned_title)[:2000],
+        audience=str(proj.get("audience") or "All ages")[:120],
+        target_duration_sec=max(15, min(600, int(proj.get("target_duration_sec") or 60))),
+        aspect_ratio=str(proj.get("aspect_ratio") or "16:9") if proj.get("aspect_ratio") in ("16:9", "9:16") else "16:9",
+        resolution=str(proj.get("resolution") or "720p") if proj.get("resolution") in ("360p", "720p", "1080p", "4k") else "720p",
+        pacing_template=str(proj.get("pacing_template") or "historical_mini_doc")[:80],
+        narrator_voice=str(proj.get("narrator_voice") or "Charon")[:40],
+        narrator_style=str(proj.get("narrator_style") or "Warm, clear documentary storyteller")[:240],
+        intake_questions=list(proj.get("intake_questions") or []),
+        source_script=str(proj.get("source_script") or "")[:30000],
+        script_filename=str(proj.get("script_filename") or "")[:120],
+        owner_email=clean_owner,
+        is_example=False,
+    )
+    new_pid = new_project["id"]
+
+    # 1. Copy every referenced media blob in parallel under fresh UUID filenames
+    storage = get_media_storage()
+    items_to_copy: list[tuple[str, str, str, str]] = []
+    for old_mid in sorted(media_ids):
+        rec = db.get_media_file(old_mid)
+        if not rec:
+            continue
+        stored = rec["stored_filename"]
+        if not SAFE_MEDIA_FILENAME_RE.match(stored):
+            continue
+        ext = os.path.splitext(stored)[1].lower()
+        mime_type = rec.get("mime_type") or "application/octet-stream"
+        items_to_copy.append((old_mid, stored, ext, mime_type))
+
+    def _copy_one(item: tuple[str, str, str, str]) -> tuple[str, Optional[str], str, int]:
+        old_mid, stored, ext, mime_type = item
+        try:
+            if hasattr(storage, "copy_object"):
+                new_stored, byte_size = storage.copy_object(stored, ext, mime_type=mime_type)
+            else:
+                raw = storage.get_bytes(stored)
+                new_stored = storage.put_bytes(raw, ext, mime_type=mime_type)
+                byte_size = len(raw)
+            return old_mid, new_stored, mime_type, byte_size
+        except FileNotFoundError:
+            logger.warning("Skipping missing media file %s while duplicating project %s", stored, source_project_id)
+            return old_mid, None, mime_type, 0
+
+    media_id_map: dict[str, str] = {}
+    if items_to_copy:
+        with ThreadPoolExecutor(max_workers=min(8, len(items_to_copy))) as pool:
+            for old_mid, new_stored, mime_type, byte_size in pool.map(_copy_one, items_to_copy):
+                if new_stored:
+                    created_m = db.create_media_file(new_pid, new_stored, mime_type, byte_size)
+                    media_id_map[old_mid] = created_m["id"]
+
+    def _remap_mid(old_val: Any) -> Optional[str]:
+        if not old_val:
+            return None
+        return media_id_map.get(str(old_val))
+
+    # 2. Clone assets
+    asset_id_map: dict[str, str] = {}
+    view_group_id_map: dict[str, str] = {}
+    for a in assets:
+        vgroup = json.loads(json.dumps(a.get("view_group") or {}))
+        if isinstance(vgroup, dict) and vgroup.get("group_id"):
+            old_gid = str(vgroup["group_id"])
+            if old_gid not in view_group_id_map:
+                view_group_id_map[old_gid] = f"vg_{uuid.uuid4().hex[:12]}"
+            vgroup["group_id"] = view_group_id_map[old_gid]
+        created_a = db.create_asset(
+            project_id=new_pid,
+            kind=str(a.get("kind") or "prop"),
+            name=str(a.get("name") or "Asset")[:120],
+            description=str(a.get("description") or "")[:1200],
+            visual_prompt=str(a.get("visual_prompt") or "")[:3000],
+            view_group=vgroup if isinstance(vgroup, dict) else {},
+        )
+        cprof = json.loads(json.dumps(a.get("character_profile") or {}))
+        if isinstance(cprof, dict):
+            for mk in ("portrait_media_id", "full_body_media_id", "character_video_media_id", "voice_preview_media_id"):
+                if mk in cprof:
+                    cprof[mk] = _remap_mid(cprof.get(mk))
+        db.update_asset(
+            created_a["id"],
+            media_id=_remap_mid(a.get("media_id")),
+            qa_status=str(a.get("qa_status") or "pending")[:20],
+            qa_report_json=json.dumps(a.get("qa_report") or {}),
+            character_profile_json=json.dumps(cprof if isinstance(cprof, dict) else {}),
+            view_group_json=json.dumps(vgroup if isinstance(vgroup, dict) else {}),
+            approved=1 if a.get("approved") else 0,
+            version=max(0, int(a.get("version") or 0)),
+        )
+        asset_id_map[str(a["id"])] = created_a["id"]
+
+    # 3. Clone style_config with remapped media IDs
+    style_cfg = json.loads(json.dumps(proj.get("style_config") or {}))
+    for pillar in ("visual", "temporal", "audio", "music"):
+        p_cfg = style_cfg.get(pillar)
+        if isinstance(p_cfg, dict):
+            if "media_id" in p_cfg:
+                p_cfg["media_id"] = _remap_mid(p_cfg.get("media_id"))
+            if "keyframe_media_id" in p_cfg:
+                p_cfg["keyframe_media_id"] = _remap_mid(p_cfg.get("keyframe_media_id"))
+
+    # 4. Clone story_scenes
+    story_scene_id_map: dict[str, str] = {}
+    for ss_idx, ss in enumerate(story_scenes, start=1):
+        old_loc = str(ss.get("location_asset_id") or "")
+        created_ss = db.create_story_scene(
+            project_id=new_pid,
+            scene_number=int(ss.get("scene_number") or ss_idx),
+            title=str(ss.get("title") or f"Scene {ss_idx}")[:160],
+            location_asset_id=asset_id_map.get(old_loc) if old_loc else None,
+            blocking_notes=str(ss.get("blocking_notes") or "")[:1200],
+            lighting_state=str(ss.get("lighting_state") or "")[:400],
+            master_plate_media_id=_remap_mid(ss.get("master_plate_media_id")),
+        )
+        story_scene_id_map[str(ss["id"])] = created_ss["id"]
+
+    # 5. Clone shots
+    scene_id_map: dict[str, str] = {}
+    for idx, sc in enumerate(scenes, start=1):
+        remapped_aids = [
+            asset_id_map[str(aid)]
+            for aid in (sc.get("asset_ids") or [])
+            if str(aid) in asset_id_map
+        ]
+        created_sc = db.create_scene(
+            project_id=new_pid,
+            scene_index=int(sc.get("scene_index") or idx),
+            title=str(sc.get("title") or f"Scene {idx}")[:160],
+            beat_summary=str(sc.get("beat_summary") or "")[:1000],
+            narration_text=str(sc.get("narration_text") or "")[:1200],
+            on_screen_text=str(sc.get("on_screen_text") or "")[:80],
+            action_prompt=str(sc.get("action_prompt") or "")[:3000],
+            audio_prompt=str(sc.get("audio_prompt") or "")[:1000],
+            asset_ids=remapped_aids,
+            duration_sec=max(3, min(15, int(sc.get("duration_sec") or 10))),
+        )
+        scene_id_map[str(sc["id"])] = created_sc["id"]
+        old_ssid = str(sc.get("story_scene_id") or "")
+        db.update_scene(
+            created_sc["id"],
+            narration_delivery=str(sc.get("narration_delivery") or "")[:280],
+            compiled_prompt=str(sc.get("compiled_prompt") or ""),
+            tts_media_id=_remap_mid(sc.get("tts_media_id")),
+            tts_duration_sec=sc.get("tts_duration_sec"),
+            video_media_id=_remap_mid(sc.get("video_media_id")),
+            omni_interaction_id=None,
+            status=str(sc.get("status") or "draft")[:20],
+            qa_notes=str(sc.get("qa_notes") or "")[:1000],
+            qa_report_json=json.dumps(sc.get("qa_report") or {}),
+            continuity_frame_media_id=_remap_mid(sc.get("continuity_frame_media_id")),
+            audio_mode=str(sc.get("audio_mode") or "auto"),
+            music_source=str(sc.get("music_source") or "film_score"),
+            music_prompt=str(sc.get("music_prompt") or "")[:1200],
+            music_media_id=_remap_mid(sc.get("music_media_id")),
+            music_duration_sec=sc.get("music_duration_sec"),
+            music_offset_sec=float(sc.get("music_offset_sec") if sc.get("music_offset_sec") is not None else -1.0),
+            music_gain_db=float(sc.get("music_gain_db") or 0.0),
+            video_audio_gain_db=float(sc.get("video_audio_gain_db") or 0.0),
+            story_scene_id=story_scene_id_map.get(old_ssid) if old_ssid else None,
+            shot_index_in_scene=max(1, int(sc.get("shot_index_in_scene") or 1)),
+            continuity_mode=str(sc.get("continuity_mode") or "auto"),
+            anchor_frame_media_id=_remap_mid(sc.get("anchor_frame_media_id")),
+            anchor_timestamp_sec=sc.get("anchor_timestamp_sec"),
+        )
+
+    # 6. Clone project-scoped rules
+    for r in project_rules:
+        db.create_rule(
+            category=str(r.get("category") or "action"),
+            symptom=str(r.get("symptom") or "")[:300],
+            rule_instruction=str(r.get("rule_instruction") or "")[:1000],
+            scope="project",
+            project_id=new_pid,
+            owner_email=clean_owner,
+        )
+
+    # 7. Finalize project pointers
+    old_sk = str(proj.get("style_key_asset_id") or "")
+    final_vid = _remap_mid(proj.get("final_video_media_id"))
+    final_srt = _remap_mid(proj.get("final_srt_media_id"))
+    cont_rep = json.loads(json.dumps(proj.get("continuity_report") or {}))
+    if isinstance(cont_rep, dict) and cont_rep:
+        if isinstance(cont_rep.get("audited_video_ids"), dict):
+            cont_rep["audited_video_ids"] = {
+                scene_id_map.get(str(sid), str(sid)): _remap_mid(vid)
+                for sid, vid in cont_rep["audited_video_ids"].items()
+                if str(sid) in scene_id_map
+            }
+    cloned_project = db.update_project_fields(
+        new_pid,
+        intake_answers_json=json.dumps(proj.get("intake_answers") or {}),
+        style_guide_json=json.dumps(proj.get("style_guide") or {}),
+        style_config_json=json.dumps(style_cfg),
+        style_key_asset_id=asset_id_map.get(old_sk),
+        final_video_media_id=final_vid,
+        final_srt_media_id=final_srt,
+        continuity_report_json=json.dumps(cont_rep if isinstance(cont_rep, dict) else {}),
+        status=str(proj.get("status") or ("assembled" if final_vid else "scenes"))[:30],
+    )
+    return {
+        "project": cloned_project,
+        "assets_cloned": len(asset_id_map),
+        "scenes_cloned": len(scenes),
+        "media_cloned": len(media_id_map),
+    }

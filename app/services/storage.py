@@ -285,6 +285,20 @@ class LocalMediaStorage:
         if path.exists():
             path.unlink()
 
+    def copy_object(self, stored_filename: str, ext: str, mime_type: str = "application/octet-stream") -> tuple[str, int]:
+        src = resolve_safe_media_path(stored_filename, media_root=self.root)
+        if not src.exists():
+            raise FileNotFoundError("Media file missing from local storage.")
+        new_name = _generate_uuid_filename(ext)
+        self.root.mkdir(parents=True, exist_ok=True)
+        dst = resolve_safe_media_path(new_name, media_root=self.root)
+        shutil.copyfile(src, dst)
+        try:
+            os.chmod(dst, 0o600)
+        except OSError:
+            pass
+        return new_name, int(dst.stat().st_size)
+
     @contextmanager
     def local_copy(self, stored_filename: str) -> Iterator[Path]:
         path = resolve_safe_media_path(stored_filename, media_root=self.root)
@@ -424,6 +438,25 @@ class GCSMediaStorage:
         except Exception as exc:
             if not self._is_not_found(exc):
                 raise
+
+    def copy_object(self, stored_filename: str, ext: str, mime_type: str = "application/octet-stream") -> tuple[str, int]:
+        """Server-side copy inside GCS bucket (avoids downloading/re-uploading multi-MB MP4s)."""
+        clean_src = _validate_stored_filename(stored_filename)
+        new_name = _generate_uuid_filename(ext)
+        bucket = self._get_bucket()
+        src_blob = bucket.blob(self._blob_name(clean_src))
+        dst_blob_name = self._blob_name(new_name)
+        try:
+            copied = bucket.copy_blob(src_blob, bucket, new_name=dst_blob_name, timeout=GCS_BACKUP_TIMEOUT_SEC)
+            size = int(getattr(copied, "size", 0) or 0)
+            if size <= 0:
+                copied.reload(timeout=30)
+                size = int(copied.size or 0)
+            return new_name, size
+        except Exception as exc:
+            if self._is_not_found(exc):
+                raise FileNotFoundError("Media object missing from GCS bucket.") from exc
+            raise
 
     def _backup_blob_name(self, backup_id: str) -> str:
         clean = validate_backup_id(backup_id)

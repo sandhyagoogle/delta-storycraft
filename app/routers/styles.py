@@ -14,6 +14,7 @@ from app.security import (
     SessionRecord,
     rate_limiter,
     require_authenticated_session,
+    require_project_write,
     validate_uuid,
 )
 from app.services.jobs import job_manager
@@ -27,7 +28,11 @@ from app.services.style_studio import (
     upload_style_reference,
 )
 
-router = APIRouter(prefix="/api/projects/{project_id}/styles", tags=["styles"])
+router = APIRouter(
+    prefix="/api/projects/{project_id}/styles",
+    tags=["styles"],
+    dependencies=[Depends(require_project_write)],
+)
 
 
 @router.post("/suggest")

@@ -10,7 +10,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.db import db
 from app.models import ApplyContinuityFeedbackRequest, AssembleFilmRequest
-from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
+from app.security import (
+    SessionRecord,
+    rate_limiter,
+    require_authenticated_session,
+    require_project_access,
+    validate_uuid,
+)
 from app.services.assembler import assemble_project_film, build_project_audio_stems_zip_bytes
 from app.services.jobs import job_manager
 from app.services.scene_studio import (
@@ -27,13 +33,11 @@ router = APIRouter(prefix="/api/projects/{project_id}", tags=["assembly"])
 async def trigger_continuity_audit(
     project_id: str,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Audit cross-scene continuity (Scene N end frame -> Scene N+1 opening) before final film stitching."""
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
-    if not db.get_project(project_id):
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=True)
     report = await asyncio.to_thread(run_project_continuity_audit, project_id)
     return {"continuity_report": report}
 
@@ -43,13 +47,11 @@ async def trigger_apply_continuity_feedback(
     project_id: str,
     request: Request,
     body: Optional[ApplyContinuityFeedbackRequest] = None,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Apply Continuity Audit feedback to affected scenes, optionally re-render in timeline order, and auto re-audit."""
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
-    if not db.get_project(project_id):
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=True)
 
     req = body or ApplyContinuityFeedbackRequest()
     try:
@@ -186,13 +188,10 @@ async def trigger_assemble_film(
     project_id: str,
     body: AssembleFilmRequest,
     request: Request,
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
-    project = db.get_project(project_id)
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=True)
 
     scenes = [s for s in db.list_scenes(project_id) if s.get("video_media_id")]
     if not scenes:
@@ -230,14 +229,11 @@ async def export_project_audio_stems(
     music_gain_db: float = Query(default=0.0, ge=-24.0, le=6.0),
     music_duck_db: float = Query(default=-17.0, ge=-32.0, le=0.0),
     crossfade_sec: float = Query(default=0.25, ge=0.0, le=1.0),
-    _session: SessionRecord = Depends(require_authenticated_session),
+    session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Download time-aligned 48 kHz WAV audio stems (.zip) for Premiere / DaVinci Resolve / CapCut."""
-    validate_uuid(project_id, "project_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
-    project = db.get_project(project_id)
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found.")
+    require_project_access(project_id, session, write=False)
 
     try:
         zip_bytes, filename = await asyncio.to_thread(

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import hmac
 import hashlib
 import io
+import json
 import logging
 import os
 import re
@@ -16,14 +18,15 @@ import uuid
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
-from fastapi import HTTPException, Request, Response
+from fastapi import Depends, HTTPException, Request, Response
 import av
 from PIL import Image, UnidentifiedImageError
 
 from app.config import (
     ALLOWED_IMAGE_MIME_EXT,
+    DEFAULT_OWNER_EMAIL,
     MAX_AUDIO_UPLOAD_BYTES,
     MAX_MUSIC_TRACK_SEC,
     MAX_MUSIC_UPLOAD_BYTES,
@@ -79,6 +82,201 @@ class SessionRecord:
     created_at: float
     last_seen_at: float
     authenticated: bool = True
+    user_email: str = DEFAULT_OWNER_EMAIL
+    user_sub: str = ""
+
+
+IAP_CERTS_URL = "https://www.gstatic.com/iap/verify/public_key-jwk"
+IAP_ISSUER = "https://cloud.google.com/iap"
+_IAP_CACHE_LOCK = threading.Lock()
+_IAP_VERIFIED_CACHE: dict[str, tuple[str, str, float]] = {}
+_IAP_TRANSPORT_REQUEST: Any = None
+
+
+def normalize_user_email(email: Optional[str]) -> str:
+    raw = (email or "").strip().lower()
+    if raw.startswith("accounts.google.com:"):
+        raw = raw.split(":", 1)[1].strip().lower()
+    return raw
+
+
+def mask_email_for_ui(email: Optional[str]) -> str:
+    """Return a PII-masked representation of an email address for UI labels (e.g. 'sa***l@google.com')."""
+    clean = normalize_user_email(email)
+    if "@" not in clean:
+        return "Studio User"
+    local, domain = clean.split("@", 1)
+    if len(local) <= 2:
+        masked_local = f"{local[:1]}***"
+    elif len(local) <= 4:
+        masked_local = f"{local[:1]}***{local[-1:]}"
+    else:
+        masked_local = f"{local[:2]}***{local[-1:]}"
+    return f"{masked_local}@{domain}"
+
+
+def _decode_jwt_header_alg(jwt_token: str) -> str:
+    parts = (jwt_token or "").split(".")
+    if len(parts) != 3 or not parts[0]:
+        raise ValueError("Malformed JWT assertion.")
+    padded = parts[0] + "=" * ((4 - len(parts[0]) % 4) % 4)
+    try:
+        hdr = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+    except Exception as exc:
+        raise ValueError("Malformed JWT header.") from exc
+    if not isinstance(hdr, dict):
+        raise ValueError("Invalid JWT header.")
+    return str(hdr.get("alg") or "")
+
+
+def verify_iap_jwt_assertion(jwt_token: str, expected_audience: str) -> tuple[str, str]:
+    """Cryptographically verify a Google Cloud IAP ES256 JWT assertion.
+
+    Enforces hardcoded ES256 algorithm (rejects 'none', HS256, RS256), issuer 'https://cloud.google.com/iap',
+    expected Cloud Run IAP audience, and expiration with 30s clock skew. Returns `(email, sub)`.
+    """
+    token = (jwt_token or "").strip()
+    if not token or not expected_audience:
+        raise ValueError("Missing IAP JWT assertion or audience.")
+
+    # Hardcode expected algorithm BEFORE verification (never accept 'none' or arbitrary alg)
+    alg = _decode_jwt_header_alg(token)
+    if alg != "ES256":
+        raise ValueError("Unsupported IAP JWT signing algorithm.")
+
+    cache_key = hashlib.sha256(f"{expected_audience}:{token}".encode("utf-8")).hexdigest()
+    now = time.time()
+    with _IAP_CACHE_LOCK:
+        cached = _IAP_VERIFIED_CACHE.get(cache_key)
+        if cached and cached[2] > now:
+            return cached[0], cached[1]
+
+    global _IAP_TRANSPORT_REQUEST
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token
+
+    if _IAP_TRANSPORT_REQUEST is None:
+        _IAP_TRANSPORT_REQUEST = google_requests.Request()
+
+    claims = id_token.verify_token(
+        token,
+        _IAP_TRANSPORT_REQUEST,
+        audience=expected_audience,
+        certs_url=IAP_CERTS_URL,
+        clock_skew_in_seconds=30,
+    )
+    if str(claims.get("iss") or "") != IAP_ISSUER:
+        raise ValueError("Invalid IAP JWT issuer.")
+    email = normalize_user_email(claims.get("email"))
+    sub = str(claims.get("sub") or "").strip()
+    if not email or "@" not in email:
+        raise ValueError("IAP JWT assertion missing valid email claim.")
+
+    exp_ts = float(claims.get("exp") or (now + 60))
+    cache_until = min(exp_ts - 5.0, now + 120.0)
+    if cache_until > now:
+        with _IAP_CACHE_LOCK:
+            if len(_IAP_VERIFIED_CACHE) > 512:
+                _IAP_VERIFIED_CACHE.clear()
+            _IAP_VERIFIED_CACHE[cache_key] = (email, sub, cache_until)
+    return email, sub
+
+
+def resolve_request_user_identity(request: Request) -> tuple[str, str]:
+    """Resolve authenticated `(user_email, user_sub)` server-side from verified IAP JWT or local dev settings.
+
+    Fails closed (401) whenever IAP_AUDIENCE is configured and the cryptographic assertion is missing/invalid.
+    """
+    settings = get_settings()
+    if settings.iap_required and settings.iap_audience:
+        assertion = request.headers.get("x-goog-iap-jwt-assertion", "").strip()
+        if not assertion:
+            raise HTTPException(
+                status_code=401,
+                detail="Google Cloud IAP authentication required. Sign in with your Google account.",
+            )
+        try:
+            return verify_iap_jwt_assertion(assertion, settings.iap_audience)
+        except Exception as exc:
+            logger.warning("IAP JWT verification failed: %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or expired Google Cloud IAP identity assertion. Reload to sign in again.",
+            )
+    return normalize_user_email(settings.local_user_email) or DEFAULT_OWNER_EMAIL, "local"
+
+
+def is_studio_admin(session: SessionRecord) -> bool:
+    admin_email = normalize_user_email(get_settings().studio_admin_email)
+    return bool(admin_email) and normalize_user_email(session.user_email) == admin_email
+
+
+def can_read_project(project: Optional[dict[str, Any]], session: SessionRecord) -> bool:
+    if not project:
+        return False
+    if bool(project.get("is_example")):
+        return True
+    owner = normalize_user_email(project.get("owner_email"))
+    return bool(owner) and owner == normalize_user_email(session.user_email)
+
+
+def can_write_project(project: Optional[dict[str, Any]], session: SessionRecord) -> bool:
+    if not project:
+        return False
+    owner = normalize_user_email(project.get("owner_email"))
+    return bool(owner) and owner == normalize_user_email(session.user_email)
+
+
+def annotate_project_for_session(project: dict[str, Any], session: SessionRecord) -> dict[str, Any]:
+    """Attach permission flags for the active user and strip raw owner_email PII from API responses."""
+    out = dict(project)
+    is_owner = can_write_project(project, session)
+    is_example = bool(project.get("is_example"))
+    out.pop("owner_email", None)
+    out["is_owner"] = is_owner
+    out["can_edit"] = is_owner
+    out["is_example"] = is_example
+    return out
+
+
+def require_project_access(
+    project_id: str,
+    session: SessionRecord,
+    *,
+    write: bool = False,
+) -> dict[str, Any]:
+    """Validate project UUID and enforce strict per-user ownership (or read-only shared example access)."""
+    from app.db import db
+
+    validate_uuid(project_id, "project_id")
+    project = db.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if can_write_project(project, session):
+        return project
+    if bool(project.get("is_example")):
+        if write:
+            raise HTTPException(
+                status_code=403,
+                detail="Shared example films are read-only. Click 'Duplicate to My Films' to create your own editable copy.",
+            )
+        return project
+    # Return 404 (never confirm existence of another user's private project)
+    raise HTTPException(status_code=404, detail="Project not found.")
+
+
+def require_media_access(media_id: str, session: SessionRecord) -> dict[str, Any]:
+    """Validate media UUID and enforce ownership/shared-example authorization on the parent project."""
+    from app.db import db
+
+    validate_uuid(media_id, "media_id")
+    media = db.get_media_file(media_id)
+    if not media:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    project = db.get_project(media.get("project_id") or "")
+    if not can_read_project(project, session):
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    return media
 
 
 _SCRYPT_N = 16384
@@ -208,27 +406,42 @@ class SessionStore:
             return None
         return session_id
 
-    def create(self, *, authenticated: bool = True) -> tuple[SessionRecord, str]:
+    def create(
+        self,
+        *,
+        authenticated: bool = True,
+        user_email: str = DEFAULT_OWNER_EMAIL,
+        user_sub: str = "",
+    ) -> tuple[SessionRecord, str]:
         now = time.time()
         sid = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32)
+        clean_email = normalize_user_email(user_email) or DEFAULT_OWNER_EMAIL
         rec = SessionRecord(
             session_id=sid,
             csrf_token=csrf,
             created_at=now,
             last_seen_at=now,
             authenticated=authenticated,
+            user_email=clean_email,
+            user_sub=user_sub or "",
         )
         with self._lock:
             self._purge_expired_locked(now)
             self._sessions[sid] = rec
         return rec, self._sign(sid)
 
-    def rotate_to_authenticated(self, old_cookie_val: Optional[str]) -> tuple[SessionRecord, str]:
+    def rotate_to_authenticated(
+        self,
+        old_cookie_val: Optional[str],
+        *,
+        user_email: str = DEFAULT_OWNER_EMAIL,
+        user_sub: str = "",
+    ) -> tuple[SessionRecord, str]:
         """Invalidate any pre-auth session ID and mint a fresh authenticated session ID + CSRF token."""
         if old_cookie_val:
             self.invalidate(old_cookie_val)
-        return self.create(authenticated=True)
+        return self.create(authenticated=True, user_email=user_email, user_sub=user_sub)
 
     def get_valid(self, cookie_val: Optional[str]) -> Optional[SessionRecord]:
         if not cookie_val:
@@ -255,6 +468,18 @@ class SessionStore:
             return
         with self._lock:
             self._sessions.pop(sid, None)
+
+    def invalidate_user_sessions(self, user_email: str) -> None:
+        """Invalidate all active sessions belonging to a single user without affecting other users."""
+        target = normalize_user_email(user_email)
+        if not target:
+            return
+        with self._lock:
+            to_remove = [
+                sid for sid, rec in self._sessions.items() if normalize_user_email(rec.user_email) == target
+            ]
+            for sid in to_remove:
+                self._sessions.pop(sid, None)
 
     def invalidate_all(self) -> None:
         with self._lock:
@@ -316,17 +541,45 @@ def require_csrf_session(request: Request) -> SessionRecord:
 
 
 def require_authenticated_session(request: Request) -> SessionRecord:
-    """Enforce valid authenticated server-side session on API endpoints, plus CSRF token on POST."""
+    """Enforce valid authenticated server-side session + IAP identity consistency + CSRF token on POST."""
+    settings = get_settings()
+    iap_email: Optional[str] = None
+    if settings.iap_required:
+        iap_email, _ = resolve_request_user_identity(request)
+
     cookie_val = request.cookies.get(get_session_cookie_name())
     rec = session_store.get_valid(cookie_val)
     if rec is None or not rec.authenticated:
         raise HTTPException(status_code=401, detail="Authentication required. Sign in to unlock StoryCraft.")
+
+    if iap_email and normalize_user_email(rec.user_email) != iap_email:
+        session_store.invalidate(cookie_val)
+        raise HTTPException(
+            status_code=401,
+            detail="Signed-in Google account changed. Reload the page to refresh your StoryCraft session.",
+        )
 
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         provided_csrf = request.headers.get("x-csrf-token", "")
         if not provided_csrf or not hmac.compare_digest(provided_csrf, rec.csrf_token):
             raise HTTPException(status_code=403, detail="Invalid or missing CSRF token.")
     return rec
+
+
+def require_project_read(
+    project_id: str,
+    session: SessionRecord = Depends(require_authenticated_session),
+) -> dict[str, Any]:
+    """FastAPI dependency enforcing read access (owner or shared example) on a project-scoped router/route."""
+    return require_project_access(project_id, session, write=False)
+
+
+def require_project_write(
+    project_id: str,
+    session: SessionRecord = Depends(require_authenticated_session),
+) -> dict[str, Any]:
+    """FastAPI dependency enforcing owner write access (blocking other users & read-only examples) on a project router."""
+    return require_project_access(project_id, session, write=True)
 
 
 class SlidingWindowRateLimiter:

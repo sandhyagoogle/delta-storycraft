@@ -174,8 +174,9 @@ async function bootAuthenticatedStudio() {
   }
   renderModeDot();
   await loadProjects();
-  if (state.projects.length > 0) {
-    await selectProject(state.projects[0].id);
+  const personalFilms = state.projects.filter((p) => p.is_owner && !p.is_example);
+  if (personalFilms.length > 0) {
+    await selectProject(personalFilms[0].id);
   } else {
     state.creatingNew = true;
     renderAll();
@@ -307,14 +308,37 @@ function renderModeDot() {
   clear(slot);
   const isMock = Boolean(state.session && state.session.mock_mode);
   const gcp = (state.session && state.session.gcp) || {};
+  const user = (state.session && state.session.user) || null;
   const label = isMock
     ? "Dry-Run Mode"
     : gcp.project_id
     ? `GCP: ${gcp.project_id}`
     : "Live Gemini API";
 
-  slot.appendChild(el("span", { className: isMock ? "status-dot mock" : "status-dot live" }));
-  slot.appendChild(el("span", { text: label }));
+  if (user && user.masked_email) {
+    slot.appendChild(
+      el(
+        "div",
+        {
+          className: "sidebar-user-pill",
+          title:
+            user.auth_provider === "iap"
+              ? "Signed in via Google Cloud IAP — only you can see your private films."
+              : "Active studio account — your films are isolated to your account.",
+        },
+        el("span", { className: "badge badge-accent", text: user.auth_provider === "iap" ? "Google" : "User" }),
+        el("span", { className: "sidebar-user-email", text: user.masked_email })
+      )
+    );
+  }
+  slot.appendChild(
+    el(
+      "div",
+      { className: "mode-dot-row" },
+      el("span", { className: isMock ? "status-dot mock" : "status-dot live" }),
+      el("span", { text: label })
+    )
+  );
 }
 
 async function loadProjects() {
@@ -1103,54 +1127,108 @@ function renderAll() {
   renderWorkspace();
 }
 
+async function duplicateProjectToMyFilms(project, btnEl = null) {
+  if (!project || !project.id) return;
+  const prevText = btnEl ? btnEl.textContent : "";
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "Copying to Your Films…";
+  }
+  try {
+    const res = await apiPost(`/api/projects/${project.id}/duplicate`, {});
+    await loadProjects();
+    if (res && res.project && res.project.id) {
+      await selectProject(res.project.id);
+      showToast(`Created your own editable copy: "${res.project.title}"`);
+    } else {
+      showToast("Duplicated film to Your Films.");
+    }
+  } catch (err) {
+    showToast(err.message || "Could not duplicate film.", true);
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = prevText;
+    }
+  }
+}
+
 function renderProjectList() {
   const list = document.getElementById("project-list");
   clear(list);
-  if (!state.projects.length) {
-    list.appendChild(el("div", { className: "project-item-meta", text: "No films yet" }));
-    return;
-  }
-  for (const p of state.projects) {
+
+  const personalFilms = state.projects.filter((p) => p.is_owner && !p.is_example);
+  const exampleFilms = state.projects.filter((p) => p.is_example);
+
+  const renderItem = (p, isExampleRow) => {
     const active = p.id === state.activeProjectId && !state.creatingNew;
-    list.appendChild(
+    const canDelete = Boolean(p.can_edit);
+    return el(
+      "div",
+      {
+        className: active ? "project-item active" : "project-item",
+        onClick: () => selectProject(p.id),
+      },
       el(
         "div",
-        {
-          className: active ? "project-item active" : "project-item",
-          onClick: () => selectProject(p.id),
-        },
+        { className: "flex-truncate" },
         el(
           "div",
-          { className: "flex-truncate" },
-          el("div", { className: "project-item-title", text: p.title }),
-          el("div", { className: "project-item-meta", text: `${p.aspect_ratio} • ${p.target_duration_sec}s` })
+          { className: "project-item-title-row" },
+          el("span", { className: "project-item-title", text: p.title }),
+          isExampleRow ? el("span", { className: "example-mini-pill", text: "Example" }) : null
         ),
-        el("button", {
-          type: "button",
-          className: "project-delete-btn",
-          text: "×",
-          title: "Delete film",
-          onClick: async (e) => {
-            e.stopPropagation();
-            const ok = await confirmDialog("Delete Film", `Delete "${p.title}" and all its media?`, "Delete");
-            if (!ok) return;
-            await apiPost(`/api/projects/${p.id}/delete`, {});
-            showToast("Film deleted");
-            if (state.activeProjectId === p.id) {
-              state.activeProjectId = null;
-              state.workspace = null;
-              state.creatingNew = true;
-            }
-            await loadProjects();
-            if (!state.activeProjectId && state.projects.length) {
-              await selectProject(state.projects[0].id);
-            } else {
-              renderAll();
-            }
-          },
-        })
-      )
+        el("div", { className: "project-item-meta", text: `${p.aspect_ratio} • ${p.target_duration_sec}s` })
+      ),
+      canDelete
+        ? el("button", {
+            type: "button",
+            className: "project-delete-btn",
+            text: "×",
+            title: "Delete film",
+            onClick: async (e) => {
+              e.stopPropagation();
+              const ok = await confirmDialog("Delete Film", `Delete "${p.title}" and all its media?`, "Delete");
+              if (!ok) return;
+              await apiPost(`/api/projects/${p.id}/delete`, {});
+              showToast("Film deleted");
+              if (state.activeProjectId === p.id) {
+                state.activeProjectId = null;
+                state.workspace = null;
+                state.creatingNew = true;
+              }
+              await loadProjects();
+              const nextPersonal = state.projects.filter((x) => x.is_owner && !x.is_example);
+              if (!state.activeProjectId && nextPersonal.length) {
+                await selectProject(nextPersonal[0].id);
+              } else {
+                renderAll();
+              }
+            },
+          })
+        : null
     );
+  };
+
+  if (!personalFilms.length) {
+    list.appendChild(
+      el("div", {
+        className: "project-list-empty",
+        text: "No films yet — click + New Film or explore an example below.",
+      })
+    );
+  } else {
+    for (const p of personalFilms) {
+      list.appendChild(renderItem(p, false));
+    }
+  }
+
+  if (exampleFilms.length) {
+    list.appendChild(
+      el("div", { className: "sidebar-section-label sidebar-examples-heading", text: "Example Films" })
+    );
+    for (const p of exampleFilms) {
+      list.appendChild(renderItem(p, true));
+    }
   }
 }
 
@@ -1203,21 +1281,42 @@ function renderTopbar() {
   topbar.classList.remove("hidden");
 
   const { project, assets, scenes } = state.workspace;
+  const canEdit = project.can_edit !== false;
   titleBar.appendChild(el("h2", { className: "project-heading", text: project.title }));
-  const isSaving = isSaveFilmRunning();
-  const isSaved = !isSaving && isFilmSavedCurrent();
-  const saveWhere = getSavedVaultLabel();
-  const saveTopBtn = el("button", {
-    type: "button",
-    className: isSaved ? "btn btn-saved btn-sm" : "btn btn-secondary btn-sm",
-    text: isSaving ? "Saving…" : isSaved ? "✓ Saved" : "Save Film",
-    disabled: isSaving || isSaved,
-    title: isSaved
-      ? `All current film changes are saved in ${saveWhere}. Changes back to Save Film automatically when you edit or generate new content.`
-      : "Save complete recoverable backup (all styles, cast, clips, voiceover & final MP4)",
-    onClick: () => triggerSaveFilmBackup(project.id),
-  });
-  titleBar.appendChild(saveTopBtn);
+  if (project.is_example) {
+    titleBar.appendChild(
+      el("span", {
+        className: "badge badge-accent",
+        text: canEdit ? "Shared Example" : "Example Showcase (Read-Only)",
+      })
+    );
+  }
+  if (canEdit) {
+    const isSaving = isSaveFilmRunning();
+    const isSaved = !isSaving && isFilmSavedCurrent();
+    const saveWhere = getSavedVaultLabel();
+    const saveTopBtn = el("button", {
+      type: "button",
+      className: isSaved ? "btn btn-saved btn-sm" : "btn btn-secondary btn-sm",
+      text: isSaving ? "Saving…" : isSaved ? "✓ Saved" : "Save Film",
+      disabled: isSaving || isSaved,
+      title: isSaved
+        ? `All current film changes are saved in ${saveWhere}. Changes back to Save Film automatically when you edit or generate new content.`
+        : "Save complete recoverable backup (all styles, cast, clips, voiceover & final MP4)",
+      onClick: () => triggerSaveFilmBackup(project.id),
+    });
+    titleBar.appendChild(saveTopBtn);
+  } else {
+    titleBar.appendChild(
+      el("button", {
+        type: "button",
+        className: "btn btn-primary btn-sm",
+        text: "Duplicate to My Films",
+        title: "Create your own private editable copy of this Example Film under Your Films",
+        onClick: (e) => duplicateProjectToMyFilms(project, e.currentTarget),
+      })
+    );
+  }
 
   const styleAsset = assets.find((a) => a.kind === "style_key");
   const styleCfg = state.workspace.style_config || project.style_config || {};
@@ -1301,6 +1400,30 @@ function renderWorkspace() {
   if (state.creatingNew || !state.workspace) {
     root.appendChild(buildNewFilmHeroView());
     return;
+  }
+
+  const project = state.workspace.project || {};
+  if (project.can_edit === false) {
+    root.appendChild(
+      el(
+        "div",
+        { className: "example-readonly-banner" },
+        el(
+          "div",
+          { className: "example-readonly-copy" },
+          el("span", { className: "badge badge-accent", text: "Shared Example Film" }),
+          el("span", {
+            text: "Read-only showcase — watch the Final Film or inspect every stage, cast card, and shot prompt. Duplicate it to create your own editable copy.",
+          })
+        ),
+        el("button", {
+          type: "button",
+          className: "btn btn-primary btn-sm",
+          text: "Duplicate to My Films",
+          onClick: (e) => duplicateProjectToMyFilms(project, e.currentTarget),
+        })
+      )
+    );
   }
 
   if (state.activeStage === "stage1") {
@@ -9808,30 +9931,38 @@ async function openRulebookModal() {
             el(
               "div",
               { className: "btn-row" },
-              el("button", {
-                type: "button",
-                className: r.enabled ? "btn btn-teal btn-sm" : "btn btn-ghost btn-sm",
-                text: r.enabled ? "Active" : "Paused",
-                onClick: async () => {
-                  await apiPost(`/api/rules/${r.id}/toggle`, { enabled: !r.enabled });
-                  if (r.scope === "project" && r.project_id === state.activeProjectId) {
-                    markWorkspaceUnsavedLocally();
-                  }
-                  await openRulebookModal();
-                },
-              }),
-              el("button", {
-                type: "button",
-                className: "btn btn-ghost btn-sm",
-                text: "Remove",
-                onClick: async () => {
-                  await apiPost(`/api/rules/${r.id}/delete`, {});
-                  if (r.scope === "project" && r.project_id === state.activeProjectId) {
-                    markWorkspaceUnsavedLocally();
-                  }
-                  await openRulebookModal();
-                },
-              })
+              r.can_edit === false
+                ? el("span", {
+                    className: "badge badge-muted",
+                    text: r.enabled ? "Built-in • Active" : "Built-in • Paused",
+                    title: "Built-in studio guardrail rule (shared default)",
+                  })
+                : el("button", {
+                    type: "button",
+                    className: r.enabled ? "btn btn-teal btn-sm" : "btn btn-ghost btn-sm",
+                    text: r.enabled ? "Active" : "Paused",
+                    onClick: async () => {
+                      await apiPost(`/api/rules/${r.id}/toggle`, { enabled: !r.enabled });
+                      if (r.scope === "project" && r.project_id === state.activeProjectId) {
+                        markWorkspaceUnsavedLocally();
+                      }
+                      await openRulebookModal();
+                    },
+                  }),
+              r.can_edit === false
+                ? null
+                : el("button", {
+                    type: "button",
+                    className: "btn btn-ghost btn-sm",
+                    text: "Remove",
+                    onClick: async () => {
+                      await apiPost(`/api/rules/${r.id}/delete`, {});
+                      if (r.scope === "project" && r.project_id === state.activeProjectId) {
+                        markWorkspaceUnsavedLocally();
+                      }
+                      await openRulebookModal();
+                    },
+                  })
             )
           ),
           el("div", { className: "card-subtitle mt-12", text: r.rule_instruction })

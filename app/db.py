@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
-from app.config import DB_PATH, ensure_storage_dirs
+from app.config import DB_PATH, DEFAULT_OWNER_EMAIL, SHARED_EXAMPLE_PROJECT_IDS, ensure_storage_dirs
 from app.seed_rules import DEFAULT_FAILURE_RULES
 
 _DB_LOCK = threading.RLock()
@@ -56,6 +56,8 @@ class Database:
                     continuity_report_json TEXT NOT NULL DEFAULT '{}',
                     source_script TEXT NOT NULL DEFAULT '',
                     script_filename TEXT NOT NULL DEFAULT '',
+                    owner_email TEXT NOT NULL DEFAULT '',
+                    is_example INTEGER NOT NULL DEFAULT 0,
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL
                 );
@@ -158,6 +160,7 @@ class Database:
                     id TEXT PRIMARY KEY,
                     scope TEXT NOT NULL DEFAULT 'global',
                     project_id TEXT,
+                    owner_email TEXT NOT NULL DEFAULT '',
                     category TEXT NOT NULL,
                     symptom TEXT NOT NULL,
                     rule_instruction TEXT NOT NULL,
@@ -185,6 +188,7 @@ class Database:
                     id TEXT PRIMARY KEY,
                     project_id TEXT NOT NULL,
                     project_title TEXT NOT NULL,
+                    owner_email TEXT NOT NULL DEFAULT '',
                     label TEXT NOT NULL DEFAULT '',
                     scene_count INTEGER NOT NULL DEFAULT 0,
                     rendered_scene_count INTEGER NOT NULL DEFAULT 0,
@@ -212,6 +216,37 @@ class Database:
                 conn.execute("ALTER TABLE projects ADD COLUMN script_filename TEXT NOT NULL DEFAULT ''")
             if "continuity_report_json" not in existing_cols:
                 conn.execute("ALTER TABLE projects ADD COLUMN continuity_report_json TEXT NOT NULL DEFAULT '{}'")
+            if "owner_email" not in existing_cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''")
+            if "is_example" not in existing_cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN is_example INTEGER NOT NULL DEFAULT 0")
+
+            # Backfill legacy untagged projects to the primary studio owner & tag curated shared examples
+            conn.execute(
+                "UPDATE projects SET owner_email = ? WHERE TRIM(COALESCE(owner_email, '')) = ''",
+                (DEFAULT_OWNER_EMAIL,),
+            )
+            for ex_pid in SHARED_EXAMPLE_PROJECT_IDS:
+                conn.execute(
+                    "UPDATE projects SET is_example = 1 WHERE id = ?",
+                    (ex_pid,),
+                )
+
+            rule_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(failure_rules)").fetchall()
+            }
+            if "owner_email" not in rule_cols:
+                conn.execute("ALTER TABLE failure_rules ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''")
+
+            backup_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(project_backups)").fetchall()
+            }
+            if "owner_email" not in backup_cols:
+                conn.execute("ALTER TABLE project_backups ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''")
+            conn.execute(
+                "UPDATE project_backups SET owner_email = ? WHERE TRIM(COALESCE(owner_email, '')) = ''",
+                (DEFAULT_OWNER_EMAIL,),
+            )
 
             scene_cols = {
                 row["name"] for row in conn.execute("PRAGMA table_info(scenes)").fetchall()
@@ -334,9 +369,12 @@ class Database:
         intake_questions: list[dict[str, Any]],
         source_script: str = "",
         script_filename: str = "",
+        owner_email: str = DEFAULT_OWNER_EMAIL,
+        is_example: bool = False,
     ) -> dict[str, Any]:
         pid = str(uuid.uuid4())
         now = time.time()
+        clean_owner = (owner_email or DEFAULT_OWNER_EMAIL).strip().lower()
         with self.connect() as conn:
             conn.execute(
                 """
@@ -344,8 +382,8 @@ class Database:
                     id, title, premise, audience, target_duration_sec, aspect_ratio,
                     resolution, pacing_template, intake_questions_json, intake_answers_json,
                     style_guide_json, narrator_voice, narrator_style, status,
-                    source_script, script_filename, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    source_script, script_filename, owner_email, is_example, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     pid,
@@ -364,6 +402,8 @@ class Database:
                     "intake",
                     source_script,
                     script_filename,
+                    clean_owner,
+                    1 if is_example else 0,
                     now,
                     now,
                 ),
@@ -371,9 +411,35 @@ class Database:
             conn.commit()
         return self.get_project(pid)  # type: ignore[return-value]
 
-    def list_projects(self) -> list[dict[str, Any]]:
+    def list_projects(
+        self,
+        owner_email: Optional[str] = None,
+        *,
+        include_examples: bool = True,
+    ) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM projects ORDER BY updated_at DESC").fetchall()
+            if owner_email is not None:
+                clean_owner = owner_email.strip().lower()
+                if include_examples:
+                    rows = conn.execute(
+                        """
+                        SELECT * FROM projects
+                        WHERE LOWER(owner_email) = ? OR is_example = 1
+                        ORDER BY is_example ASC, updated_at DESC
+                        """,
+                        (clean_owner,),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """
+                        SELECT * FROM projects
+                        WHERE LOWER(owner_email) = ?
+                        ORDER BY updated_at DESC
+                        """,
+                        (clean_owner,),
+                    ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM projects ORDER BY updated_at DESC").fetchall()
         return [self._decode_project(r) for r in rows]
 
     def get_project(self, project_id: str) -> Optional[dict[str, Any]]:
@@ -403,6 +469,8 @@ class Database:
             "continuity_report_json",
             "source_script",
             "script_filename",
+            "owner_email",
+            "is_example",
         }
         updates = {k: v for k, v in fields.items() if k in allowed}
         if not updates:
@@ -429,6 +497,8 @@ class Database:
         d["style_guide"] = json.loads(d.pop("style_guide_json", "{}") or "{}")
         d["style_config"] = json.loads(d.pop("style_config_json", "{}") or "{}")
         d["continuity_report"] = json.loads(d.pop("continuity_report_json", "{}") or "{}")
+        d["owner_email"] = (d.get("owner_email") or "").strip().lower()
+        d["is_example"] = bool(d.get("is_example", 0))
         return d
 
     # ---------- Media Files ----------
@@ -811,34 +881,50 @@ class Database:
 
     # ---------- Failure Rules ----------
 
-    def list_rules(self, project_id: Optional[str] = None, only_enabled: bool = False) -> list[dict[str, Any]]:
+    def get_rule(self, rule_id: str) -> Optional[dict[str, Any]]:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM failure_rules WHERE id = ?", (rule_id,)).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["enabled"] = bool(item["enabled"])
+        return item
+
+    def list_rules(
+        self,
+        project_id: Optional[str] = None,
+        only_enabled: bool = False,
+        owner_email: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        clean_owner = (owner_email or "").strip().lower() if owner_email is not None else None
         with self.connect() as conn:
             if project_id:
-                if only_enabled:
-                    rows = conn.execute(
-                        """
+                if clean_owner is not None:
+                    sql = """
                         SELECT * FROM failure_rules
-                        WHERE (scope = 'global' OR project_id = ?) AND enabled = 1
-                        ORDER BY created_at ASC
-                        """,
-                        (project_id,),
-                    ).fetchall()
+                        WHERE (
+                            (scope = 'global' AND (owner_email = '' OR LOWER(owner_email) = ?))
+                            OR project_id = ?
+                        )
+                    """
+                    params: tuple[Any, ...] = (clean_owner, project_id)
                 else:
-                    rows = conn.execute(
-                        """
-                        SELECT * FROM failure_rules
-                        WHERE scope = 'global' OR project_id = ?
-                        ORDER BY created_at ASC
-                        """,
-                        (project_id,),
-                    ).fetchall()
+                    sql = "SELECT * FROM failure_rules WHERE (scope = 'global' OR project_id = ?)"
+                    params = (project_id,)
             else:
-                if only_enabled:
-                    rows = conn.execute(
-                        "SELECT * FROM failure_rules WHERE enabled = 1 ORDER BY created_at ASC"
-                    ).fetchall()
+                if clean_owner is not None:
+                    sql = """
+                        SELECT * FROM failure_rules
+                        WHERE scope = 'global' AND (owner_email = '' OR LOWER(owner_email) = ?)
+                    """
+                    params = (clean_owner,)
                 else:
-                    rows = conn.execute("SELECT * FROM failure_rules ORDER BY created_at ASC").fetchall()
+                    sql = "SELECT * FROM failure_rules WHERE 1=1"
+                    params = ()
+            if only_enabled:
+                sql += " AND enabled = 1"
+            sql += " ORDER BY created_at ASC"
+            rows = conn.execute(sql, params).fetchall()
         result = []
         for r in rows:
             item = dict(r)
@@ -854,16 +940,28 @@ class Database:
         scope: str = "global",
         project_id: Optional[str] = None,
         enabled: bool = True,
+        owner_email: str = "",
     ) -> dict[str, Any]:
         rid = str(uuid.uuid4())
         now = time.time()
+        clean_owner = (owner_email or "").strip().lower()
         with self.connect() as conn:
             conn.execute(
                 """
-                INSERT INTO failure_rules (id, scope, project_id, category, symptom, rule_instruction, enabled, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO failure_rules (id, scope, project_id, owner_email, category, symptom, rule_instruction, enabled, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (rid, scope, project_id if scope == "project" else None, category, symptom, rule_instruction, int(enabled), now),
+                (
+                    rid,
+                    scope,
+                    project_id if scope == "project" else None,
+                    clean_owner,
+                    category,
+                    symptom,
+                    rule_instruction,
+                    int(enabled),
+                    now,
+                ),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM failure_rules WHERE id = ?", (rid,)).fetchone()
@@ -1002,6 +1100,7 @@ class Database:
         project_id: str,
         project_title: str,
         *,
+        owner_email: str = DEFAULT_OWNER_EMAIL,
         label: str = "",
         scene_count: int = 0,
         rendered_scene_count: int = 0,
@@ -1011,18 +1110,20 @@ class Database:
         created_at: Optional[float] = None,
     ) -> dict[str, Any]:
         ts = float(created_at) if created_at is not None else time.time()
+        clean_owner = (owner_email or DEFAULT_OWNER_EMAIL).strip().lower()
         with self.connect() as conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO project_backups (
-                    id, project_id, project_title, label, scene_count, rendered_scene_count,
+                    id, project_id, project_title, owner_email, label, scene_count, rendered_scene_count,
                     has_final_video, byte_size, storage_backend, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     backup_id,
                     project_id,
                     project_title,
+                    clean_owner,
                     label,
                     int(scene_count),
                     int(rendered_scene_count),
@@ -1041,12 +1142,28 @@ class Database:
             row = conn.execute("SELECT * FROM project_backups WHERE id = ?", (backup_id,)).fetchone()
         return self._decode_backup(row) if row else None
 
-    def list_backup_records(self, project_id: Optional[str] = None, limit: int = 50) -> list[dict[str, Any]]:
+    def list_backup_records(
+        self,
+        project_id: Optional[str] = None,
+        limit: int = 50,
+        owner_email: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        clean_owner = owner_email.strip().lower() if owner_email is not None else None
         with self.connect() as conn:
-            if project_id:
+            if project_id and clean_owner is not None:
+                rows = conn.execute(
+                    "SELECT * FROM project_backups WHERE project_id = ? AND LOWER(owner_email) = ? ORDER BY created_at DESC LIMIT ?",
+                    (project_id, clean_owner, limit),
+                ).fetchall()
+            elif project_id:
                 rows = conn.execute(
                     "SELECT * FROM project_backups WHERE project_id = ? ORDER BY created_at DESC LIMIT ?",
                     (project_id, limit),
+                ).fetchall()
+            elif clean_owner is not None:
+                rows = conn.execute(
+                    "SELECT * FROM project_backups WHERE LOWER(owner_email) = ? ORDER BY created_at DESC LIMIT ?",
+                    (clean_owner, limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
