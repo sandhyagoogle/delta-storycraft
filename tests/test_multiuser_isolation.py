@@ -297,3 +297,66 @@ def test_per_user_isolation_shared_examples_and_duplicate_flow(isolated_multiuse
         assert alice.post("/api/auth/logout", headers=a_post2, json={}).status_code == 200
         assert alice.get("/api/projects", headers=a_hdr).status_code == 401
         assert bob.get("/api/projects", headers=b_hdr).status_code == 200
+
+
+def test_real_cryptographic_es256_iap_jwt_verification_without_pyjwt(monkeypatch: pytest.MonkeyPatch):
+    """End-to-end cryptographic test verifying a real EC P-256 ES256 IAP JWT via PEM certs without PyJWT."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from google.auth import jwt as google_jwt
+    from google.auth.crypt import es256
+    from google.oauth2 import id_token
+    import app.security as sec_mod
+
+    assert sec_mod.IAP_CERTS_URL == "https://www.gstatic.com/iap/verify/public_key"
+
+    priv = ec.generate_private_key(ec.SECP256R1())
+    priv_pem = priv.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    pub_pem = priv.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("ascii")
+
+    aud = "/projects/182882668485/locations/us-central1/services/storycraft"
+    now = int(time.time())
+    signer = es256.ES256Signer.from_string(priv_pem, key_id="iap-es256-kid")
+
+    valid_token = google_jwt.encode(
+        signer,
+        {
+            "iss": "https://cloud.google.com/iap",
+            "aud": aud,
+            "sub": "accounts.google.com:987654321",
+            "email": "SandhyaPatil@google.com",
+            "iat": now,
+            "exp": now + 600,
+        },
+        header={"alg": "ES256", "kid": "iap-es256-kid"},
+    ).decode("ascii")
+
+    # Only mock cert HTTP fetch to return Google's exact PEM dict format; run real id_token.verify_token()!
+    monkeypatch.setattr(id_token, "_fetch_certs", lambda _req, url: {"iap-es256-kid": pub_pem})
+    sec_mod._IAP_VERIFIED_CACHE.clear()
+
+    email, sub = sec_mod.verify_iap_jwt_assertion(valid_token, aud)
+    assert email == "sandhyapatil@google.com"
+    assert sub == "accounts.google.com:987654321"
+
+    # Wrong audience must fail closed
+    with pytest.raises(Exception):
+        sec_mod.verify_iap_jwt_assertion(valid_token, "/projects/999/locations/us-central1/services/other")
+
+    # Tampered signature must fail closed
+    tampered = valid_token[:-4] + ("AAAA" if not valid_token.endswith("AAAA") else "BBBB")
+    with pytest.raises(Exception):
+        sec_mod.verify_iap_jwt_assertion(tampered, aud)
+
+    # Non-ES256 alg ("none") must fail closed before verification
+    none_header = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').decode("ascii").rstrip("=")
+    fake_none = f"{none_header}.{valid_token.split('.')[1]}."
+    with pytest.raises(ValueError, match="Unsupported IAP JWT signing algorithm"):
+        sec_mod.verify_iap_jwt_assertion(fake_none, aud)

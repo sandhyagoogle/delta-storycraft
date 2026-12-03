@@ -86,7 +86,10 @@ class SessionRecord:
     user_sub: str = ""
 
 
-IAP_CERTS_URL = "https://www.gstatic.com/iap/verify/public_key-jwk"
+# Use Google's official IAP PEM public-key endpoint (dict[kid -> PEM]) rather than public_key-jwk,
+# because google.oauth2.id_token.verify_token() verifies PEM natively via google.auth.jwt + cryptography ES256
+# without requiring the optional PyJWT dependency (and honors clock_skew_in_seconds).
+IAP_CERTS_URL = "https://www.gstatic.com/iap/verify/public_key"
 IAP_ISSUER = "https://cloud.google.com/iap"
 _IAP_CACHE_LOCK = threading.Lock()
 _IAP_VERIFIED_CACHE: dict[str, tuple[str, str, float]] = {}
@@ -198,7 +201,8 @@ def resolve_request_user_identity(request: Request) -> tuple[str, str]:
         try:
             return verify_iap_jwt_assertion(assertion, settings.iap_audience)
         except Exception as exc:
-            logger.warning("IAP JWT verification failed: %s", type(exc).__name__)
+            safe_reason = re.sub(r"[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}", "[redacted-jwt]", str(exc))
+            logger.warning("IAP JWT verification failed (%s): %s", type(exc).__name__, safe_reason[:200])
             raise HTTPException(
                 status_code=401,
                 detail="Invalid or expired Google Cloud IAP identity assertion. Reload to sign in again.",
