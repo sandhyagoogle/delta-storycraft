@@ -3425,6 +3425,104 @@ def test_step5_audio_decode_zero_simd_padding_static(tmp_path: Path):
     assert big_jumps_up == 0, f"Detected {big_jumps_up} static clicks in uploaded audio transcode!"
 
 
+def test_stitched_film_score_continues_across_scenes_when_offset_is_auto_minus_one():
+    """Regression: SQLite's default music_offset_sec=-1.0 ('Auto') must advance Bus 3 continuously via timeline_sample_cursor, never restarting at 0:00."""
+    from app.services.assembler import AUDIO_SAMPLE_RATE, _mix_scene_three_buses, _mix_scene_three_buses_stereo
+
+    sr = AUDIO_SAMPLE_RATE
+    # 3-second stepped film score: 0.1 in sec 0..1, 0.5 in sec 1..2, 0.9 in sec 2..3
+    score_l = [0.1] * sr + [0.5] * sr + [0.9] * sr
+    score_r = [0.15] * sr + [0.55] * sr + [0.95] * sr
+    silence_stereo = ([0.0] * sr, [0.0] * sr)
+
+    sc_auto = {"audio_mode": "music_action", "music_source": "film_score", "music_offset_sec": -1.0}
+    sc_explicit_zero = {"audio_mode": "music_action", "music_source": "film_score", "music_offset_sec": 0.0}
+
+    # Stereo mixer across 3 stitched scenes (timeline_sample_cursor = 0, sr, 2*sr)
+    _, _, b3_s1, _, src1 = _mix_scene_three_buses_stereo(
+        sc_auto, clip_sample_count=sr, ambient_stereo=silence_stereo, tts=[], tts_offset=0,
+        has_native_omni_narration=False, has_native_char_dialogue=False,
+        film_score_stereo=(score_l, score_r), scene_cue_stereo=([], []),
+        timeline_sample_cursor=0, ambient_duck_db=-14.0, music_gain_db=0.0, music_duck_db=-17.0,
+    )
+    _, _, b3_s2, _, src2 = _mix_scene_three_buses_stereo(
+        sc_auto, clip_sample_count=sr, ambient_stereo=silence_stereo, tts=[], tts_offset=0,
+        has_native_omni_narration=False, has_native_char_dialogue=False,
+        film_score_stereo=(score_l, score_r), scene_cue_stereo=([], []),
+        timeline_sample_cursor=sr, ambient_duck_db=-14.0, music_gain_db=0.0, music_duck_db=-17.0,
+    )
+    _, _, b3_s3, _, src3 = _mix_scene_three_buses_stereo(
+        sc_auto, clip_sample_count=sr, ambient_stereo=silence_stereo, tts=[], tts_offset=0,
+        has_native_omni_narration=False, has_native_char_dialogue=False,
+        film_score_stereo=(score_l, score_r), scene_cue_stereo=([], []),
+        timeline_sample_cursor=2 * sr, ambient_duck_db=-14.0, music_gain_db=0.0, music_duck_db=-17.0,
+    )
+    assert (src1, src2, src3) == ("film_score", "film_score", "film_score")
+    mid = sr // 2
+    assert abs(b3_s1[0][mid] - 0.1) < 0.01
+    assert abs(b3_s2[0][mid] - 0.5) < 0.01, f"Scene 2 restarted score instead of continuing! got {b3_s2[0][mid]}"
+    assert abs(b3_s3[0][mid] - 0.9) < 0.01, f"Scene 3 restarted score instead of continuing! got {b3_s3[0][mid]}"
+    assert abs(b3_s2[1][mid] - 0.55) < 0.01
+
+    # Explicit 0.0 offset must still be honored when intentionally set
+    _, _, b3_exp, _, _ = _mix_scene_three_buses_stereo(
+        sc_explicit_zero, clip_sample_count=sr, ambient_stereo=silence_stereo, tts=[], tts_offset=0,
+        has_native_omni_narration=False, has_native_char_dialogue=False,
+        film_score_stereo=(score_l, score_r), scene_cue_stereo=([], []),
+        timeline_sample_cursor=2 * sr, ambient_duck_db=-14.0, music_gain_db=0.0, music_duck_db=-17.0,
+    )
+    assert abs(b3_exp[0][mid] - 0.1) < 0.01
+
+    # Mono helper also respects -1.0 -> timeline_sample_cursor
+    _, _, b3_mono2, _, _ = _mix_scene_three_buses(
+        sc_auto, clip_sample_count=sr, ambient=[0.0] * sr, tts=[], tts_offset=0,
+        has_native_omni_narration=False, has_native_char_dialogue=False,
+        film_score_samples=score_l, scene_cue_samples=[],
+        timeline_sample_cursor=sr, ambient_duck_db=-14.0, music_gain_db=0.0, music_duck_db=-17.0,
+    )
+    assert abs(b3_mono2[mid] - 0.5) < 0.01
+
+
+def test_prompt_compiler_strips_music_phrases_from_bus1_when_external_score_active():
+    """When Step 5 overlays an external Lyria score, Omni Step 4 SOUND prompts must strip musical phrases so Bus 1 stays pure foley/dialogue."""
+    proj = {
+        "style_guide": {"visual_style": "35mm Renaissance cinema"},
+        "style_config": {
+            "visual": {"source_type": "prompt", "prompt": "35mm Renaissance cinema", "media_id": "m-sk"},
+            "music": {"enabled": True, "media_id": "m-lyria-score"},
+        },
+    }
+    sk = {"id": "sk", "kind": "style_key", "name": "Style Key", "description": "Look", "media_id": "m-sk"}
+
+    sc1 = {
+        "duration_sec": 10,
+        "audio_mode": "narration",
+        "music_source": "film_score",
+        "narration_text": "In fair Verona, two proud houses nurse a grudge.",
+        "action_prompt": "Slow dolly across a candlelit ballroom.",
+        "audio_prompt": "Warm hushed ballroom murmur, rustling silk fabrics, and the soft crackle of flickering chandeliers beneath a delicate lute melody.",
+    }
+    cp1 = compile_scene_prompt(proj, sc1, sk, [], []).compiled_prompt
+    tl1 = next(ln for ln in cp1.splitlines() if ln.startswith("- Audio timeline"))
+    assert "ballroom murmur" in tl1 and "flickering chandeliers" in tl1
+    assert "lute" not in tl1.lower() and "melody" not in tl1.lower()
+    assert "ZERO VIDEO MUSIC" in cp1
+
+    sc13 = {
+        "duration_sec": 10,
+        "audio_mode": "narration",
+        "music_source": "film_score",
+        "narration_text": "A glooming peace this morning with it brings.",
+        "action_prompt": "Slow pull-back inside the vaulted crypt arches.",
+        "audio_prompt": "Distant soft morning breeze through high stone arches fading into a final mournful cello note.",
+    }
+    cp13 = compile_scene_prompt(proj, sc13, sk, [], []).compiled_prompt
+    tl13 = next(ln for ln in cp13.splitlines() if ln.startswith("- Audio timeline"))
+    assert "morning breeze" in tl13
+    assert "cello" not in tl13.lower() and "mournful" not in tl13.lower()
+
+
+
 
 
 

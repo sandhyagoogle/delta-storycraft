@@ -521,7 +521,11 @@ def _mix_scene_three_buses(
     if eff_mode != "ambient_only" and req_music_source != "none":
         if req_music_source == "scene_cue" and scene_cue_samples:
             offset_sec = sc.get("music_offset_sec")
-            start_idx = int(max(0.0, float(offset_sec)) * AUDIO_SAMPLE_RATE) if offset_sec is not None else 0
+            start_idx = (
+                int(float(offset_sec) * AUDIO_SAMPLE_RATE)
+                if offset_sec is not None and float(offset_sec) >= 0.0
+                else 0
+            )
             raw_music = _slice_looped_music(scene_cue_samples, start_idx, clip_sample_count)
             # Gentle 0.35s fade-in / fade-out edges on standalone scene cues
             edge = min(int(0.35 * AUDIO_SAMPLE_RATE), clip_sample_count // 4)
@@ -532,9 +536,10 @@ def _mix_scene_three_buses(
             active_music_source = "scene_cue"
         elif film_score_samples:
             offset_sec = sc.get("music_offset_sec")
+            # SQLite stores -1.0 as the "Auto" sentinel; ONLY explicit >= 0.0 offsets override continuous timeline_sample_cursor.
             start_idx = (
-                int(max(0.0, float(offset_sec)) * AUDIO_SAMPLE_RATE)
-                if offset_sec is not None
+                int(float(offset_sec) * AUDIO_SAMPLE_RATE)
+                if offset_sec is not None and float(offset_sec) >= 0.0
                 else timeline_sample_cursor
             )
             raw_music = _slice_looped_music(film_score_samples, start_idx, clip_sample_count)
@@ -741,7 +746,11 @@ def _mix_scene_three_buses_stereo(
     if eff_mode != "ambient_only" and req_music_source != "none":
         if req_music_source == "scene_cue" and scene_cue_stereo[0]:
             offset_sec = sc.get("music_offset_sec")
-            start_idx = int(max(0.0, float(offset_sec)) * AUDIO_SAMPLE_RATE) if offset_sec is not None else 0
+            start_idx = (
+                int(float(offset_sec) * AUDIO_SAMPLE_RATE)
+                if offset_sec is not None and float(offset_sec) >= 0.0
+                else 0
+            )
             raw_music_l, raw_music_r = _slice_looped_music_stereo(scene_cue_stereo, start_idx, clip_sample_count)
             edge = min(int(0.35 * AUDIO_SAMPLE_RATE), clip_sample_count // 4)
             for k in range(edge):
@@ -753,9 +762,10 @@ def _mix_scene_three_buses_stereo(
             active_music_source = "scene_cue"
         elif film_score_stereo[0]:
             offset_sec = sc.get("music_offset_sec")
+            # SQLite stores -1.0 as the "Auto" sentinel; ONLY explicit >= 0.0 offsets override continuous timeline_sample_cursor.
             start_idx = (
-                int(max(0.0, float(offset_sec)) * AUDIO_SAMPLE_RATE)
-                if offset_sec is not None
+                int(float(offset_sec) * AUDIO_SAMPLE_RATE)
+                if offset_sec is not None and float(offset_sec) >= 0.0
                 else timeline_sample_cursor
             )
             raw_music_l, raw_music_r = _slice_looped_music_stereo(film_score_stereo, start_idx, clip_sample_count)

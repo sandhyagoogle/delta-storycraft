@@ -65,7 +65,6 @@ const state = {
   voicingSceneIds: new Set(),
   voicingSceneBatch: false,
   generatingSceneMusicIds: new Set(),
-  previewSceneMusicEnabled: true,
   tighteningSceneBatch: false,
   assemblingFilm: false,
   applyingContinuity: false,
@@ -6275,120 +6274,27 @@ function buildStage4ScenesDirectorView() {
     cinema.appendChild(sceneVideoEl);
 
     if (previewMusicSpec) {
-      const syncAudioEl = el("audio", {
-        src: `/api/media/${previewMusicSpec.mediaId}`,
-        preload: "auto",
-        loop: "true",
-        className: "hidden",
-      });
-      cinema.appendChild(syncAudioEl);
-
-      const isForegroundMusic = activeSceneAudioMode === "music_action";
-      const musicTrimLin = Math.pow(10, (Number(scene.music_gain_db || 0)) / 20);
-      const videoTrimLin = Math.pow(10, (Number(scene.video_audio_gain_db || 0)) / 20);
-      const baseMusicVol = isForegroundMusic
-        ? Math.min(1, Math.max(0.05, 0.85 * musicTrimLin))
-        : Math.min(0.42, Math.max(0.04, 0.22 * musicTrimLin));
-      const baseVideoVol = isForegroundMusic
-        ? Math.min(1, Math.max(0.05, 0.56 * videoTrimLin))
-        : Math.min(1, Math.max(0.05, 1.0 * videoTrimLin));
-
-      const applyPreviewVolumes = () => {
-        if (state.previewSceneMusicEnabled && !sceneVideoEl.muted) {
-          syncAudioEl.muted = false;
-          syncAudioEl.volume = Math.max(0, Math.min(1, baseMusicVol * sceneVideoEl.volume));
-          sceneVideoEl.volume = Math.max(0, Math.min(1, baseVideoVol));
-        } else {
-          syncAudioEl.muted = true;
-        }
-      };
-
-      const syncAudioTime = () => {
-        const dur = Number(syncAudioEl.duration);
-        const rawPos = previewMusicSpec.offsetSec + (Number(sceneVideoEl.currentTime) || 0);
-        if (Number.isFinite(dur) && dur > 0.5) {
-          syncAudioEl.currentTime = rawPos % dur;
-        } else if (rawPos >= 0) {
-          try {
-            syncAudioEl.currentTime = rawPos;
-          } catch {
-            // Audio metadata not ready yet; will align once loaded
-          }
-        }
-      };
-
-      sceneVideoEl.addEventListener("play", () => {
-        applyPreviewVolumes();
-        if (!state.previewSceneMusicEnabled) return;
-        syncAudioTime();
-        syncAudioEl.play().catch(() => {});
-      });
-      sceneVideoEl.addEventListener("pause", () => {
-        syncAudioEl.pause();
-      });
-      sceneVideoEl.addEventListener("ended", () => {
-        syncAudioEl.pause();
-      });
-      sceneVideoEl.addEventListener("seeking", () => {
-        if (state.previewSceneMusicEnabled) {
-          syncAudioTime();
-        }
-      });
-      sceneVideoEl.addEventListener("seeked", () => {
-        if (state.previewSceneMusicEnabled) {
-          syncAudioTime();
-        }
-      });
-      sceneVideoEl.addEventListener("volumechange", () => {
-        if (sceneVideoEl.muted || !state.previewSceneMusicEnabled) {
-          syncAudioEl.muted = true;
-        } else {
-          syncAudioEl.muted = false;
-          syncAudioEl.volume = Math.max(0, Math.min(1, baseMusicVol * sceneVideoEl.volume));
-        }
-      });
-
-      const togglePreviewBtn = el("button", {
-        type: "button",
-        className: state.previewSceneMusicEnabled ? "btn btn-secondary btn-xs" : "btn btn-ghost btn-xs",
-        text: state.previewSceneMusicEnabled ? "♪ Music Preview: On" : "♪ Music Preview: Muted",
-        onClick: () => {
-          state.previewSceneMusicEnabled = !state.previewSceneMusicEnabled;
-          togglePreviewBtn.textContent = state.previewSceneMusicEnabled
-            ? "♪ Music Preview: On"
-            : "♪ Music Preview: Muted";
-          togglePreviewBtn.className = state.previewSceneMusicEnabled
-            ? "btn btn-secondary btn-xs"
-            : "btn btn-ghost btn-xs";
-          if (state.previewSceneMusicEnabled) {
-            applyPreviewVolumes();
-            if (!sceneVideoEl.paused) {
-              syncAudioTime();
-              syncAudioEl.play().catch(() => {});
-            }
-          } else {
-            syncAudioEl.pause();
-            syncAudioEl.muted = true;
-            sceneVideoEl.volume = 1.0;
-          }
-        },
-      });
-
       musicPreviewBar = el(
         "div",
         { className: "music-preview-bar" },
         el(
           "div",
           { className: "btn-row" },
-          el("span", { className: "badge badge-music", text: "♪ Synced Audio Preview" }),
+          el("span", { className: "badge badge-muted", text: "Raw Clip Audio (Bus 1)" }),
           el("span", {
             className: "card-subtitle",
-            text: `${previewMusicSpec.label} @ ${previewMusicSpec.offsetSec.toFixed(1)}s • ${
-              isForegroundMusic ? "Foreground Swell (foley -5 dB)" : "Auto-Ducked under speech"
-            }`,
+            text: `Playing clip dialogue & foley only — ${previewMusicSpec.label} is overlaid continuously across the stitched film in Step 5.`,
           })
         ),
-        togglePreviewBtn
+        el("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs",
+          text: "Open Step 5 Final Mix →",
+          onClick: () => {
+            state.activeStage = "stage5";
+            renderAll();
+          },
+        })
       );
     }
 
@@ -7003,18 +6909,17 @@ function buildStage4ScenesDirectorView() {
 
   const musicOverlaySummaryLabel =
     isAmbientOnlyMode || sceneMusicSource === "none"
-      ? "Music Overlay & Stem Mix (Off for this scene)"
+      ? "Step 5 Music Score Override (Muted for this scene in Step 5)"
       : sceneMusicSource === "scene_cue"
-      ? `Music Overlay & Stem Mix (Custom Scene Cue${scene.music_duration_sec ? ` • ${Number(scene.music_duration_sec).toFixed(0)}s` : ""})`
+      ? `Step 5 Music Score Override (Custom Cue${scene.music_duration_sec ? ` • ${Number(scene.music_duration_sec).toFixed(0)}s` : ""})`
       : filmScoreMediaId
-      ? `Music Overlay & Stem Mix (Continuing Film Score @ ${effectiveMusicOffsetSec.toFixed(1)}s)`
-      : "Music Overlay & Stem Mix (No Film Score yet — set up in Step 2 or generate custom cue)";
+      ? "Step 5 Music Score Override (Continuous Film Score — applied when stitching Step 5)"
+      : "Step 5 Music Score Override (No Film Score yet — set up in Step 2)";
 
   const musicOverlayDrawer = el(
     "details",
     {
       className: "disclosure",
-      open: isMusicActionMode || sceneMusicSource === "scene_cue" ? "true" : undefined,
     },
     el("summary", { text: musicOverlaySummaryLabel }),
     el(
@@ -7130,7 +7035,7 @@ function buildStage4ScenesDirectorView() {
         { className: "row-between" },
         el("span", {
           className: "card-subtitle",
-          text: "Adjusting music cues or mix levels updates Step 4 live preview & Step 5 mastering immediately — zero video re-render needed.",
+          text: "Music is overlaid continuously across the stitched film in Step 5 (never baked onto individual Step 4 clips) — zero video re-render needed.",
         }),
         el("button", {
           type: "button",
@@ -8322,6 +8227,46 @@ function buildStage5FinalFilmView() {
 
   const stage5StyleCfg = state.workspace.style_config || project.style_config || {};
   const stage5NarrationMode = (stage5StyleCfg.audio && stage5StyleCfg.audio.narration_mode) || "separate_tts";
+  const stage5MusicCfg = (stage5StyleCfg.music && typeof stage5StyleCfg.music === "object") ? stage5StyleCfg.music : {};
+  const stage5ScoreActive = stage5MusicCfg.enabled !== false && Boolean(stage5MusicCfg.media_id);
+  const stage5ScoreBar = el(
+    "div",
+    { className: "music-preview-bar" },
+    el(
+      "div",
+      { className: "stack-col-6" },
+      el(
+        "div",
+        { className: "btn-row" },
+        el("span", {
+          className: stage5ScoreActive ? "badge badge-music" : "badge badge-muted",
+          text: stage5ScoreActive ? "♪ Continuous Stitched Score (Bus 3)" : "♪ Film Score (Bus 3 — Not Set)",
+        }),
+        el("span", {
+          className: "card-subtitle",
+          text: stage5ScoreActive
+            ? `${stage5MusicCfg.duration_sec ? `${Number(stage5MusicCfg.duration_sec).toFixed(0)}s ` : ""}Lyria 3 score flows seamlessly from 0:00 across all ${rendered.length || scenes.length} stitched scenes (auto-ducked under speech, swells on Music + Action).`
+            : "No continuous film score yet — compose a Lyria 3 score in Step 2 to overlay seamlessly across the stitched film.",
+        })
+      ),
+      stage5ScoreActive
+        ? el("audio", {
+            src: `/api/media/${stage5MusicCfg.media_id}?v=${stage5MusicCfg.version || 1}`,
+            controls: "true",
+            preload: "metadata",
+          })
+        : null
+    ),
+    el("button", {
+      type: "button",
+      className: "btn btn-ghost btn-xs",
+      text: stage5ScoreActive ? "Edit Score in Step 2 →" : "Compose Score in Step 2 →",
+      onClick: () => {
+        state.activeStage = "stage2";
+        renderAll();
+      },
+    })
+  );
   const overflowScenes =
     stage5NarrationMode === "separate_tts"
       ? rendered.filter((s) => s.audio_fit && s.audio_fit.status === "overflow")
@@ -8587,7 +8532,7 @@ function buildStage5FinalFilmView() {
         assembleBtn
       )
     ),
-    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5OverflowNotice, continuityPanel, filmstrip, mixDrawer, backupsDrawer)
+    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5OverflowNotice, continuityPanel, filmstrip, stage5ScoreBar, mixDrawer, backupsDrawer)
   );
 }
 

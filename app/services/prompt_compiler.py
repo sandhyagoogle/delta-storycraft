@@ -738,6 +738,54 @@ def resolve_scene_audio_mode(scene: dict[str, Any], *, has_char_dialogue: Option
     return "music_action"
 
 
+_EXTERNAL_SCORE_MUSIC_NOUNS = (
+    r"(?:lute|cello|violin|viola|strings?|harpsichord|piano|harp|flute|brass|horn|oboe|guitar|chimes?|celesta|"
+    r"synth(?:esizer)?|orchestra(?:l)?|symphon(?:y|ic)|melody|melodies|score|soundtrack|underscore|music(?:al)?|"
+    r"chord|note|drum\s*beat|percussion|bassline|arpeggio)"
+)
+_TRAILING_MUSIC_PHRASE_RE = re.compile(
+    rf"(?:,?\s*(?:and\s+)?)?\b(?:beneath|under|over|with|accompanied\s+by|layered\s+with|fading\s+into|swelling\s+into|backed\s+by)\b"
+    rf"[^.,;\n]{{0,70}}\b{_EXTERNAL_SCORE_MUSIC_NOUNS}\b[^.,;\n]{{0,30}}",
+    re.IGNORECASE,
+)
+_CLAUSE_MUSIC_PHRASE_RE = re.compile(
+    rf"\b{_EXTERNAL_SCORE_MUSIC_NOUNS}\b",
+    re.IGNORECASE,
+)
+
+
+def _strip_music_cues_for_external_score(audio_text: str) -> str:
+    """Remove non-diegetic musical score/instrument phrases from Omni Bus 1 `audio_prompt` when Step 5 overlays Bus 3 Lyria."""
+    if not audio_text:
+        return ""
+    cleaned = _TRAILING_MUSIC_PHRASE_RE.sub("", audio_text)
+    # Also filter standalone comma/semicolon-separated clauses that purely describe musical instruments/score
+    segments = [seg.strip() for seg in re.split(r"[;]", cleaned) if seg.strip()]
+    kept_segments: list[str] = []
+    for seg in segments:
+        clauses = [c.strip() for c in seg.split(",") if c.strip()]
+        kept_clauses = [
+            c
+            for c in clauses
+            if not (
+                _CLAUSE_MUSIC_PHRASE_RE.search(c)
+                and not re.search(
+                    r"\b(?:voice|voices|whisper|dialogue|speech|footsteps?|rain|wind|thunder|hooves|crackle|rustle|murmur|silence|hush|breathe?|sigh|gasp|clink|folding|breeze)\b",
+                    c,
+                    re.IGNORECASE,
+                )
+            )
+        ]
+        if kept_clauses:
+            joined = ", ".join(kept_clauses)
+            joined = re.sub(r",?\s*\band\s*$", "", joined, flags=re.IGNORECASE).strip(" ,;.")
+            if joined:
+                kept_segments.append(joined)
+    result = "; ".join(kept_segments).strip(" ,;.")
+    result = re.sub(r"\s{2,}", " ", result)
+    return result or "Subtle environment ambience and tactile diegetic foley cues ordered with the visual beats"
+
+
 def compile_scene_prompt(
     project: dict[str, Any],
     scene: dict[str, Any],
@@ -1164,6 +1212,8 @@ def compile_scene_prompt(
     audio_text = sanitize_prompt_text(
         scene.get("audio_prompt") or "Subtle environment ambience and tactile foley cues ordered with the visual beats."
     ).rstrip(".")
+    if has_external_music_track:
+        audio_text = _strip_music_cues_for_external_score(audio_text)
 
     sound_section: list[str] = [
         "SOUND",
@@ -1172,9 +1222,9 @@ def compile_scene_prompt(
     if has_external_music_track:
         sound_section.append(
             "- External Lyria soundtrack separation (CRITICAL — ZERO VIDEO MUSIC): An independent studio Lyria music "
-            "track is mixed in post-production. Render ONLY crisp diegetic physical foley, natural room ambience, "
-            "and any scripted on-screen character dialogue — DO NOT generate background music, orchestral score, "
-            "or synth soundtrack inside the video audio so tracks never clash."
+            "score is overlaid continuously across the stitched film in Step 5 post-production. Render ONLY crisp "
+            "diegetic physical foley, natural room ambience, and any scripted on-screen character dialogue — DO NOT "
+            "generate background music, instruments, melodies, orchestral score, or synth soundtrack inside this clip."
         )
     elif global_audio_style:
         sound_section.append(f"- Overall audio & music style: {global_audio_style}.")

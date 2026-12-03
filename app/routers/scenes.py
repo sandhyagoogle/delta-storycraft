@@ -78,8 +78,8 @@ async def update_scene(
         if fields.get("music_source") is None and scene.get("music_source") == "scene_cue":
             fields["music_source"] = "film_score"
 
-    if "music_offset_sec" in fields and fields["music_offset_sec"] is not None and float(fields["music_offset_sec"]) < 0.0:
-        fields["music_offset_sec"] = None
+    if "music_offset_sec" in fields and (fields["music_offset_sec"] is None or float(fields["music_offset_sec"]) < 0.0):
+        fields["music_offset_sec"] = -1.0
 
     if "asset_ids" in fields:
         # Validate every supplied asset ID belongs to this project
