@@ -479,7 +479,41 @@ def _run_end_to_end_scenes_shots(client: TestClient):
     cap_data = cap_resp.json()
     assert cap_data["anchor_media_id"] is not None
     assert abs(cap_data["anchor_timestamp_sec"] - 2.4) <= 0.3
+    assert cap_data["upscale_meta"]["upscaled"] is True
+    assert max(cap_data["upscale_meta"]["width"], cap_data["upscale_meta"]["height"]) >= 1920
     assert db.get_scene(s2["id"])["anchor_frame_media_id"] == cap_data["anchor_media_id"]
+
+    # Capture with upscale=False keeps native decoded frame size
+    raw_cap = client.post(
+        f"/api/projects/{pid}/scenes/{s2['id']}/capture-anchor-frame",
+        headers=headers,
+        json={"source_scene_id": s1["id"], "timestamp_sec": 2.0, "upscale": False},
+    )
+    assert raw_cap.status_code == 200
+    assert raw_cap.json()["upscale_meta"]["upscaled"] is False
+
+    # Capture current frame directly as Scene 1's crisp 2K Master Blocking Plate!
+    mp_cap = client.post(
+        f"/api/projects/{pid}/scenes/story-scenes/{ss1['id']}/capture-master-plate",
+        headers=headers,
+        json={"source_scene_id": s1["id"], "timestamp_sec": 2.4, "upscale": True},
+    )
+    assert mp_cap.status_code == 200, mp_cap.text
+    mp_data = mp_cap.json()
+    assert mp_data["master_plate_media_id"] is not None
+    assert mp_data["upscale_meta"]["upscaled"] is True
+    assert max(mp_data["upscale_meta"]["width"], mp_data["upscale_meta"]["height"]) >= 1920
+    assert db.get_story_scene(ss1["id"])["master_plate_media_id"] == mp_data["master_plate_media_id"]
+    assert "Master Blocking Plate" in db.get_scene(s2["id"])["compiled_prompt"]
+
+    # Re-capture crisp 2K anchor on s2 for subsequent backup assertions
+    cap_resp = client.post(
+        f"/api/projects/{pid}/scenes/{s2['id']}/capture-anchor-frame",
+        headers=headers,
+        json={"source_scene_id": s1["id"], "timestamp_sec": 2.4, "upscale": True},
+    )
+    assert cap_resp.status_code == 200
+    cap_data = cap_resp.json()
 
     # Switch Shot 1.2 to continuous_start_frame and verify Slot 1 literal start frame wording
     mode_resp = client.post(
@@ -520,3 +554,54 @@ def _run_end_to_end_scenes_shots(client: TestClient):
     assert r_shots[1]["anchor_frame_media_id"] is not None
     assert r_shots[1]["anchor_frame_media_id"] != cap_data["anchor_media_id"]
     assert r_shots[2]["story_scene_id"] == r_story_scenes[1]["id"]
+
+
+def test_upscale_captured_frame_live_nano_banana_pro_2k_and_fallback(monkeypatch):
+    """In live mode, upscale_captured_frame_image invokes Nano Banana Pro at 2K and falls back cleanly to Lanczos 2K on error."""
+    from app.services import gemini_client
+    from app.services.scene_studio import upscale_captured_frame_image
+
+    # Build a small 640x360 raw PNG frame
+    src_img = Image.new("RGB", (640, 360), (40, 55, 75))
+    buf = io.BytesIO()
+    src_img.save(buf, format="PNG")
+    raw_png = buf.getvalue()
+
+    # Build a crisp 2752x1536 simulated Nano Banana Pro 2K output
+    hi_img = Image.new("RGB", (2752, 1536), (40, 55, 75))
+    hi_buf = io.BytesIO()
+    hi_img.save(hi_buf, format="PNG")
+    hi_png = hi_buf.getvalue()
+
+    seen_kwargs: dict = {}
+
+    def _fake_gen_image(prompt: str, **kwargs):
+        seen_kwargs.update(kwargs)
+        return hi_png, "image/png"
+
+    monkeypatch.setenv("STUDIO_MOCK_MODE", "false")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-fake-key")
+    monkeypatch.setattr(gemini_client.gemini_service, "generate_image", _fake_gen_image)
+
+    out_bytes, out_mime, meta = upscale_captured_frame_image(raw_png, aspect_ratio="16:9", visual_style="35mm cinema")
+    assert out_mime == "image/png"
+    assert meta["upscaled"] is True
+    assert meta["method"] == "nano_banana_pro_2k"
+    assert (meta["width"], meta["height"]) == (2752, 1536)
+    assert seen_kwargs["image_size"] == "2K"
+    assert seen_kwargs["fast_image"] is False
+    assert len(seen_kwargs["reference_images"]) == 1
+
+    # Verify graceful Lanczos 2K fallback when AI call raises
+    def _boom(*args, **kwargs):
+        raise RuntimeError("Simulated transient Vertex AI error")
+
+    monkeypatch.setattr(gemini_client.gemini_service, "generate_image", _boom)
+    fb_bytes, fb_mime, fb_meta = upscale_captured_frame_image(raw_png, aspect_ratio="16:9")
+    assert fb_mime == "image/png"
+    assert fb_meta["upscaled"] is True
+    assert fb_meta["method"] == "lanczos_2k_fallback"
+    assert max(fb_meta["width"], fb_meta["height"]) >= 2048
+    with Image.open(io.BytesIO(fb_bytes)) as fb_im:
+        assert fb_im.size == (fb_meta["width"], fb_meta["height"])
+

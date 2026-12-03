@@ -14,6 +14,7 @@ from app.db import db
 from app.models import (
     ApplySceneQAFeedbackRequest,
     CaptureAnchorFrameRequest,
+    CaptureMasterPlateFromShotRequest,
     FixRenderErrorRequest,
     GenerateSceneMusicRequest,
     ReportSceneIssueRequest,
@@ -35,6 +36,7 @@ from app.services.scene_studio import (
     apply_scene_qa_feedback,
     attach_scene_audio_fit,
     capture_shot_anchor_frame,
+    capture_story_scene_master_plate_from_shot,
     fix_scene_from_render_error,
     generate_scene_music,
     generate_scene_tts,
@@ -141,6 +143,43 @@ async def trigger_stage_master_plate(
     return {"job": job}
 
 
+@router.post("/story-scenes/{story_scene_id}/capture-master-plate")
+async def capture_story_scene_master_plate_route(
+    project_id: str,
+    story_scene_id: str,
+    body: CaptureMasterPlateFromShotRequest,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Capture a paused (or sharpest) frame from a rendered shot, upscale crisp to 2K, and lock as the Scene Master Plate."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(story_scene_id, "story_scene_id")
+    validate_uuid(body.source_scene_id, "source_scene_id")
+    if body.also_bind_scene_id:
+        validate_uuid(body.also_bind_scene_id, "also_bind_scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 20)
+    ss = db.get_story_scene(story_scene_id)
+    if not ss or ss["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Story Scene not found.")
+
+    try:
+        res = await asyncio.to_thread(
+            capture_story_scene_master_plate_from_shot,
+            project_id,
+            story_scene_id,
+            source_scene_id=body.source_scene_id,
+            timestamp_sec=body.timestamp_sec,
+            auto_pick=body.auto_pick,
+            upscale=body.upscale,
+            also_bind_scene_id=body.also_bind_scene_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+    return res
+
+
 @router.post("/{scene_id}/capture-anchor-frame")
 async def capture_scene_anchor_frame_route(
     project_id: str,
@@ -149,7 +188,7 @@ async def capture_scene_anchor_frame_route(
     body: Optional[CaptureAnchorFrameRequest] = None,
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
-    """Extract a specific timestamp (or auto-picked sharp) frame from a rendered shot and bind it as the anchor frame for this shot."""
+    """Extract a specific timestamp (or auto-picked sharp) frame from a rendered shot, upscale crisp to 2K, and bind it as the anchor frame."""
     validate_uuid(project_id, "project_id")
     validate_uuid(scene_id, "scene_id")
     rate_limiter.check(request.client.host if request.client else "local", "write", 40)
@@ -173,6 +212,8 @@ async def capture_scene_anchor_frame_route(
             timestamp_sec=req.timestamp_sec,
             auto_pick=req.auto_pick,
             clear=req.clear,
+            upscale=req.upscale,
+            set_as_master_plate=req.set_as_master_plate,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

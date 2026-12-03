@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import uuid
 from typing import Any, Literal, Optional
@@ -22,7 +23,13 @@ from app.services.prompt_compiler import (
     sanitize_continuous_temporal_style,
     strip_vocal_markup_tags,
 )
-from app.services.script_parser import MAX_SCRIPT_SCENES, extract_script_scene_blocks
+from app.services.script_parser import (
+    MAX_SCRIPT_SCENES,
+    extract_script_scene_blocks,
+    infer_script_metadata_heuristic,
+)
+
+logger = logging.getLogger(__name__)
 from app.services.skill_registry import (
     get_character_acting_skill_text,
     get_planner_skill_context,
@@ -233,6 +240,10 @@ class StoryBlueprintResponse(BaseModel):
     characters: list[BlueprintAssetItem]
     props: list[BlueprintAssetItem]
     locations: list[BlueprintAssetItem]
+    scenes: list[BlueprintSceneItem]
+
+
+class ScriptScenesExpansionResponse(BaseModel):
     scenes: list[BlueprintSceneItem]
 
 
@@ -592,6 +603,305 @@ Scenes to tighten:
     return {**bp, "scenes": scenes}
 
 
+def _extract_block_field(body: str, labels: tuple[str, ...]) -> str:
+    """Extract a single labeled section value (e.g. VISUAL:, NARRATION:, DIALOGUE:, SOUND:) from a script block."""
+    if not body:
+        return ""
+    lines = body.splitlines()
+    label_set = {lb.upper() for lb in labels}
+    any_label_re = re.compile(
+        r"^\s*(?:VISUAL|NARRATION|DELIVERY|DIALOGUE|SOUND|AUDIO(?:\s*/\s*MUSIC)?|AUDIO\s+MODE|ON[\s\-]*SCREEN|MUSIC(?:\s+CUE)?|SET|ASSETS?|BLOCKING|LIGHTING|CONTINUITY|CAMERA|ACTION)\s*:\s*(.*)$",
+        re.IGNORECASE,
+    )
+    capturing = False
+    collected: list[str] = []
+    for ln in lines:
+        m = any_label_re.match(ln)
+        if m:
+            key = re.sub(r"\s+", " ", ln.split(":", 1)[0].strip()).upper()
+            if key in label_set:
+                capturing = True
+                first_val = (m.group(1) or "").strip()
+                if first_val:
+                    collected.append(first_val)
+            elif capturing:
+                break
+        elif capturing:
+            s = ln.strip()
+            if not s or (len(s) >= 3 and set(s) <= {"-", "=", "*"}):
+                if collected:
+                    break
+                continue
+            collected.append(s)
+    return re.sub(r"\s+", " ", " ".join(collected)).strip()
+
+
+def _clean_block_title(heading: str, idx: int) -> str:
+    """Strip SCENE/SHOT/timestamp prefixes from a script heading to produce a clean scene title."""
+    t = (heading or "").strip()
+    t = re.sub(r"^\[\s*\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*\]\s*(?:\(\s*\d+\s*sec\s*\))?\s*", "", t, flags=re.IGNORECASE)
+    t = re.sub(r"^(?:SCENE|SHOT|BEAT|SEGMENT|CLIP)\s+\d+(?:\.\d+)?[A-Z]?\s*[:\-–—\|]?\s*", "", t, flags=re.IGNORECASE)
+    t = re.sub(r"^\d{1,2}:\d{2}\s*[-–—]\s*\d{1,2}:\d{2}\s*\|\s*", "", t)
+    t = t.strip(" *#|-–—:")
+    return (t[:90] or f"Scene {idx}")
+
+
+def _match_assets_for_block(
+    search_text: str,
+    bp: dict[str, Any],
+    max_assets: int,
+) -> list[str]:
+    """Select up to max_assets exact asset names (Locations first, Characters second, Props third) mentioned in search_text."""
+    low = (search_text or "").lower()
+    matched: list[str] = []
+    for key in ("locations", "characters", "props"):
+        for item in bp.get(key) or []:
+            name = (item.get("name") or "").strip()
+            if not name or name in matched:
+                continue
+            nlow = name.lower()
+            tokens = [tok for tok in re.findall(r"[a-z0-9]+", nlow) if len(tok) >= 4]
+            if nlow in low or (tokens and any(re.search(rf"(?<![a-z0-9]){re.escape(tok)}(?![a-z0-9])", low) for tok in tokens)):
+                matched.append(name)
+            if len(matched) >= max_assets:
+                return matched
+    if not matched:
+        for key in ("locations", "characters"):
+            items = bp.get(key) or []
+            if items and items[0].get("name"):
+                matched.append(str(items[0]["name"]).strip())
+                if len(matched) >= max_assets:
+                    break
+    return matched[:max_assets]
+
+
+def _synthesize_scene_from_script_block(
+    blk: dict[str, Any],
+    idx: int,
+    bp: dict[str, Any],
+    scene_duration_sec: int = 10,
+) -> dict[str, Any]:
+    """Deterministically build a valid BlueprintSceneItem dict directly from one parsed script scene/shot block."""
+    heading = blk.get("heading") or f"Scene {idx}"
+    body = blk.get("body") or ""
+    title = _clean_block_title(heading, idx)
+    visual = _extract_block_field(body, ("VISUAL", "ACTION", "CAMERA"))
+    narration = _extract_block_field(body, ("NARRATION",))
+    delivery = _extract_block_field(body, ("DELIVERY",))
+    dialogue = _extract_block_field(body, ("DIALOGUE",))
+    sound = _extract_block_field(body, ("SOUND", "AUDIO", "AUDIO / MUSIC"))
+    on_screen = _extract_block_field(body, ("ON-SCREEN", "ON SCREEN"))
+    raw_mode = _extract_block_field(body, ("AUDIO MODE",)).lower()
+    music_cue = _extract_block_field(body, ("MUSIC", "MUSIC CUE"))
+
+    body_flat = re.sub(r"\s+", " ", body).strip()
+    if not visual:
+        visual = body_flat[:420] or f"Cinematic beat depicting {title}."
+
+    if raw_mode in ("dialogue", "narration", "music_action", "ambient_only"):
+        audio_mode = raw_mode
+    elif dialogue or (not narration and '"' in body and not re.search(r"NO\s+DIALOGUE|MUSIC\s+SOLO", body, re.IGNORECASE)):
+        audio_mode = "dialogue"
+    elif narration:
+        audio_mode = "narration"
+    elif re.search(r"MUSIC\s+SOLO|MUSIC\s+BREAK|NO\s+DIALOGUE|SILENT|MONTAGE", f"{heading} {body}", re.IGNORECASE):
+        audio_mode = "music_action"
+    else:
+        audio_mode = "ambient_only"
+
+    clean_narr = ""
+    if audio_mode == "narration" and narration:
+        clean_narr = narration.strip().strip('"').strip()
+        words = strip_vocal_markup_tags(clean_narr).split()
+        if len(words) > MAX_BLUEPRINT_NARRATION_WORDS - 1:
+            clean_narr = " ".join(words[: MAX_BLUEPRINT_NARRATION_WORDS - 1]).rstrip(",;:-") + "."
+
+    mid = max(3, scene_duration_sec // 2)
+    dialogue_clause = f" Spoken dialogue in shot: {dialogue[:220]}." if dialogue else ""
+    action_prompt = (
+        f"SEQUENCE: {scene_duration_sec}s single continuous take in real time depicting '{title}'; primary subjects move deliberately while the physical set remains locked.\n"
+        f"Shot 1 [0-{mid}s]: Start frame: Establish the environment and characters in position ({visual[:220]}). "
+        f"Action: Execute the scripted physical onset with grounded body weight and clear sightlines.{dialogue_clause} "
+        f"Ends on: Visual focus locks onto the turning moment.\n"
+        f"Shot 2 [{mid}-{scene_duration_sec}s]: Start frame: Continue seamlessly from the turning moment. "
+        f"Action: Complete the beat cleanly while the camera glides to a deliberate resting hold. "
+        f"Ends on: Camera holds steady on the resolved visual image of '{title}'."
+    )
+    diegetic_sound = (
+        re.sub(r"\b(?:music\s+solo|musical\s+score|orchestral|synthesizer|synth\s+pad|cello|violin|lute|melody|arpeggio)\b", "ambient room tone", sound, flags=re.IGNORECASE)[:280]
+        if sound
+        else f"Grounded diegetic room ambience and crisp physical foley synchronized to the action in '{title}'."
+    )
+    search_blob = f"{heading} {blk.get('parent_set', '')} {blk.get('parent_scene_title', '')} {body}"
+    asset_names = _match_assets_for_block(search_blob, bp, MAX_OMNI_REFERENCE_IMAGES - 1)
+
+    p_num = int(blk.get("parent_scene_number") or 0)
+    raw_cont = str(blk.get("continuity_mode") or "").strip().lower()
+    if raw_cont not in ("auto", "establish", "cut_anchor", "continuous_start_frame", "independent"):
+        raw_cont = "auto"
+
+    return {
+        "title": title,
+        "beat_summary": (visual[:220] or f"Scripted beat: {title}."),
+        "narration_text": clean_narr,
+        "narration_delivery": (delivery[:200] if clean_narr else ""),
+        "on_screen_text": on_screen.strip('"')[:80] if on_screen else "",
+        "action_prompt": action_prompt,
+        "audio_prompt": diegetic_sound,
+        "audio_mode": audio_mode,
+        "music_cue_hint": music_cue[:200],
+        "story_scene_number": p_num,
+        "story_scene_title": (blk.get("parent_scene_title") or "")[:140],
+        "story_scene_blocking": (blk.get("parent_blocking") or "")[:600],
+        "story_scene_lighting": (blk.get("parent_lighting") or "")[:240],
+        "continuity_mode": raw_cont,
+        "asset_names": asset_names,
+    }
+
+
+def _enforce_script_scene_count(
+    bp: dict[str, Any],
+    script_scene_blocks: list[dict[str, Any]],
+    target_scenes: int,
+    project: dict[str, Any],
+    explicit_script_scenes: int,
+    effective_target_duration: int,
+    scene_duration_sec: int = 10,
+) -> dict[str, Any]:
+    """Guarantee that uploaded/pasted scripts are NEVER silently compressed (e.g. 13 scenes -> 6 scenes)."""
+    source_script = (project.get("source_script") or "").strip()
+    if not source_script:
+        return bp
+
+    scenes = [dict(sc) for sc in (bp.get("scenes") or [])]
+
+    roster_lines: list[str] = []
+    for label, key in (("Locations", "locations"), ("Characters", "characters"), ("Props", "props")):
+        names = [str(a.get("name", "")).strip() for a in (bp.get(key) or []) if a.get("name")]
+        if names:
+            roster_lines.append(f"- {label}: {', '.join(names)}")
+    roster_text = "\n".join(roster_lines) or "- (Use assets matching the script)"
+
+    # Case A: Script explicitly defines N >= 2 scenes/shots -> enforce EXACTLY target_scenes (1-to-1)
+    if explicit_script_scenes >= 2:
+        if len(scenes) == target_scenes:
+            return bp
+
+        logger.warning(
+            "Blueprint emitted %d scenes for script with %d explicit scenes (project=%s); running 1-to-1 expansion.",
+            len(scenes),
+            target_scenes,
+            project.get("id", ""),
+        )
+
+        if not get_settings().is_mock_mode:
+            try:
+                block_listing: list[str] = []
+                for idx, blk in enumerate(script_scene_blocks[:target_scenes], start=1):
+                    p_info = ""
+                    if blk.get("parent_scene_number"):
+                        p_info = f" [Parent Scene {blk['parent_scene_number']}: {blk.get('parent_scene_title', '')} | Set: {blk.get('parent_set', '')} | Continuity: {blk.get('continuity_mode', 'auto')}]"
+                    body_excerpt = re.sub(r"\s+", " ", (blk.get("body") or "")).strip()[:750]
+                    block_listing.append(f"{idx}. {blk.get('heading', f'Scene {idx}')}{p_info}\n   Content: {body_excerpt}")
+                blocks_str = "\n".join(block_listing)
+                expand_prompt = f"""You are the StoryCraft Director fixing a compressed storyboard.
+The creator's script explicitly defines EXACTLY {target_scenes} scenes/shots, but the first pass only returned {len(scenes)}.
+
+Emit a JSON object with `scenes` containing EXACTLY {target_scenes} `BlueprintSceneItem` entries — strictly 1-to-1 with items 1 through {target_scenes} below in exact order. NEVER merge, skip, or compress any item!
+
+Available exact asset names (link up to {MAX_OMNI_REFERENCE_IMAGES - 1} per scene — Locations first, then Characters, then Props):
+{roster_text}
+
+Mandatory rules:
+- Preserve each block's exact story beat, dialogue (inside `action_prompt` with `narration_text: ""` when a character speaks on screen), or concise off-screen narration (<=19 spoken words).
+- Keep `action_prompt` in `SEQUENCE:` + `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` format (~50-75 words).
+- Keep `audio_prompt` strictly diegetic foley and room ambience (ZERO musical instruments/score — Lyria overlays music in Step 5).
+- Preserve parent Scene grouping (`story_scene_number`, `story_scene_title`, `story_scene_blocking`, `story_scene_lighting`) and `continuity_mode` across consecutive shots in the same set.
+
+Required {target_scenes} script blocks (emit EXACTLY {target_scenes} scenes):
+{blocks_str}"""
+                exp_res = gemini_service.generate_structured(
+                    expand_prompt,
+                    ScriptScenesExpansionResponse,
+                    model=MODEL_PLANNER,
+                    fast=True,
+                    thinking_level="MEDIUM",
+                )
+                exp_scenes = [s.model_dump() for s in exp_res.scenes]
+                if len(exp_scenes) == target_scenes or abs(len(exp_scenes) - target_scenes) < abs(len(scenes) - target_scenes):
+                    scenes = exp_scenes
+            except Exception as exc:
+                logger.warning("Live 1-to-1 scene expansion retry failed (%s); applying deterministic 1-to-1 fallback.", exc)
+
+        # Deterministic guarantee: len(scenes) MUST ALWAYS equal target_scenes
+        if len(scenes) > target_scenes:
+            scenes = scenes[:target_scenes]
+        elif len(scenes) < target_scenes:
+            if len(scenes) >= max(2, target_scenes - 2):
+                for idx in range(len(scenes) + 1, target_scenes + 1):
+                    blk = script_scene_blocks[idx - 1]
+                    scenes.append(_synthesize_scene_from_script_block(blk, idx, bp, scene_duration_sec=scene_duration_sec))
+            else:
+                used_existing: set[int] = set()
+                rebuilt: list[dict[str, Any]] = []
+                for idx, blk in enumerate(script_scene_blocks[:target_scenes], start=1):
+                    clean_t = _clean_block_title(blk.get("heading", ""), idx).lower()
+                    t_words = {w for w in re.findall(r"[a-z0-9]+", clean_t) if len(w) >= 4}
+                    best_match_i: Optional[int] = None
+                    best_overlap = 0
+                    for ex_i, ex_sc in enumerate(scenes):
+                        if ex_i in used_existing:
+                            continue
+                        ex_t = (ex_sc.get("title") or "").lower()
+                        if clean_t and (clean_t in ex_t or ex_t in clean_t):
+                            best_match_i = ex_i
+                            best_overlap = 99
+                            break
+                        ex_words = {w for w in re.findall(r"[a-z0-9]+", ex_t) if len(w) >= 4}
+                        overlap = len(t_words & ex_words)
+                        if overlap >= 2 and overlap > best_overlap:
+                            best_overlap = overlap
+                            best_match_i = ex_i
+                    if best_match_i is not None:
+                        used_existing.add(best_match_i)
+                        rebuilt.append(dict(scenes[best_match_i]))
+                    else:
+                        rebuilt.append(_synthesize_scene_from_script_block(blk, idx, bp, scene_duration_sec=scene_duration_sec))
+                scenes = rebuilt
+
+        return {**bp, "scenes": scenes}
+
+    # Case B: Unstructured continuous script with long runtime target (e.g. 2-minute script -> 12 beats) compressed into <= 6 scenes
+    if target_scenes >= 8 and len(scenes) < max(6, int(target_scenes * 0.7)) and not get_settings().is_mock_mode:
+        try:
+            expand_prompt = f"""You are the StoryCraft Director expanding a compressed storyboard for a {effective_target_duration}-second continuous script.
+The first pass compressed this {effective_target_duration}s script into only {len(scenes)} scenes. Break the full script cleanly into EXACTLY {target_scenes} sequential shots (~{scene_duration_sec}s each) covering the entire beginning, middle, and ending without skipping dialogue or action.
+
+Available exact asset names (link up to {MAX_OMNI_REFERENCE_IMAGES - 1} per scene — Locations first, then Characters, then Props):
+{roster_text}
+
+Full script:
+\"\"\"
+{source_script[:20000]}
+\"\"\"
+
+Emit EXACTLY {target_scenes} `BlueprintSceneItem` entries in chronological order. Keep consecutive shots in the same physical set grouped under the same `story_scene_number` with `continuity_mode` set to `establish` (Shot 1) or `cut_anchor` (Shot 2+). Keep `audio_prompt` strictly diegetic foley/ambience (no music)."""
+            exp_res = gemini_service.generate_structured(
+                expand_prompt,
+                ScriptScenesExpansionResponse,
+                model=MODEL_PLANNER,
+                fast=True,
+                thinking_level="MEDIUM",
+            )
+            exp_scenes = [s.model_dump() for s in exp_res.scenes]
+            if len(exp_scenes) > len(scenes):
+                scenes = exp_scenes[:MAX_SCRIPT_SCENES]
+        except Exception as exc:
+            logger.warning("Continuous script scene expansion retry failed (%s); keeping initial %d scenes.", exc, len(scenes))
+
+    return {**bp, "scenes": scenes}
+
+
 def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dict[str, Any]:
     """Generate the complete editable StoryBlueprint (Style Guide, Asset Guide, Scenes) and save to SQLite."""
     project = db.get_project(project_id)
@@ -602,23 +912,35 @@ def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dic
     template = PACING_TEMPLATES.get(project["pacing_template"], PACING_TEMPLATES["historical_mini_doc"])
     source_script = (project.get("source_script") or "").strip()
     script_scene_blocks = extract_script_scene_blocks(source_script) if source_script else []
+    script_meta = (
+        infer_script_metadata_heuristic(source_script, project.get("script_filename") or "Uploaded Script")
+        if source_script
+        else {}
+    )
     explicit_script_scenes = len(script_scene_blocks)
     effective_target_duration = int(project["target_duration_sec"] or 60)
+    per_scene_target_sec = int(template.get("scene_duration_target_sec") or 10)
 
     if explicit_script_scenes >= 2:
         # Honor the creator's exact script scene count (e.g. 13 scenes -> 13 scenes, NEVER compress into 6!)
         target_scenes = min(MAX_SCRIPT_SCENES, explicit_script_scenes)
-        min_needed_dur = min(600, target_scenes * int(template["scene_duration_target_sec"] or 10))
+        min_needed_dur = min(600, target_scenes * per_scene_target_sec)
+        if script_meta.get("detected_runtime_sec"):
+            min_needed_dur = max(min_needed_dur, min(600, int(script_meta["detected_runtime_sec"])))
         if effective_target_duration < min_needed_dur:
             effective_target_duration = min_needed_dur
             db.update_project_fields(project_id, target_duration_sec=effective_target_duration)
             project["target_duration_sec"] = effective_target_duration
     else:
+        if script_meta.get("detected_runtime_sec") and effective_target_duration < int(script_meta["detected_runtime_sec"]):
+            effective_target_duration = min(600, int(script_meta["detected_runtime_sec"]))
+            db.update_project_fields(project_id, target_duration_sec=effective_target_duration)
+            project["target_duration_sec"] = effective_target_duration
         target_scenes = max(
             3,
             min(
                 MAX_SCRIPT_SCENES if source_script else 10,
-                round(effective_target_duration / template["scene_duration_target_sec"]),
+                round(effective_target_duration / per_scene_target_sec),
             ),
         )
 
@@ -659,13 +981,29 @@ def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dic
                     f"scripted beats into fewer entries!{hierarchy_note}\n"
                     f"  Required {target_scenes}-shot map:\n{outline_lines}\n"
                 )
+            script_style_cues: list[str] = []
+            if script_meta.get("detected_tone"):
+                script_style_cues.append(f"  - Script Tone & Genre Feel: {script_meta['detected_tone']}")
+            if script_meta.get("detected_visual_style"):
+                script_style_cues.append(f"  - Author Visual Style Direction: {script_meta['detected_visual_style']}")
+            if script_meta.get("detected_temporal_style"):
+                script_style_cues.append(f"  - Author Camera/Temporal Style: {script_meta['detected_temporal_style']}")
+            if script_meta.get("detected_music_style"):
+                script_style_cues.append(f"  - Author Music Score Style: {script_meta['detected_music_style']}")
+            style_cues_block = (
+                "- HONOR AUTHOR STYLE HEADERS (incorporate these directly into `style_guide` visual, temporal, audio, and `music_score_prompt`):\n"
+                + "\n".join(script_style_cues)
+                + "\n"
+                if script_style_cues
+                else ""
+            )
             script_block = f"""
 UPLOADED CREATOR SCRIPT ({script_label}) — ADAPT FAITHFULLY:
 \"\"\"
 {source_script[:28000]}
 \"\"\"
 Script Adaptation Rules (MANDATORY when a creator script is provided):
-{scene_count_mandate}- Treat the uploaded script above as the authoritative story, character roster, locations, props, and sequence of events. Do NOT discard the creator's plot or invent contradictory characters.
+{scene_count_mandate}{style_cues_block}- Treat the uploaded script above as the authoritative story, character roster, locations, props, and sequence of events. Do NOT discard the creator's plot or invent contradictory characters.
 - Preserve off-screen `[NARRATOR]` lines in `narration_text` (keeping each scene's narration to <=20 spoken words for clean `3s–15s` pacing across all {target_scenes} scenes).
 - Whenever a named character OR an on-camera `[HOST]` speaks directly in the uploaded script, put their EXACT spoken line inside `action_prompt` (`EACH SHOT`) beside their lip-synced physical acting cue (e.g., `Host smiles warmly at the camera and says: "..."` or `Mara whispers: "..."`), and leave `narration_text` EMPTY (`""`) on that speaking scene so the off-screen narrator never talks over the speaking character!
 - Extract every named character, hero prop, and location from the uploaded script into clean single-perspective assets (still splitting dual exterior+interior views when needed).
@@ -726,10 +1064,20 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
             StoryBlueprintResponse,
             model=MODEL_PLANNER,
             fast=True,
-            thinking_level="LOW",
+            thinking_level="MEDIUM" if target_scenes >= 8 else "LOW",
         )
         bp = bp_model.model_dump()
 
+    # Enforce hard 1-to-1 script scene fidelity BEFORE asset splitting & narration tightening (never compress 13 scenes into 6!)
+    bp = _enforce_script_scene_count(
+        bp,
+        script_scene_blocks,
+        target_scenes,
+        project,
+        explicit_script_scenes=explicit_script_scenes,
+        effective_target_duration=effective_target_duration,
+        scene_duration_sec=per_scene_target_sec,
+    )
     # Enforce 1-image = 1-perspective: split any dual-view (e.g. exterior+interior) asset into 2 single-view assets
     bp = split_dual_perspective_blueprint_assets(bp)
     # Enforce hard narration word ceiling (<= 21 words/scene) so voiceovers always fit inside Omni's 15s clip cap

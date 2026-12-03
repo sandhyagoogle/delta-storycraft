@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from app.config import MAX_CLIP_DURATION_SEC, MIN_CLIP_DURATION_SEC, VoiceName
 
@@ -55,6 +55,8 @@ class CreateProjectRequest(BaseModel):
     duration_user_set: bool = False
     audience_user_set: bool = False
     aspect_ratio_user_set: bool = False
+    narrator_voice_user_set: bool = False
+    _premise_auto_promoted: bool = PrivateAttr(default=False)
 
     @model_validator(mode="after")
     def _validate_premise_or_script(self) -> "CreateProjectRequest":
@@ -70,12 +72,15 @@ class CreateProjectRequest(BaseModel):
             s = p
             flat = " ".join(p.split())
             self.premise = (flat[:360].rsplit(" ", 1)[0] + "...") if len(flat) > 360 else flat
+            self._premise_auto_promoted = True
         elif len(p) < 5 and s:
             flat = " ".join(s.split())
             self.premise = (flat[:360].rsplit(" ", 1)[0] + "...") if len(flat) > 360 else flat
+            self._premise_auto_promoted = True
         elif len(p) > 1200:
             flat = " ".join(p.split())
             self.premise = (flat[:360].rsplit(" ", 1)[0] + "...") if len(flat) > 360 else flat
+            self._premise_auto_promoted = True
         return self
 
 
@@ -231,6 +236,16 @@ class CaptureAnchorFrameRequest(BaseModel):
     timestamp_sec: Optional[float] = Field(default=None, ge=0.0, le=30.0)
     auto_pick: bool = False
     clear: bool = False
+    upscale: bool = True
+    set_as_master_plate: bool = False
+
+
+class CaptureMasterPlateFromShotRequest(BaseModel):
+    source_scene_id: str = Field(..., min_length=1, max_length=64)
+    timestamp_sec: Optional[float] = Field(default=None, ge=0.0, le=30.0)
+    auto_pick: bool = False
+    upscale: bool = True
+    also_bind_scene_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class UpdateStorySceneRequest(BaseModel):

@@ -64,16 +64,15 @@ _SLUGLINE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Matches explicit numbered or named scene headings like "Scene 1:", "### SCENE 13 — FINALE", "**Scene 4**", "[Beat 2]"
-# Excludes pipe-delimited cue summary table rows such as "Scene 1 | 00:00 - 00:02 | ..."
+# Matches explicit numbered or named scene headings like "Scene 1:", "SCENE 1 | 0:00 - 0:14 | THE HOOK", "### SCENE 13 — FINALE", "**Scene 4**", "[Beat 2]"
 _EXPLICIT_SCENE_LABEL_RE = re.compile(
-    r"^[#>*_\-\[\(\s]*(?:SCENE|BEAT)\s+(?:\d+[A-Z]?|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE|THIRTEEN|FOURTEEN|FIFTEEN|SIXTEEN|SEVENTEEN|EIGHTEEN|NINETEEN|TWENTY)\b(?![^\n]*\|).*$",
+    r"^[#>*_\-\[\(\s]*(?:SCENE|BEAT|SEGMENT|CLIP)\s+(?:\d+[A-Z]?|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE|THIRTEEN|FOURTEEN|FIFTEEN|SIXTEEN|SEVENTEEN|EIGHTEEN|NINETEEN|TWENTY)\b.*$",
     re.IGNORECASE,
 )
 
 # Matches nested shot headings inside a Scene like "SHOT 1.1: FAIR VERONA", "  Shot 2: Close-up", "### SHOT 3.2 — Reverse"
 _EXPLICIT_SHOT_LABEL_RE = re.compile(
-    r"^[#>*_\-\[\(\s]*SHOT\s+\d+(?:\.\d+)?[A-Z]?\b(?![^\n]*\|).*$",
+    r"^[#>*_\-\[\(\s]*SHOT\s+\d+(?:\.\d+)?[A-Z]?\b.*$",
     re.IGNORECASE,
 )
 
@@ -116,6 +115,36 @@ def _clean_heading_text(line: str) -> str:
     return re.sub(r"^[#>*_\-\s]+", "", line or "").strip(" *_#[]")
 
 
+def _is_divider_line(line: str) -> bool:
+    s = (line or "").strip()
+    return bool(s) and len(s) >= 3 and set(s) <= {"=", "-", "*", "_", "~", "+"}
+
+
+def _is_compact_pipe_table_row(lines: list[str], idx: int) -> bool:
+    """Return True when a line with `|` is part of a consecutive summary table (no scene body between rows),
+    while preserving real pipe-styled scene headings like `SCENE 1 | 0:00 - 0:14 | THE HOOK`."""
+    cur = (lines[idx] or "").strip()
+    if "|" not in cur:
+        return False
+    # Look at the next non-empty, non-divider line; if it ALSO contains `|` (another table row directly below), it's a table!
+    for j in range(idx + 1, min(len(lines), idx + 4)):
+        nxt = (lines[j] or "").strip()
+        if not nxt or _is_divider_line(nxt):
+            continue
+        if "|" in nxt:
+            return True
+        break
+    # Also check previous non-empty, non-divider line in case this is the last row of a compact pipe table
+    for j in range(idx - 1, max(-1, idx - 4), -1):
+        prv = (lines[j] or "").strip()
+        if not prv or _is_divider_line(prv):
+            continue
+        if "|" in prv:
+            return True
+        break
+    return False
+
+
 def extract_script_scene_blocks(text: str) -> list[dict[str, Any]]:
     """Split a script into renderable shot/scene blocks (supporting nested SCENE -> SHOT hierarchies and flat SCENE lists)."""
     all_lines = (text or "").splitlines()
@@ -135,14 +164,14 @@ def extract_script_scene_blocks(text: str) -> list[dict[str, Any]]:
     explicit_shot_markers: list[tuple[int, str]] = []
     for idx, ln in enumerate(raw_lines):
         stripped = ln.strip()
-        if not stripped or "|" in stripped:
+        if not stripped or _is_compact_pipe_table_row(raw_lines, idx):
             continue
         if _EXPLICIT_SHOT_LABEL_RE.match(stripped):
             explicit_shot_markers.append((idx, _clean_heading_text(stripped)[:140]))
         elif _EXPLICIT_SCENE_LABEL_RE.match(stripped):
             explicit_scene_markers.append((idx, _clean_heading_text(stripped)[:140]))
 
-    if len(explicit_shot_markers) >= 2:
+    if len(explicit_shot_markers) >= 2 and len(explicit_shot_markers) >= len(explicit_scene_markers):
         # Build parent scene metadata lookup (every SCENE line before each SHOT inherits as its parent set/blocking container)
         parent_scenes: list[dict[str, Any]] = []
         for s_ord, (s_idx, s_heading) in enumerate(explicit_scene_markers, start=1):
@@ -401,7 +430,9 @@ def _infer_title_and_premise(text: str, safe_filename: str) -> tuple[str, str, i
         estimated_scenes = explicit_scene_count
     else:
         paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if len(p.strip()) >= 20]
-        estimated_scenes = max(3, min(MAX_SCRIPT_SCENES, len(paragraphs) or 4))
+        words = len(re.findall(r"\b[\w']+\b", text))
+        word_based = int(round(words / 42.0)) if words >= 120 else 0
+        estimated_scenes = max(3, min(MAX_SCRIPT_SCENES, max(len(paragraphs) or 4, word_based)))
 
     # Build a crisp 1-2 sentence premise summary (<= 360 chars) for the project premise field
     body_lines = [
@@ -506,21 +537,77 @@ def _compute_recommended_script_duration(scene_count: int, template_id: str) -> 
 
 
 def _parse_explicit_header_fields(text: str) -> dict[str, str]:
-    """Read optional top-of-script metadata headers (TITLE, PLAYBOOK, STYLE, LOGLINE, AUDIENCE, ASPECT RATIO, NARRATOR VOICE)."""
+    """Read optional top-of-script metadata headers (TITLE, PLAYBOOK, STYLE, RUNTIME, LOGLINE, AUDIENCE, ASPECT RATIO, NARRATOR VOICE, VISUAL/MUSIC STYLE)."""
     out: dict[str, str] = {}
-    for ln in (text or "").splitlines()[:25]:
+    for ln in (text or "").splitlines()[:30]:
         s = ln.strip()
         if not s or set(s) <= {"=", "-", "*"}:
             continue
         m = re.match(
-            r"^(title|playbook|style|genre|logline|premise|audience|aspect\s*ratio|narrator\s*voice|runtime)\s*:\s*(.+)$",
+            r"^(title|playbook|style|genre|tone(?:\s*&\s*style)?|visual\s*style|temporal\s*style|music\s*(?:style|score)|logline|premise|audience|aspect\s*ratio|narrator\s*voice|target\s*runtime|run\s*time|runtime|duration)\s*:\s*(.+)$",
             s,
             re.IGNORECASE,
         )
         if m:
-            k = re.sub(r"\s+", "_", m.group(1).strip().lower())
+            k = re.sub(r"[^a-z0-9]+", "_", m.group(1).strip().lower()).strip("_")
             out[k] = m.group(2).strip(" *\"'")
     return out
+
+
+def _extract_explicit_runtime_sec(text: str, hdr: dict[str, str]) -> Optional[int]:
+    """Extract an explicit runtime target in seconds (e.g. '2:00 (120 seconds)', 'Exactly 2 Minutes', '90 sec') from script headers."""
+    hdr_candidates = [
+        hdr.get("target_runtime", ""),
+        hdr.get("run_time", ""),
+        hdr.get("runtime", ""),
+        hdr.get("duration", ""),
+    ]
+    for raw in hdr_candidates:
+        if not raw:
+            continue
+        m_sec = re.search(r"\b(\d{2,3})\s*(?:seconds?|secs?)\b", raw, re.IGNORECASE)
+        if m_sec:
+            val = int(m_sec.group(1))
+            if 20 <= val <= 600:
+                return val
+        m_mmss = re.search(r"\b(\d{1,2})\s*:\s*([0-5]\d)\b", raw)
+        if m_mmss:
+            val = int(m_mmss.group(1)) * 60 + int(m_mmss.group(2))
+            if 20 <= val <= 600:
+                return val
+        m_min = re.search(r"\b(\d+(?:\.\d+)?)\s*[-\s]?(?:minutes?|mins?)\b", raw, re.IGNORECASE)
+        if m_min:
+            val = int(round(float(m_min.group(1)) * 60))
+            if 20 <= val <= 600:
+                return val
+        m_wmin = re.search(r"\b(one|two|three|four|five)\s*[-\s]?minutes?\b", raw, re.IGNORECASE)
+        if m_wmin:
+            wmap = {"one": 60, "two": 120, "three": 180, "four": 240, "five": 300}
+            return wmap[m_wmin.group(1).lower()]
+    # Banner fallback on top 6 lines: match explicit minutes / M:SS / 'seconds' ONLY (never character ages like "(30s)")
+    top_blob = "\n".join((text or "").splitlines()[:6])
+    m_mmss = re.search(r"\b(\d{1,2})\s*:\s*([0-5]\d)\b", top_blob)
+    if m_mmss:
+        val = int(m_mmss.group(1)) * 60 + int(m_mmss.group(2))
+        if 20 <= val <= 600:
+            return val
+    m_min = re.search(r"\b(\d+(?:\.\d+)?)\s*[-\s]?(?:minutes?|mins?)\b", top_blob, re.IGNORECASE)
+    if m_min:
+        val = int(round(float(m_min.group(1)) * 60))
+        if 20 <= val <= 600:
+            return val
+    m_word_min = re.search(r"\b(one|two|three|four|five)\s*[-\s]?minutes?\b", top_blob, re.IGNORECASE)
+    if m_word_min:
+        wmap = {"one": 60, "two": 120, "three": 180, "four": 240, "five": 300}
+        return wmap[m_word_min.group(1).lower()]
+    return None
+
+
+def _kw_match_score(low_text: str, keywords: tuple[str, ...]) -> int:
+    """Count distinct keyword matches using strict word boundaries so e.g. 'mecha' never matches 'mechanical'."""
+    return sum(
+        1 for kw in keywords if re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", low_text)
+    )
 
 
 def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") -> dict[str, Any]:
@@ -537,7 +624,8 @@ def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") 
         premise = (hdr.get("logline") or hdr.get("premise") or premise)[:360]
 
     low = clean_text.lower()
-    style_hint = f"{hdr.get('playbook', '')} {hdr.get('style', '')} {hdr.get('genre', '')}".lower().strip()
+    style_hint = f"{hdr.get('playbook', '')} {hdr.get('style', '')} {hdr.get('genre', '')} {hdr.get('tone_style', '')} {hdr.get('tone', '')}".lower().strip()
+    explicit_runtime_sec = _extract_explicit_runtime_sec(clean_text, hdr)
 
     # Direct Playbook ID match if the script explicitly names one (e.g., "PLAYBOOK: science_fiction")
     explicit_tpl: Optional[str] = None
@@ -554,13 +642,13 @@ def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") 
         style_map = [
             ("science_fiction", ("science fiction", "sci-fi", "scifi")),
             ("app_promo_remix", ("screencast", "app promo", "ui promo", "product demo", "software tutorial")),
-            ("faceless_2d_explainer", ("motion graphics", "whiteboard", "2d explainer", "infographic")),
-            ("vox_collage_doc", ("vox", "paper collage", "collage doc")),
+            ("faceless_2d_explainer", ("motion graphics", "whiteboard", "2d explainer", "explainer video", "infographic")),
+            ("vox_collage_doc", ("vox", "veritasium", "paper collage", "collage doc")),
             ("claymation_explainer", ("claymation", "stop-motion")),
             ("craft_storybook", ("storybook", "felt", "paper cutout")),
             ("painted_oil_film", ("painted", "oil film", "gouache")),
             ("anime_character_action", ("anime", "sakuga")),
-            ("comic_panel_storyboard", ("comic", "graphic novel")),
+            ("comic_panel_storyboard", ("comic", "graphic novel", "superhero", "super hero")),
             ("beat_synced_brand_ad", ("brand ad", "commercial")),
             ("microdrama_series", ("thriller", "microdrama", "tragedy", "period drama", "vlog", "talking head", "drama")),
             ("historical_mini_doc", ("documentary", "mini-doc", "historical")),
@@ -598,9 +686,9 @@ def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") 
             "comic_panel_storyboard",
             (
                 "comic book", "graphic novel", "halftone", "panel 1", "panel 2", "vigilante",
-                "superhero", "masked hero", "inked", "speech bubble",
+                "superhero", "super hero", "spider-man", "masked hero", "inked", "speech bubble",
             ),
-            "Graphic-novel & adventure fans",
+            "Graphic-novel & superhero fans",
             "Fenrir",
             "Bold graphic-novel motion",
         ),
@@ -616,7 +704,7 @@ def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") 
         (
             "vox_collage_doc",
             (
-                "vox", "newsprint", "collage", "editorial documentary", "cut-out", "halftone archive",
+                "vox", "veritasium", "newsprint", "collage", "editorial documentary", "cut-out", "halftone archive",
             ),
             "Documentary & journalism viewers",
             "Kore",
@@ -684,8 +772,8 @@ def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") 
         (
             "fable_legend",
             (
-                "kingdom", "sword", "dragon", "wizard", "castle", "prophecy", "ancient myth",
-                "enchanted", "sorcerer", "knight", "legend of",
+                "kingdom", "sword", "dragon", "wizard", "hogwarts", "wand", "magical", "castle", "prophecy",
+                "ancient myth", "enchanted", "sorcerer", "knight", "legend of",
             ),
             "Fantasy & adventure fans (All ages)",
             "Orus",
@@ -710,7 +798,7 @@ def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") 
     best_tone = "Cinematic storytelling"
 
     for tpl_id, keywords, aud, voice, tone in keyword_rules:
-        score = sum(1 for kw in keywords if kw in low)
+        score = _kw_match_score(low, keywords)
         if score > best_score:
             best_score = score
             best_tpl = tpl_id
@@ -753,17 +841,65 @@ def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") 
             else "16:9"
         )
     tpl_meta = PACING_TEMPLATES.get(best_tpl, PACING_TEMPLATES["historical_mini_doc"])
-    rec_dur = _compute_recommended_script_duration(est_scenes, best_tpl)
+    per_scene_sec = int(tpl_meta.get("scene_duration_target_sec") or 10)
+    if explicit_cnt < 2 and explicit_runtime_sec:
+        est_scenes = max(3, min(MAX_SCRIPT_SCENES, int(round(explicit_runtime_sec / max(5, per_scene_sec)))))
+        rec_dur = max(30, min(600, explicit_runtime_sec))
+    else:
+        rec_dur = _compute_recommended_script_duration(est_scenes, best_tpl)
+        if explicit_runtime_sec and explicit_runtime_sec > rec_dur:
+            rec_dur = max(30, min(600, explicit_runtime_sec))
+
+    detected_visual_style = (hdr.get("visual_style") or hdr.get("style") or "").strip()[:320]
+    detected_temporal_style = (hdr.get("temporal_style") or "").strip()[:280]
+    detected_music_style = (hdr.get("music_score") or hdr.get("music_style") or "").strip()[:320]
+    if hdr.get("tone_style") or hdr.get("tone"):
+        best_tone = (hdr.get("tone_style") or hdr.get("tone") or best_tone).strip()[:120]
 
     # Extract uppercase screenplay speaker cues if present (e.g., "MARA:", "COMMANDER CHEN")
     char_candidates: list[str] = []
-    skip_speakers = {"INT", "EXT", "NARRATOR", "VO", "V.O", "HOST", "SCENE", "ACT", "CUT TO", "FADE IN", "FADE OUT", "TITLE", "MUSIC", "SFX", "SOUND"}
+    skip_speakers = {
+        "INT", "EXT", "NARRATOR", "VO", "V.O", "HOST", "SCENE", "SHOT", "ACT", "CUT TO", "FADE IN",
+        "FADE OUT", "TITLE", "MUSIC", "SFX", "SOUND", "VISUAL", "DIALOGUE", "NARRATION", "AUDIO",
+        "SET", "BLOCKING", "LIGHTING", "CONTINUITY", "STYLE", "PLAYBOOK", "RUNTIME", "LOGLINE",
+        "AUDIENCE", "ASPECT RATIO", "NARRATOR VOICE", "VISUAL STYLE", "TEMPORAL STYLE", "MUSIC SCORE",
+        "MUSIC STYLE", "TARGET RUNTIME", "WORD COUNT", "TONE & STYLE", "ALT TITLES", "THUMBNAIL IDEA",
+        "TIME", "VIDEO", "CAMERA", "ACTION", "GENRE", "TONE", "FORMAT", "DURATION", "RUN TIME",
+        "HOOK", "INTRO", "OUTRO", "NOTE", "NOTES", "TRANSITION", "PROMPT", "CHARACTERS", "CAST",
+        "SETTING", "THEME", "TAGLINE", "PREMISE", "SYNOPSIS", "MUSIC CUE", "MUSIC BREAK", "VOICEOVER",
+        "ON SCREEN", "ON-SCREEN", "CHYRON", "TEXT ON SCREEN", "B-ROLL", "SUPER", "DELIVERY", "SCREENPLAY",
+    }
+    _skip_prefix_re = re.compile(
+        r"^(?:SCENE|SHOT|ACT|BEAT|PART|STEP|PANEL|CLIP|SEGMENT|CLOSE[\s\-]*UP|EXTREME\s+CLOSE|WIDE\s+SHOT|MEDIUM\s+SHOT|BACK\s+TO|CUT\s+TO|FADE\s+|AUDIO\s*/|ON[\s\-]*SCREEN|AUDIO\s+MODE|MUSIC\s+|ASSETS?)\b",
+        re.IGNORECASE,
+    )
     for m in re.finditer(r"^\s*([A-Z][A-Z0-9 '\-]{1,24})\s*(?:\([^)]+\))?\s*:", clean_text, re.MULTILINE):
-        cname = m.group(1).strip().title()
-        if cname.upper() not in skip_speakers and cname not in char_candidates:
+        raw_c = m.group(1).strip()
+        if raw_c.upper() in skip_speakers or _skip_prefix_re.match(raw_c):
+            continue
+        cname = raw_c.title()
+        if cname not in char_candidates:
             char_candidates.append(cname)
         if len(char_candidates) >= 6:
             break
+    # Fallback: extract standalone screenplay speaker lines (e.g. "MARA" / "VANCE (CONT'D)") when colon cues weren't used
+    if not char_candidates:
+        lines_list = clean_text.splitlines()
+        for idx_l, ln in enumerate(lines_list[:-1]):
+            m_sp = re.match(r"^\s*([A-Z][A-Z0-9 '\-]{1,22})(?:\s*\([^)]{1,20}\))?\s*$", ln)
+            if not m_sp:
+                continue
+            raw_c = m_sp.group(1).strip()
+            nxt = lines_list[idx_l + 1].strip()
+            if not nxt or nxt.isupper() or raw_c.upper() in skip_speakers or _skip_prefix_re.match(raw_c):
+                continue
+            if len(raw_c.split()) > 3:
+                continue
+            cname = raw_c.title()
+            if cname not in char_candidates:
+                char_candidates.append(cname)
+            if len(char_candidates) >= 6:
+                break
 
     scene_label = f"{explicit_cnt} scenes" if explicit_cnt >= 2 else f"~{est_scenes} scenes"
     return {
@@ -775,13 +911,18 @@ def infer_script_metadata_heuristic(text: str, filename: str = "Pasted Script") 
         "suggested_premise": premise,
         "suggested_pacing_template": best_tpl,
         "suggested_pacing_template_name": tpl_meta["name"],
+        "explicit_playbook_locked": bool(explicit_tpl),
         "suggested_audience": best_audience,
         "suggested_aspect_ratio": aspect_ratio,
         "suggested_narrator_voice": best_voice,
         "explicit_scene_count": explicit_cnt,
         "estimated_scenes": est_scenes,
         "suggested_duration_sec": rec_dur,
+        "detected_runtime_sec": explicit_runtime_sec,
         "detected_tone": best_tone,
+        "detected_visual_style": detected_visual_style,
+        "detected_temporal_style": detected_temporal_style,
+        "detected_music_style": detected_music_style,
         "detected_characters": char_candidates,
         "scene_outline": outline,
         "detection_summary": f"{tpl_meta['name']} • {scene_label} • ~{rec_dur}s",
@@ -830,15 +971,30 @@ Rules:
             thinking_level="MINIMAL",
         )
         data = res.model_dump()
-        tpl_id = data.get("suggested_pacing_template") or base["suggested_pacing_template"]
+        tpl_id = (
+            base["suggested_pacing_template"]
+            if base.get("explicit_playbook_locked")
+            else (data.get("suggested_pacing_template") or base["suggested_pacing_template"])
+        )
         if tpl_id not in PACING_TEMPLATES:
             tpl_id = base["suggested_pacing_template"]
         tpl_meta = PACING_TEMPLATES[tpl_id]
         voice = data.get("suggested_narrator_voice") or base["suggested_narrator_voice"]
         if voice not in ALLOWED_NARRATOR_VOICES:
             voice = base["suggested_narrator_voice"]
-        est_scenes = base["explicit_scene_count"] if base["explicit_scene_count"] >= 2 else base["estimated_scenes"]
-        rec_dur = _compute_recommended_script_duration(est_scenes, tpl_id)
+        per_scene_sec = int(tpl_meta.get("scene_duration_target_sec") or 10)
+        if base["explicit_scene_count"] >= 2:
+            est_scenes = base["explicit_scene_count"]
+            rec_dur = _compute_recommended_script_duration(est_scenes, tpl_id)
+            if base.get("detected_runtime_sec") and int(base["detected_runtime_sec"]) > rec_dur:
+                rec_dur = max(30, min(600, int(base["detected_runtime_sec"])))
+        elif base.get("detected_runtime_sec"):
+            rt = max(30, min(600, int(base["detected_runtime_sec"])))
+            est_scenes = max(3, min(MAX_SCRIPT_SCENES, int(round(rt / max(5, per_scene_sec)))))
+            rec_dur = rt
+        else:
+            est_scenes = base["estimated_scenes"]
+            rec_dur = _compute_recommended_script_duration(est_scenes, tpl_id)
         scene_label = f"{base['explicit_scene_count']} scenes" if base["explicit_scene_count"] >= 2 else f"~{est_scenes} scenes"
         return {
             **base,
@@ -849,6 +1005,7 @@ Rules:
             "suggested_audience": (data.get("suggested_audience") or base["suggested_audience"]).strip()[:120],
             "suggested_aspect_ratio": data.get("suggested_aspect_ratio") or base["suggested_aspect_ratio"],
             "suggested_narrator_voice": voice,
+            "estimated_scenes": est_scenes,
             "suggested_duration_sec": rec_dur,
             "detected_tone": (data.get("detected_tone") or base["detected_tone"]).strip()[:120],
             "detected_characters": [c.strip()[:60] for c in (data.get("detected_characters") or base["detected_characters"]) if c and c.strip()][:6],

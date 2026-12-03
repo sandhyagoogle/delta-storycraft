@@ -11,7 +11,7 @@ import wave
 from typing import Any, Literal, Optional
 
 import av
-from PIL import ImageFilter, ImageStat
+from PIL import Image, ImageFilter, ImageStat
 from pydantic import BaseModel, Field
 
 from app.config import MAX_CLIP_DURATION_SEC, MAX_OMNI_REFERENCE_IMAGES, MODEL_PLANNER, MODEL_VISION_QA, get_settings
@@ -132,12 +132,123 @@ def extract_clip_start_frame_png(video_bytes: bytes) -> Optional[bytes]:
         return None
 
 
-def _encode_pil_png(pil_img: Any, max_dim: int = 1024) -> bytes:
+def _encode_pil_png(pil_img: Any, max_dim: int = 2048) -> bytes:
     img = pil_img.convert("RGB")
-    img.thumbnail((max_dim, max_dim))
+    if max_dim and max(img.size) > max_dim:
+        img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
+
+
+def _lanczos_crisp_upscale_png(
+    raw_png_bytes: bytes,
+    *,
+    min_long_edge: int = 2048,
+    max_long_edge: int = 2880,
+) -> tuple[bytes, tuple[int, int], tuple[int, int]]:
+    """Deterministically upscale and optically sharpen a captured video frame via PIL Lanczos + UnsharpMask."""
+    with Image.open(io.BytesIO(raw_png_bytes)) as opened:
+        img = opened.convert("RGB")
+    src_w, src_h = img.size
+    long_edge = max(src_w, src_h, 1)
+    if long_edge < min_long_edge:
+        scale = min(max_long_edge / float(long_edge), min_long_edge / float(long_edge))
+        dst_w = max(2, int(round(src_w * scale)))
+        dst_h = max(2, int(round(src_h * scale)))
+        img = img.resize((dst_w, dst_h), Image.Resampling.LANCZOS)
+    else:
+        dst_w, dst_h = src_w, src_h
+    img = img.filter(ImageFilter.UnsharpMask(radius=1.3, percent=120, threshold=3))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue(), (src_w, src_h), (dst_w, dst_h)
+
+
+def upscale_captured_frame_image(
+    raw_png_bytes: bytes,
+    *,
+    aspect_ratio: str = "16:9",
+    visual_style: str = "",
+    force_local: bool = False,
+) -> tuple[bytes, str, dict[str, Any]]:
+    """Upscale a captured shot frame into a crisp 2K reference / Master Plate image.
+
+    - Live mode (default): Uses Nano Banana Pro (`gemini-3-pro-image`, `image_size="2K"`, ~2752x1536)
+      with a strict pixel-faithful super-resolution prompt so character positions, faces, costumes,
+      lighting, and set architecture stay locked while video compression softness is removed.
+    - Mock mode or live fallback: Uses PIL Lanczos 2K + optical UnsharpMask (~2048px long edge) so
+      captured frames are always crisp and never fail.
+    """
+    with Image.open(io.BytesIO(raw_png_bytes)) as opened:
+        src_w, src_h = opened.size
+
+    if force_local or get_settings().is_mock_mode:
+        out_bytes, (sw, sh), (dw, dh) = _lanczos_crisp_upscale_png(raw_png_bytes, min_long_edge=2048)
+        return (
+            out_bytes,
+            "image/png",
+            {
+                "upscaled": True,
+                "method": "lanczos_2k",
+                "source_width": sw,
+                "source_height": sh,
+                "width": dw,
+                "height": dh,
+            },
+        )
+
+    style_clause = f"Preserve the film's exact visual texture and grading ({visual_style[:240]}). " if visual_style else ""
+    restore_prompt = (
+        "Faithfully upscale and super-resolve this exact captured film frame into a razor-sharp 2K Master Plate reference still. "
+        "STRICT PIXEL-FAITHFUL PRESERVATION LOCK: Keep the EXACT same camera angle, lens framing, composition, character faces, "
+        "expressions, poses, costumes, screen-left/screen-right positions, props, set architecture, color palette, and lighting direction "
+        "as the input image. Do NOT add, remove, reposition, re-pose, or restyle any person or object. "
+        + style_clause
+        + "Only eliminate video compression softness/blocking and restore crisp 2K film-still micro-detail: sharp eyes, clean architectural edges, "
+        "natural fabric weave, and fine surface texture. ZERO text overlays, ZERO borders, ZERO watermarks."
+    )
+    try:
+        ai_bytes, ai_mime = gemini_service.generate_image(
+            restore_prompt,
+            aspect_ratio=aspect_ratio if aspect_ratio in ("16:9", "9:16") else "16:9",
+            image_size="2K",
+            reference_images=[(raw_png_bytes, "image/png")],
+            fast_image=False,
+        )
+        with Image.open(io.BytesIO(ai_bytes)) as ai_im:
+            aw, ah = ai_im.size
+        if max(aw, ah) >= max(src_w, src_h):
+            clean_mime = "image/jpeg" if "jpeg" in (ai_mime or "").lower() else "image/png"
+            return (
+                ai_bytes,
+                clean_mime,
+                {
+                    "upscaled": True,
+                    "method": "nano_banana_pro_2k",
+                    "source_width": src_w,
+                    "source_height": src_h,
+                    "width": aw,
+                    "height": ah,
+                },
+            )
+        logger.warning("AI 2K upscale returned smaller image (%dx%d < %dx%d); using crisp Lanczos 2K.", aw, ah, src_w, src_h)
+    except Exception as exc:
+        logger.warning("Nano Banana Pro 2K frame upscale failed (%s); falling back to crisp Lanczos 2K.", exc)
+
+    out_bytes, (sw, sh), (dw, dh) = _lanczos_crisp_upscale_png(raw_png_bytes, min_long_edge=2048)
+    return (
+        out_bytes,
+        "image/png",
+        {
+            "upscaled": True,
+            "method": "lanczos_2k_fallback",
+            "source_width": sw,
+            "source_height": sh,
+            "width": dw,
+            "height": dh,
+        },
+    )
 
 
 def _frame_luma_and_sharpness(pil_img: Any) -> tuple[float, float]:
@@ -189,7 +300,7 @@ def extract_smart_anchor_frame_png(
                         break
                 if best_frame is None:
                     return None, 0.0
-                return _encode_pil_png(best_frame, max_dim=1024), round(best_ts, 2)
+                return _encode_pil_png(best_frame, max_dim=2048), round(best_ts, 2)
 
             # Decode all frames (clips are 3-15s) keeping lightweight PIL references for tail scoring
             # To bound RAM on high-fps clips, keep every 2nd frame for body and all frames in tail
@@ -208,9 +319,9 @@ def extract_smart_anchor_frame_png(
             for ts, img in reversed(decoded[-24:]):
                 luma, _ = _frame_luma_and_sharpness(img)
                 if luma >= 14.0:
-                    return _encode_pil_png(img, max_dim=1024), round(ts, 2)
+                    return _encode_pil_png(img, max_dim=2048), round(ts, 2)
             last_ts, last_img = decoded[-1]
-            return _encode_pil_png(last_img, max_dim=1024), round(last_ts, 2)
+            return _encode_pil_png(last_img, max_dim=2048), round(last_ts, 2)
 
         # Smart `cut_anchor`: sample up to 12 frames across the final 1.2s
         tail_start = max(0.0, total_dur - 1.2)
@@ -234,16 +345,16 @@ def extract_smart_anchor_frame_png(
         if scored_non_dark:
             scored_non_dark.sort(key=lambda item: item[0], reverse=True)
             _, chosen_ts, chosen_img = scored_non_dark[0]
-            return _encode_pil_png(chosen_img, max_dim=1024), round(chosen_ts, 2)
+            return _encode_pil_png(chosen_img, max_dim=2048), round(chosen_ts, 2)
 
         # If the final 1.2s faded to black, scan backward across the earlier clip for the latest bright sharp frame
         step_back = max(1, len(decoded) // 24)
         for ts, img in reversed(decoded[::step_back]):
             luma, _ = _frame_luma_and_sharpness(img)
             if luma >= 14.0:
-                return _encode_pil_png(img, max_dim=1024), round(ts, 2)
+                return _encode_pil_png(img, max_dim=2048), round(ts, 2)
 
-        return _encode_pil_png(best_any[2], max_dim=1024), round(best_any[1], 2)
+        return _encode_pil_png(best_any[2], max_dim=2048), round(best_any[1], 2)
     except Exception as exc:
         logger.warning("Smart anchor frame extraction failed: %s", exc)
         return None, 0.0
@@ -259,7 +370,7 @@ def extract_clip_end_frame_png(video_bytes: bytes) -> Optional[bytes]:
                 last_img = frame
         if last_img is None:
             return None
-        return _encode_pil_png(last_img.to_image(), max_dim=960)
+        return _encode_pil_png(last_img.to_image(), max_dim=2048)
     except Exception as exc:
         logger.warning("Could not extract continuity end frame: %s", exc)
         return None
@@ -329,8 +440,10 @@ def capture_shot_anchor_frame(
     timestamp_sec: Optional[float] = None,
     auto_pick: bool = False,
     clear: bool = False,
+    upscale: bool = True,
+    set_as_master_plate: bool = False,
 ) -> dict[str, Any]:
-    """Pull a sharp or exact-timestamp anchor frame from a rendered shot and bind it to the target shot."""
+    """Pull a sharp or exact-timestamp anchor frame from a rendered shot, upscale crisp to 2K, and bind it."""
     project = db.get_project(project_id)
     target_scene = db.get_scene(target_scene_id)
     if not project or not target_scene or target_scene["project_id"] != project_id:
@@ -385,8 +498,30 @@ def capture_shot_anchor_frame(
     if not png_bytes:
         raise ValueError("Could not decode an anchor frame from the source clip.")
 
-    stored_name = storage.put_bytes(png_bytes, ".png", mime_type="image/png")
-    media = db.create_media_file(project_id, stored_name, "image/png", len(png_bytes))
+    out_bytes = png_bytes
+    out_mime = "image/png"
+    with Image.open(io.BytesIO(png_bytes)) as raw_im:
+        src_w, src_h = raw_im.size
+    upscale_meta: dict[str, Any] = {
+        "upscaled": False,
+        "method": "native",
+        "source_width": src_w,
+        "source_height": src_h,
+        "width": src_w,
+        "height": src_h,
+    }
+    if upscale:
+        style_cfg = get_normalized_style_config(project)
+        vis_style = str((style_cfg.get("visual") or {}).get("prompt") or (project.get("style_guide") or {}).get("visual_style") or "")
+        out_bytes, out_mime, upscale_meta = upscale_captured_frame_image(
+            png_bytes,
+            aspect_ratio=project.get("aspect_ratio") or "16:9",
+            visual_style=vis_style,
+        )
+
+    out_ext = ".jpg" if "jpeg" in out_mime.lower() else ".png"
+    stored_name = storage.put_bytes(out_bytes, out_ext, mime_type=out_mime)
+    media = db.create_media_file(project_id, stored_name, out_mime, len(out_bytes))
 
     next_mode = target_mode if target_mode in ("cut_anchor", "continuous_start_frame") else "cut_anchor"
     db.update_scene(
@@ -395,20 +530,143 @@ def capture_shot_anchor_frame(
         anchor_timestamp_sec=actual_ts,
         continuity_mode=next_mode,
     )
+
+    updated_ss = None
+    if set_as_master_plate:
+        ss_id = target_scene.get("story_scene_id") or source_scene.get("story_scene_id")
+        if ss_id:
+            updated_ss = db.update_story_scene(ss_id, master_plate_media_id=media["id"])
+            for sh in all_shots:
+                if sh.get("story_scene_id") == ss_id and sh["id"] != target_scene_id:
+                    recompile_scene(project_id, sh["id"])
+
     bundle = recompile_scene(project_id, target_scene_id)
     prev_sc = next(
         (sc for sc in all_shots if int(sc.get("scene_index") or 0) == int(target_scene["scene_index"]) - 1),
         None,
     )
     updated = attach_scene_audio_fit(bundle["scene"], previous_scene=prev_sc)
+    dim_note = (
+        f" ({upscale_meta['source_width']}×{upscale_meta['source_height']} → {upscale_meta['width']}×{upscale_meta['height']} crisp 2K)"
+        if upscale_meta.get("upscaled")
+        else f" ({upscale_meta['width']}×{upscale_meta['height']})"
+    )
+    plate_note = " and locked as Scene Master Plate" if updated_ss else ""
     return {
         "scene": updated,
+        "story_scene": updated_ss,
         "anchor_media_id": media["id"],
+        "master_plate_media_id": media["id"] if updated_ss else None,
         "anchor_timestamp_sec": actual_ts,
+        "upscale_meta": upscale_meta,
         "warnings": bundle["compiled"].warnings,
         "message": (
-            f"Captured anchor frame @ {actual_ts:.1f}s from Shot {source_scene['scene_index']} "
-            f"for Shot {target_scene['scene_index']}."
+            f"Captured{' & upscaled' if upscale_meta.get('upscaled') else ''} frame @ {actual_ts:.1f}s{dim_note} "
+            f"from Shot {source_scene['scene_index']} for Shot {target_scene['scene_index']}{plate_note}."
+        ),
+    }
+
+
+def capture_story_scene_master_plate_from_shot(
+    project_id: str,
+    story_scene_id: str,
+    *,
+    source_scene_id: str,
+    timestamp_sec: Optional[float] = None,
+    auto_pick: bool = False,
+    upscale: bool = True,
+    also_bind_scene_id: Optional[str] = None,
+) -> dict[str, Any]:
+    """Capture a paused (or sharpest) frame from a rendered shot, upscale crisp to 2K, and set it as the Scene Master Plate."""
+    project = db.get_project(project_id)
+    story_scene = db.get_story_scene(story_scene_id)
+    if not project or not story_scene or story_scene["project_id"] != project_id:
+        raise ValueError("Project or Story Scene not found.")
+
+    source_scene = db.get_scene(source_scene_id)
+    if not source_scene or source_scene["project_id"] != project_id:
+        raise ValueError("Source shot not found in this project.")
+    if not source_scene.get("video_media_id"):
+        raise ValueError(f"Render Shot {source_scene['scene_index']} first before capturing a Master Plate frame.")
+
+    storage = get_media_storage()
+    vid_media = db.get_media_file(source_scene["video_media_id"])
+    if not vid_media or not storage.exists(vid_media["stored_filename"]):
+        raise ValueError("Rendered source video file not found in media vault.")
+    video_bytes = storage.get_bytes(vid_media["stored_filename"])
+
+    use_ts = None if auto_pick else timestamp_sec
+    png_bytes, actual_ts = extract_smart_anchor_frame_png(
+        video_bytes,
+        mode="cut_anchor",
+        timestamp_sec=use_ts,
+    )
+    if not png_bytes:
+        raise ValueError("Could not decode a frame from the source clip.")
+
+    out_bytes = png_bytes
+    out_mime = "image/png"
+    with Image.open(io.BytesIO(png_bytes)) as raw_im:
+        src_w, src_h = raw_im.size
+    upscale_meta: dict[str, Any] = {
+        "upscaled": False,
+        "method": "native",
+        "source_width": src_w,
+        "source_height": src_h,
+        "width": src_w,
+        "height": src_h,
+    }
+    if upscale:
+        style_cfg = get_normalized_style_config(project)
+        vis_style = str((style_cfg.get("visual") or {}).get("prompt") or (project.get("style_guide") or {}).get("visual_style") or "")
+        out_bytes, out_mime, upscale_meta = upscale_captured_frame_image(
+            png_bytes,
+            aspect_ratio=project.get("aspect_ratio") or "16:9",
+            visual_style=vis_style,
+        )
+
+    out_ext = ".jpg" if "jpeg" in out_mime.lower() else ".png"
+    stored_name = storage.put_bytes(out_bytes, out_ext, mime_type=out_mime)
+    media = db.create_media_file(project_id, stored_name, out_mime, len(out_bytes))
+
+    updated_ss = db.update_story_scene(story_scene_id, master_plate_media_id=media["id"])
+
+    if also_bind_scene_id:
+        bind_target = db.get_scene(also_bind_scene_id)
+        if bind_target and bind_target["project_id"] == project_id:
+            cur_mode = str(bind_target.get("continuity_mode") or "cut_anchor").strip().lower()
+            next_mode = cur_mode if cur_mode in ("cut_anchor", "continuous_start_frame") else "cut_anchor"
+            db.update_scene(
+                also_bind_scene_id,
+                anchor_frame_media_id=media["id"],
+                anchor_timestamp_sec=actual_ts,
+                continuity_mode=next_mode,
+            )
+
+    all_shots = db.list_scenes(project_id)
+    for sh in all_shots:
+        if sh.get("story_scene_id") == story_scene_id or sh["id"] == also_bind_scene_id:
+            recompile_scene(project_id, sh["id"])
+
+    refreshed_shots = db.list_scenes(project_id)
+    enriched_shots = [
+        attach_scene_audio_fit(sc, previous_scene=(refreshed_shots[i - 1] if i > 0 else None))
+        for i, sc in enumerate(refreshed_shots)
+    ]
+    dim_note = (
+        f" ({upscale_meta['source_width']}×{upscale_meta['source_height']} → {upscale_meta['width']}×{upscale_meta['height']} crisp 2K)"
+        if upscale_meta.get("upscaled")
+        else f" ({upscale_meta['width']}×{upscale_meta['height']})"
+    )
+    return {
+        "story_scene": updated_ss,
+        "master_plate_media_id": media["id"],
+        "timestamp_sec": actual_ts,
+        "upscale_meta": upscale_meta,
+        "scenes": enriched_shots,
+        "message": (
+            f"Captured{' & upscaled' if upscale_meta.get('upscaled') else ''} frame @ {actual_ts:.1f}s{dim_note} "
+            f"as Scene {story_scene['scene_number']} Master Plate."
         ),
     }
 
@@ -534,6 +792,7 @@ def stage_story_scene_master_plate(
         img_bytes, mime = gemini_service.generate_image(
             plate_prompt,
             aspect_ratio=aspect,
+            image_size="2K" if image_quality == "pro" else "1K",
             reference_images=ref_images or None,
             fast_image=(image_quality == "fast"),
         )
@@ -1340,6 +1599,13 @@ def generate_scene_video(project_id: str, scene_id: str) -> dict[str, Any]:
         if not end_png:
             end_png = extract_clip_end_frame_png(video_bytes)
         if end_png:
+            # Keep auto-chained anchor frames sharp at >=1920px long edge via fast local Lanczos+UnsharpMask
+            try:
+                with Image.open(io.BytesIO(end_png)) as ef_im:
+                    if max(ef_im.size) < 1600:
+                        end_png, _, _ = _lanczos_crisp_upscale_png(end_png, min_long_edge=1920)
+            except Exception:
+                pass
             ef_name = storage.put_bytes(end_png, ".png", mime_type="image/png")
             ef_media = db.create_media_file(project_id, ef_name, "image/png", len(end_png))
             end_frame_media_id = ef_media["id"]

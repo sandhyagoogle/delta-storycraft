@@ -384,5 +384,167 @@ def test_13_scene_scifi_script_preserves_all_13_scenes_and_auto_detects_details(
         assert r_bp.status_code == 200, r_bp.text
         scenes = r_bp.json()["scenes"]
         assert len(scenes) == 13, f"Expected all 13 scripted scenes preserved, got {len(scenes)}"
+        assert proj["narrator_voice"] == "Alnilam"
+
+
+def test_pipe_scene_headings_runtime_and_word_boundary_genre_detection():
+    """Pipe-styled scene headers, explicit runtime headers, and word-boundary genre matching must all parse cleanly."""
+    from app.services.script_parser import infer_script_metadata_heuristic
+
+    vox_script = (
+        "TITLE: Why The Cloud Lives Underwater\n"
+        "TARGET RUNTIME: 2:00 (120 seconds)\n"
+        "TONE & STYLE: Crisp investigative documentary (Vox / Veritasium style)\n\n"
+        "SCENE 1 | 0:00 - 0:20 | THE HOOK\n"
+        "VISUAL: Paper-collage satellite zooms into the North Atlantic ocean floor.\n"
+        "NARRATION: Almost all global internet traffic runs through cables on the seabed.\n\n"
+        "SCENE 2 | 0:20 - 0:40 | THE CABLE\n"
+        "VISUAL: Cross-cut diagrams show optical glass fibers wrapped in copper.\n"
+        "NARRATION: Each strand carries terabits of light pulses every second.\n\n"
+        "SCENE 3 | 0:40 - 1:00 | THE SHIPS\n"
+        "VISUAL: Cable-laying ship glides through slate-gray ocean swells.\n"
+        "NARRATION: Specialized vessels spool thousands of miles across abyssal plains.\n\n"
+        "SCENE 4 | 1:00 - 1:20 | THE LANDING\n"
+        "VISUAL: Conduit rises onto a misty coastal beach into a grey station.\n"
+        "NARRATION: Quiet beach sheds connect whole continents in milliseconds.\n\n"
+        "SCENE 5 | 1:20 - 1:40 | THE RISK\n"
+        "VISUAL: Ship anchor drags near an armored seabed cable.\n"
+        "NARRATION: Repair crews scramble whenever fishing trawlers snag a trunk line.\n\n"
+        "SCENE 6 | 1:40 - 2:00 | THE TAKEAWAY\n"
+        "VISUAL: Glowing map of subsea networks pulses beneath blue oceans.\n"
+        "NARRATION: The cloud isn't in the sky — it rests on the ocean floor.\n\n"
+        "MUSIC CUE SUMMARY\n"
+        "Scene 1 | 0:00 - 0:20 | Plucky marimba\n"
+        "Scene 2 | 0:20 - 0:40 | Warm pulse\n"
+    )
+    vox_meta = infer_script_metadata_heuristic(vox_script, "cloud_ocean.txt")
+    assert vox_meta["explicit_scene_count"] == 6
+    assert vox_meta["suggested_pacing_template"] == "vox_collage_doc"
+    assert vox_meta["suggested_duration_sec"] == 120
+    assert vox_meta["detected_runtime_sec"] == 120
+
+    hero_script = (
+        "TITLE: Cold Pizza & Hot Alarms\n"
+        "Run Time: Exactly 2 Minutes\n\n"
+        "A tired masked superhero sits on a rain-slicked rooftop holding a cold slice of pizza. "
+        "His mechanical web-launcher clicks quietly as sirens echo across Manhattan rooftops. "
+        "Like a classic comic book graphic novel vigilante, he leaps into the neon storm.\n"
+    )
+    hero_meta = infer_script_metadata_heuristic(hero_script, "hero.txt")
+    assert hero_meta["suggested_pacing_template"] == "comic_panel_storyboard"
+    assert hero_meta["suggested_pacing_template"] != "anime_character_action"
+    assert hero_meta["detected_runtime_sec"] == 120
+    assert hero_meta["suggested_duration_sec"] == 120
+
+
+def test_live_llm_compression_guard_enforces_all_13_scenes(isolated_script_studio: Path, monkeypatch):
+    """Even when live Gemini lazily compresses a 13-scene script into 6 scenes, _enforce_script_scene_count guarantees all 13."""
+    from app.services import gemini_client, planner
+    from app.services.planner import (
+        BlueprintAssetItem,
+        BlueprintSceneItem,
+        BlueprintStyleGuide,
+        ScriptScenesExpansionResponse,
+        StoryBlueprintResponse,
+    )
+
+    scifi_text = (Path(__file__).resolve().parent.parent / "examples" / "scripts" / "05_scifi.txt").read_text(encoding="utf-8")
+
+    # Simulate a lazy live LLM returning only 6 scenes on pass 1 AND only 6 scenes on pass 2!
+    def _fake_scene(i: int) -> BlueprintSceneItem:
+        return BlueprintSceneItem(
+            title=f"Compressed Beat {i}",
+            beat_summary=f"Summary {i}",
+            narration_text="",
+            action_prompt=f"SEQUENCE: 10s take.\nShot 1 [0-10s]: Start frame: Comms bay. Action: Commander checks telemetry {i}. Ends on: Hold.",
+            audio_prompt="Low station hum.",
+            audio_mode="ambient_only",
+            asset_names=["Comms Bay (Interior)", "Commander Mara Chen"],
+        )
+
+    calls: list[str] = []
+
+    def _fake_generate_structured(prompt: str, schema_cls, **kwargs):
+        calls.append(schema_cls.__name__)
+        if schema_cls is StoryBlueprintResponse:
+            return StoryBlueprintResponse(
+                title="SIGNAL FROM KEPLER-442",
+                style_guide=BlueprintStyleGuide(
+                    visual_style="65mm hard sci-fi cinema",
+                    color_palette="Weathered titanium and cyan console glow",
+                    lighting="Practical cyan and amber instrument glow",
+                    camera_language="Slow stately orbital dolly glides",
+                    narrator_tone="Grounded mission-log gravity",
+                    style_key_prompt="65mm anamorphic hard sci-fi orbital station interior with weathered titanium and cyan glow",
+                    music_score_prompt="Atmospheric hard sci-fi score at 84 BPM",
+                ),
+                characters=[
+                    BlueprintAssetItem(
+                        name="Commander Mara Chen",
+                        description="38-year-old flight commander in navy-slate orbital flight suit",
+                        visual_prompt="Portrait of Commander Mara Chen in weathered navy-slate flight suit",
+                    )
+                ],
+                props=[
+                    BlueprintAssetItem(
+                        name="Helios-9 Comms Console",
+                        description="Brushed titanium telemetry desk",
+                        visual_prompt="Isolated brushed titanium telemetry desk on dark backdrop",
+                    )
+                ],
+                locations=[
+                    BlueprintAssetItem(
+                        name="Comms Bay (Interior)",
+                        description="Dim eye-level orbital workstation interior",
+                        visual_prompt="Eye-level interior of dim orbital comms bay, unoccupied",
+                    ),
+                    BlueprintAssetItem(
+                        name="Observation Deck (Interior)",
+                        description="Wide viewport deck facing exoplanet",
+                        visual_prompt="Eye-level interior of orbital observation deck, unoccupied",
+                    ),
+                ],
+                scenes=[_fake_scene(i) for i in range(1, 7)],  # ONLY 6 scenes instead of 13!
+            )
+        if schema_cls is ScriptScenesExpansionResponse:
+            return ScriptScenesExpansionResponse(scenes=[_fake_scene(i) for i in range(1, 7)])
+        raise AssertionError(f"Unexpected schema call: {schema_cls}")
+
+    monkeypatch.setattr(gemini_client.gemini_service, "generate_structured", _fake_generate_structured)
+
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        # Paste full 13-scene sci-fi script directly into `premise` (like users do in the hero pitch box)
+        r_create = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": scifi_text,
+                "skip_intake_questions": True,
+            },
+        )
+        assert r_create.status_code == 200, r_create.text
+        proj = r_create.json()["project"]
+        assert proj["pacing_template"] == "science_fiction"
+        assert proj["target_duration_sec"] == 130
+        assert proj["narrator_voice"] == "Alnilam"
+        assert "Sci-fi" in proj["audience"]
+        assert len(proj["premise"]) <= 360
+        assert "orbital station commander" in proj["premise"].lower()
+
+        # Flip to live mode just for build_and_persist_blueprint so our monkeypatched lazy LLM runs
+        monkeypatch.setenv("STUDIO_MOCK_MODE", "false")
+        monkeypatch.setenv("GEMINI_API_KEY", "test-fake-key-for-mocked-llm")
+        try:
+            bp_res = planner.build_and_persist_blueprint(proj["id"], {})
+        finally:
+            monkeypatch.setenv("STUDIO_MOCK_MODE", "true")
+
+        assert "StoryBlueprintResponse" in calls
+        assert "ScriptScenesExpansionResponse" in calls
+        assert len(bp_res["scenes"]) == 13, f"Expected hard 1-to-1 enforcement of 13 scenes, got {len(bp_res['scenes'])}"
+
 
 

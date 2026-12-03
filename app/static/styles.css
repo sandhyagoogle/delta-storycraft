@@ -2827,10 +2827,9 @@ audio {
 
 .script-attach-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   padding: 10px 14px;
   background: rgba(62, 198, 178, 0.08);
   border: 1px solid rgba(62, 198, 178, 0.28);
@@ -3577,6 +3576,55 @@ audio {
   background: rgba(99, 102, 241, 0.22);
   color: #c7d2fe;
   border: 1px solid rgba(99, 102, 241, 0.45);
+}
+
+.script-attach-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.script-intel-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.frame-upscale-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  cursor: pointer;
+  user-select: none;
+}
+
+.frame-upscale-toggle input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.continuity-mode-guide {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.18);
+  border-left: 2px solid var(--accent);
 }
 
 @media (max-width: 960px) {

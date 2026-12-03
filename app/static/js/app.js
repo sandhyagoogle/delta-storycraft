@@ -1417,8 +1417,44 @@ function buildNewFilmHeroView() {
   audInp.addEventListener("input", () => { userModified.audience = true; });
   aspectSel.addEventListener("change", () => { userModified.aspect = true; });
   titleInp.addEventListener("input", () => { userModified.title = Boolean(titleInp.value.trim()); });
-  premiseInp.addEventListener("input", () => { userModified.premise = Boolean(premiseInp.value.trim()); });
   voiceSel.addEventListener("change", () => { userModified.voice = Boolean(voiceSel.value); });
+
+  function looksLikeFullScriptText(raw) {
+    const t = (raw || "").trim();
+    if (t.length < 220) return false;
+    const headingHits = t.match(
+      /^\s*(?:[#>*_\-\[\(\s]*(?:SCENE|SHOT|BEAT|SEGMENT|CLIP)\s+\d+|(?:INT\.?|EXT\.?)\s+|\[\s*\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*\])/gim
+    );
+    if (headingHits && headingHits.length >= 2) return true;
+    const lines = t.split(/\r?\n/).filter((ln) => ln.trim().length > 0);
+    return t.length >= 450 && lines.length >= 5;
+  }
+
+  let premiseAutoPromoted = false;
+  premiseInp.addEventListener("input", () => {
+    const val = premiseInp.value.trim();
+    if (!scriptTextArea.value.trim() && looksLikeFullScriptText(val)) {
+      premiseAutoPromoted = true;
+      userModified.premise = false;
+      scriptTextArea.value = val;
+      const words = (val.match(/\b[\w']+\b/g) || []).length;
+      attachedScript = {
+        filename: "Pasted Script",
+        format: "txt",
+        text: val,
+        word_count: words,
+        estimated_scenes: Math.max(3, Math.min(30, Math.round(words / 45) || 4)),
+        truncated: false,
+      };
+      refreshScriptAttachUI();
+      showToast("Full script detected — auto-detecting genre, scene count, voice & cast…");
+      if (analyzeScriptTimer) window.clearTimeout(analyzeScriptTimer);
+      analyzeScriptTimer = window.setTimeout(() => runPastedScriptAnalysis(val), 180);
+      return;
+    }
+    premiseAutoPromoted = false;
+    userModified.premise = Boolean(val);
+  });
 
   function selectDurationValue(targetSec, sceneCount) {
     const cleanSec = Math.max(30, Math.min(600, Math.round(Number(targetSec) || 60)));
@@ -1447,11 +1483,16 @@ function buildNewFilmHeroView() {
     if (intel.suggested_aspect_ratio && !userModified.aspect) {
       aspectSel.value = intel.suggested_aspect_ratio;
     }
+    if (intel.suggested_narrator_voice && !userModified.voice) {
+      const hasVoice = Array.from(voiceSel.options).some((o) => o.value === intel.suggested_narrator_voice);
+      if (hasVoice) voiceSel.value = intel.suggested_narrator_voice;
+    }
     if (intel.suggested_title && (!titleInp.value.trim() || !userModified.title)) {
       titleInp.value = intel.suggested_title;
     }
-    if (intel.suggested_premise && (!premiseInp.value.trim() || !userModified.premise)) {
+    if (intel.suggested_premise && (premiseAutoPromoted || !premiseInp.value.trim() || !userModified.premise)) {
       premiseInp.value = intel.suggested_premise;
+      premiseAutoPromoted = false;
     }
   }
 
@@ -1560,14 +1601,58 @@ function buildNewFilmHeroView() {
         refreshScriptAttachUI();
       },
     });
+    const detailPills = [];
+    if (attachedScript.suggested_pacing_template_name) {
+      detailPills.push(
+        el("span", {
+          className: "badge badge-accent",
+          text: `Playbook: ${attachedScript.suggested_pacing_template_name}`,
+        })
+      );
+    }
+    if (attachedScript.explicit_scene_count >= 2 || attachedScript.estimated_scenes) {
+      const scCnt =
+        attachedScript.explicit_scene_count >= 2
+          ? `${attachedScript.explicit_scene_count} scenes (1-to-1)`
+          : `~${attachedScript.estimated_scenes} beats`;
+      const durTxt = attachedScript.suggested_duration_sec ? ` • ~${attachedScript.suggested_duration_sec}s` : "";
+      detailPills.push(el("span", { className: "badge badge-muted", text: `${scCnt}${durTxt}` }));
+    }
+    if (attachedScript.detected_tone) {
+      detailPills.push(el("span", { className: "badge badge-muted", text: `Tone: ${attachedScript.detected_tone}` }));
+    }
+    if (attachedScript.suggested_audience) {
+      detailPills.push(
+        el("span", { className: "badge badge-muted", text: `Audience: ${attachedScript.suggested_audience}` })
+      );
+    }
+    if (attachedScript.suggested_narrator_voice) {
+      detailPills.push(
+        el("span", { className: "badge badge-muted", text: `Voice: ${attachedScript.suggested_narrator_voice}` })
+      );
+    }
+    if (Array.isArray(attachedScript.detected_characters) && attachedScript.detected_characters.length) {
+      detailPills.push(
+        el("span", {
+          className: "badge badge-muted",
+          text: `Cast: ${attachedScript.detected_characters.slice(0, 4).join(", ")}`,
+        })
+      );
+    }
+
     scriptAttachBar.append(
       el(
         "div",
-        { className: "script-pill-info" },
-        el("span", { className: "badge badge-pass", text: "Script Attached" }),
-        scriptMetaSpan
+        { className: "script-attach-top" },
+        el(
+          "div",
+          { className: "script-pill-info" },
+          el("span", { className: "badge badge-pass", text: "Script Attached" }),
+          scriptMetaSpan
+        ),
+        el("div", { className: "btn-row" }, togglePreviewBtn, removeScriptBtn)
       ),
-      el("div", { className: "btn-row" }, togglePreviewBtn, removeScriptBtn)
+      detailPills.length ? el("div", { className: "script-intel-pills" }, ...detailPills) : null
     );
   }
 
@@ -1641,6 +1726,7 @@ function buildNewFilmHeroView() {
           duration_user_set: userModified.duration,
           audience_user_set: userModified.audience,
           aspect_ratio_user_set: userModified.aspect,
+          narrator_voice_user_set: userModified.voice,
         });
         await apiPost(`/api/projects/${res.project.id}/blueprint`, { answers: {} });
         await loadProjects();
@@ -6365,27 +6451,28 @@ function buildStage4ScenesDirectorView() {
     });
     cinema.appendChild(sceneVideoEl);
 
-    if (nextSameSceneShot) {
-      const nextShotLbl = formatShotCode(nextSameSceneShot);
-      frameCaptureBar = el(
-        "div",
-        { className: "frame-capture-bar" },
-        el(
-          "div",
-          { className: "btn-row" },
-          el("span", { className: "badge badge-accent", text: "Scene Continuity" }),
-          el("span", {
-            className: "card-subtitle",
-            text: `Pause at any frame to lock character & set positions for ${nextShotLbl} (${nextSameSceneShot.title}).`,
-          })
-        ),
-        el(
-          "div",
-          { className: "btn-row" },
+    if (nextSameSceneShot || activeStoryScene) {
+      const nextShotLbl = nextSameSceneShot ? formatShotCode(nextSameSceneShot) : "";
+      const upscale2kChk = el("input", { type: "checkbox", checked: "true" });
+      const upscaleToggleLbl = el(
+        "label",
+        {
+          className: "frame-upscale-toggle",
+          title:
+            "When enabled, upscales the captured video frame via Nano Banana Pro (2K, ~2752×1536) to remove compression softness before binding it as a reference plate.",
+        },
+        upscale2kChk,
+        el("span", { text: "Crisp 2K Upscale" })
+      );
+
+      const captureBtns = [upscaleToggleLbl];
+      if (nextSameSceneShot) {
+        captureBtns.push(
           el("button", {
             type: "button",
             className: "btn btn-primary btn-xs",
             text: `Use Current Frame for ${nextShotLbl}`,
+            title: `Capture the paused frame (upscaled to crisp 2K when checked) as ${nextShotLbl}'s continuity anchor`,
             onClick: async (e) => {
               const btn = e.currentTarget;
               const prevText = btn.textContent;
@@ -6393,14 +6480,18 @@ function buildStage4ScenesDirectorView() {
                 sceneVideoEl.pause();
               } catch (_) {}
               const captureTs = Number(sceneVideoEl.currentTime || 0);
+              const doUpscale = Boolean(upscale2kChk.checked);
               btn.disabled = true;
-              btn.textContent = `Capturing @ ${captureTs.toFixed(1)}s…`;
+              btn.textContent = doUpscale
+                ? `Upscaling @ ${captureTs.toFixed(1)}s to 2K…`
+                : `Capturing @ ${captureTs.toFixed(1)}s…`;
               try {
                 const res = await apiPost(
                   `/api/projects/${project.id}/scenes/${nextSameSceneShot.id}/capture-anchor-frame`,
                   {
                     source_scene_id: scene.id,
                     timestamp_sec: captureTs,
+                    upscale: doUpscale,
                   }
                 );
                 await refreshWorkspace();
@@ -6414,7 +6505,53 @@ function buildStage4ScenesDirectorView() {
                 btn.textContent = prevText;
               }
             },
-          }),
+          })
+        );
+      }
+      if (activeStoryScene) {
+        captureBtns.push(
+          el("button", {
+            type: "button",
+            className: "btn btn-secondary btn-xs",
+            text: `Use as Scene ${activeStoryScene.scene_number} Master Plate`,
+            title: `Capture the paused frame, upscale it crisp to 2K, and lock it as Scene ${activeStoryScene.scene_number}'s shared Master Blocking Plate across all shots in this set`,
+            onClick: async (e) => {
+              const btn = e.currentTarget;
+              const prevText = btn.textContent;
+              try {
+                sceneVideoEl.pause();
+              } catch (_) {}
+              const captureTs = Number(sceneVideoEl.currentTime || 0);
+              const doUpscale = Boolean(upscale2kChk.checked);
+              btn.disabled = true;
+              btn.textContent = doUpscale
+                ? `Upscaling to 2K Master Plate…`
+                : `Capturing Master Plate…`;
+              try {
+                const res = await apiPost(
+                  `/api/projects/${project.id}/scenes/story-scenes/${activeStoryScene.id}/capture-master-plate`,
+                  {
+                    source_scene_id: scene.id,
+                    timestamp_sec: captureTs,
+                    upscale: doUpscale,
+                  }
+                );
+                await refreshWorkspace();
+                showToast(
+                  (res && res.message) ||
+                    `Locked crisp frame @ ${captureTs.toFixed(1)}s as Scene ${activeStoryScene.scene_number} Master Plate.`
+                );
+              } catch (err) {
+                showToast(err.message || "Could not capture Master Plate frame.", true);
+                btn.disabled = false;
+                btn.textContent = prevText;
+              }
+            },
+          })
+        );
+      }
+      if (nextSameSceneShot) {
+        captureBtns.push(
           el("button", {
             type: "button",
             className: "btn btn-ghost btn-xs",
@@ -6424,7 +6561,26 @@ function buildStage4ScenesDirectorView() {
               renderAll();
             },
           })
-        )
+        );
+      }
+
+      const captureSubtitle = nextSameSceneShot
+        ? `Pause on a clean frame to upscale crisp to 2K and bind it to ${nextShotLbl} (${nextSameSceneShot.title}) or as Scene ${activeStoryScene ? activeStoryScene.scene_number : ""} Master Plate.`
+        : `Pause on a sharp frame to upscale crisp to 2K and lock it as Scene ${activeStoryScene.scene_number}'s shared Master Blocking Plate.`;
+
+      frameCaptureBar = el(
+        "div",
+        { className: "frame-capture-bar" },
+        el(
+          "div",
+          { className: "btn-row" },
+          el("span", { className: "badge badge-accent", text: "Scene Continuity" }),
+          el("span", {
+            className: "card-subtitle",
+            text: captureSubtitle,
+          })
+        ),
+        el("div", { className: "btn-row" }, ...captureBtns)
       );
     }
 
@@ -7970,23 +8126,45 @@ function buildStage4ScenesDirectorView() {
     };
 
     const modeOptions = [
-      ["cut_anchor", "Cut Anchor (New Angle)"],
-      ["continuous_start_frame", "Continuous Start Frame"],
-      ["independent", "Independent"],
+      [
+        "cut_anchor",
+        "Cut Anchor (New Angle)",
+        "Same set, new camera angle (wide → close-up / reverse). Anchors character positions, wardrobe & lighting without freezing frame 1.",
+      ],
+      [
+        "continuous_start_frame",
+        "Continuous Start Frame",
+        "Unbroken single-take motion with zero cut. Starts pixel-aligned on the previous shot's exact closing frame.",
+      ],
+      [
+        "independent",
+        "Independent",
+        "Time jump, cutaway/insert, or visual reset inside the same set. Uses only the Scene Set / Master Plate with no pulled frame.",
+      ],
     ];
 
     const segRow = el(
       "div",
       { className: "segmented-mode-row" },
-      ...modeOptions.map(([val, label]) =>
+      ...modeOptions.map(([val, label, tip]) =>
         el("button", {
           type: "button",
           className: effContMode === val ? "seg-pill active" : "seg-pill",
           text: label,
+          title: tip,
           onClick: () => updateContMode(val),
         })
       )
     );
+
+    const activeModeGuide = {
+      cut_anchor:
+        "When to use Cut Anchor: standard edit to a new angle (wide → close-up, over-the-shoulder, reverse) in the same set — keeps character positions, wardrobe & lighting locked.",
+      continuous_start_frame:
+        "When to use Continuous Start Frame: unbroken single-take camera continuation with zero cut — starts pixel-matched on the prior clip's exact ending frame.",
+      independent:
+        "When to use Independent: time skip, prop cutaway, or lighting/blocking reset in the same set — inherits only the Scene Set / Master Plate without pulling the prior shot's frame.",
+    }[effContMode] || "";
 
     const anchorPreviewBlock =
       effContMode === "independent"
@@ -8055,22 +8233,22 @@ function buildStage4ScenesDirectorView() {
         el("button", {
           type: "button",
           className: "btn btn-secondary btn-xs",
-          text: "Auto-Pick Sharp Frame",
+          text: "Auto-Pick Sharp Frame (2K)",
           onClick: async (e) => {
             const btn = e.currentTarget;
             btn.disabled = true;
-            btn.textContent = "Scoring frames…";
+            btn.textContent = "Scoring & upscaling to 2K…";
             try {
               const res = await apiPost(
                 `/api/projects/${project.id}/scenes/${scene.id}/capture-anchor-frame`,
-                { source_scene_id: prevSameSceneShot.id, auto_pick: true }
+                { source_scene_id: prevSameSceneShot.id, auto_pick: true, upscale: true }
               );
               await refreshWorkspace();
-              showToast((res && res.message) || "Picked sharpest anchor frame.");
+              showToast((res && res.message) || "Picked & upscaled sharpest anchor frame.");
             } catch (err) {
               showToast(err.message || "Could not extract sharp frame.", true);
               btn.disabled = false;
-              btn.textContent = "Auto-Pick Sharp Frame";
+              btn.textContent = "Auto-Pick Sharp Frame (2K)";
             }
           },
         })
@@ -8111,6 +8289,9 @@ function buildStage4ScenesDirectorView() {
         ),
         segRow
       ),
+      activeModeGuide
+        ? el("div", { className: "continuity-mode-guide", text: activeModeGuide })
+        : null,
       el(
         "div",
         { className: "continuity-anchor-body" },

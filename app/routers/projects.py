@@ -227,8 +227,13 @@ async def parse_script_upload(
         "suggested_aspect_ratio": intel["suggested_aspect_ratio"],
         "suggested_narrator_voice": intel["suggested_narrator_voice"],
         "suggested_duration_sec": intel["suggested_duration_sec"],
+        "detected_runtime_sec": intel.get("detected_runtime_sec"),
         "detected_tone": intel["detected_tone"],
+        "detected_visual_style": intel.get("detected_visual_style", ""),
+        "detected_temporal_style": intel.get("detected_temporal_style", ""),
+        "detected_music_style": intel.get("detected_music_style", ""),
         "detected_characters": intel["detected_characters"],
+        "explicit_playbook_locked": intel.get("explicit_playbook_locked", False),
         "scene_outline": intel["scene_outline"],
         "detection_summary": intel["detection_summary"],
         "truncated": parsed.truncated,
@@ -275,16 +280,17 @@ async def create_project(
     resolved_premise = body.premise.strip()
     resolved_voice = body.narrator_voice
 
+    script_intel: Optional[dict] = None
     if clean_script:
         script_intel = await asyncio.to_thread(
             analyze_script_intelligence,
             clean_script,
             clean_script_name or "Pasted Script",
         )
-        # Auto-select genre/playbook when user left the default untouched
-        if not body.pacing_template_user_set and resolved_template == "historical_mini_doc":
+        # Auto-select genre/playbook whenever user did not explicitly override the playbook dropdown
+        if not body.pacing_template_user_set:
             resolved_template = script_intel["suggested_pacing_template"]
-        # Honor the script's true scene count (never compress 13 scenes into 60s/6 scenes!)
+        # Honor the script's true scene count & explicit runtime (never compress 13 scenes into 60s/6 scenes!)
         if not body.duration_user_set:
             if script_intel["explicit_scene_count"] >= 2 or script_intel["suggested_duration_sec"] > resolved_duration:
                 resolved_duration = script_intel["suggested_duration_sec"]
@@ -296,7 +302,7 @@ async def create_project(
             resolved_aspect = script_intel["suggested_aspect_ratio"] or resolved_aspect
         if not resolved_title:
             resolved_title = script_intel["suggested_title"]
-        if not resolved_premise or len(resolved_premise) < 15:
+        if not resolved_premise or len(resolved_premise) < 15 or body._premise_auto_promoted:
             resolved_premise = script_intel["suggested_premise"]
 
     if body.skip_intake_questions:
@@ -311,8 +317,14 @@ async def create_project(
             resolved_template,
         )
     title = resolved_title or suggested_title
-    voice_user_locked = resolved_voice is not None
-    initial_voice = resolved_voice or "Charon"
+    voice_user_locked = (resolved_voice is not None and body.narrator_voice_user_set) or (
+        resolved_voice is not None and not clean_script
+    )
+    initial_voice = (
+        resolved_voice
+        or (script_intel["suggested_narrator_voice"] if script_intel else None)
+        or "Charon"
+    )
     project = db.create_project(
         title=title,
         premise=resolved_premise,
@@ -424,6 +436,11 @@ async def upload_project_script(
         update_fields["target_duration_sec"] = intel["suggested_duration_sec"]
     if (project.get("audience") or "").strip().lower() in ("", "all ages") and intel["suggested_audience"]:
         update_fields["audience"] = intel["suggested_audience"]
+    if (project.get("aspect_ratio") or "16:9") == "16:9" and intel.get("suggested_aspect_ratio") == "9:16":
+        update_fields["aspect_ratio"] = "9:16"
+    prior_guide = project.get("style_guide") or {}
+    if not prior_guide.get("voice_user_locked") and intel.get("suggested_narrator_voice"):
+        update_fields["narrator_voice"] = intel["suggested_narrator_voice"]
     db.update_project_fields(project_id, **update_fields)
 
     blueprint = await asyncio.to_thread(
@@ -440,7 +457,11 @@ async def upload_project_script(
             "explicit_scene_count": intel["explicit_scene_count"],
             "suggested_pacing_template": intel["suggested_pacing_template"],
             "suggested_pacing_template_name": intel["suggested_pacing_template_name"],
+            "suggested_audience": intel["suggested_audience"],
+            "suggested_narrator_voice": intel["suggested_narrator_voice"],
             "suggested_duration_sec": intel["suggested_duration_sec"],
+            "detected_tone": intel["detected_tone"],
+            "detected_characters": intel["detected_characters"],
             "detection_summary": intel["detection_summary"],
             "truncated": parsed.truncated,
         },
