@@ -3607,7 +3607,7 @@ function buildStage3CastView() {
     ? el("button", {
         type: "button",
         className: "btn btn-primary",
-        text: "Continue to Scenes →",
+        text: "Continue →",
         onClick: async () => {
           await apiPost(`/api/projects/${project.id}/settings`, { status: "scenes" });
           state.activeStage = "stage4";
@@ -3618,7 +3618,7 @@ function buildStage3CastView() {
         type: "button",
         className: "btn btn-primary",
         disabled: isAssetBatchActive,
-        text: isAssetBatchActive ? batchBtnLabel : "Generate All Cast & Sets",
+        text: isAssetBatchActive ? batchBtnLabel : "Generate All",
         onClick: () => triggerAssetBatch(false),
       });
 
@@ -3631,61 +3631,25 @@ function buildStage3CastView() {
       ? "Matched to your Step 2 Visual Style reference image"
       : visual.prompt || "Matched to your Step 2 Visual Style";
 
-  const styleAnchorBar = el(
-    "div",
-    { className: "style-anchor-bar" },
-    visualThumbId
-      ? el(
-          "div",
-          { className: "style-anchor-thumb" },
-          el("img", {
-            src: `/api/media/${visualThumbId}?v=${visual.version || 1}`,
-            alt: "Step 2 Visual Style",
-          })
-        )
-      : el("span", { className: "badge badge-muted", text: "Prompt Style" }),
-    el(
-      "div",
-      { className: "style-anchor-info" },
-      el(
-        "div",
-        { className: "title-with-info" },
-        el("span", { className: "style-anchor-label", text: "Step 2 Visual Style" }),
-        infoIcon(() => {
-          const m = activeModels();
-          return {
-            title: "Master Style Key Anchor",
-            stageLabel: "Step 3 of 5 • Style Conditioning",
-            summary:
-              "Every character, prop, and location in Step 3 is conditioned on this Master Style Key (both its image pixels and extracted Visual DNA) so your entire cast belongs to one cohesive film world.",
-            models: [
-              { role: "Style-Conditioned Asset Renderer", model: m.image, detail: "Receives the Master Style Key as visual reference alongside each asset's single-perspective prompt." },
-            ],
-            skillIds: ["nano-banana-assets", "reference-analyzer"],
-            playbookId: project.pacing_template,
-            steps: [
-              "Passes the Step 2 Visual Style keyframe (and extracted Style DNA if uploaded) to Nano Banana during every asset render.",
-              "Enforces kind-specific composition rules (isolated characters, empty unoccupied props, edge-to-edge unoccupied sets).",
-              "Automatically flags existing cast images for restyling whenever Step 2 Visual Style changes.",
-            ],
-            facts: [
-              ["Anchor Mode", visualThumbId ? `${visual.source_type || "prompt"} keyframe (v${visual.version || 1})` : "Prompt-only style anchor"],
-              ["Style Summary", visualSummary],
-            ],
-          };
-        })
-      ),
-      el("span", { className: "style-anchor-text", text: visualSummary })
-    ),
-    el("button", {
+  const styleAnchorChip = el(
+    "button",
+    {
       type: "button",
-      className: "btn btn-ghost btn-sm",
-      text: "Edit Style",
+      className: "style-anchor-chip",
+      title: `Step 2 Style: ${visualSummary}`,
       onClick: () => {
         state.activeStage = "stage2";
         renderAll();
       },
-    })
+    },
+    visualThumbId
+      ? el("img", {
+          className: "style-anchor-chip-thumb",
+          src: `/api/media/${visualThumbId}?v=${visual.version || 1}`,
+          alt: "Style Key",
+        })
+      : null,
+    el("span", { text: visualThumbId ? "Style Key" : "Edit Style" })
   );
 
   // Bucket assets by category
@@ -3714,7 +3678,7 @@ function buildStage3CastView() {
   if (attentionCount > 0) {
     filterTabs.push({
       id: "attention",
-      label: "Needs Attention",
+      label: "Review",
       count: attentionCount,
       warn: true,
     });
@@ -3722,28 +3686,33 @@ function buildStage3CastView() {
 
   const filterBar = el(
     "div",
-    { className: "asset-filter-bar" },
-    ...filterTabs.map((tab) => {
-      const isActive = state.activeAssetCategory === tab.id;
-      const cls = isActive
-        ? "asset-filter-pill active"
-        : tab.warn
-        ? "asset-filter-pill warn"
-        : "asset-filter-pill";
-      return el(
-        "button",
-        {
-          type: "button",
-          className: cls,
-          onClick: () => {
-            state.activeAssetCategory = tab.id;
-            renderWorkspace();
+    { className: "asset-toolbar" },
+    el(
+      "div",
+      { className: "asset-filter-bar" },
+      ...filterTabs.map((tab) => {
+        const isActive = state.activeAssetCategory === tab.id;
+        const cls = isActive
+          ? "asset-filter-pill active"
+          : tab.warn
+          ? "asset-filter-pill warn"
+          : "asset-filter-pill";
+        return el(
+          "button",
+          {
+            type: "button",
+            className: cls,
+            onClick: () => {
+              state.activeAssetCategory = tab.id;
+              renderWorkspace();
+            },
           },
-        },
-        el("span", { text: tab.label }),
-        el("span", { className: "asset-filter-count", text: String(tab.count) })
-      );
-    })
+          el("span", { text: tab.label }),
+          el("span", { className: "asset-filter-count", text: String(tab.count) })
+        );
+      })
+    ),
+    styleAnchorChip
   );
 
   // Build categorized sections
@@ -3770,10 +3739,12 @@ function buildStage3CastView() {
         "div",
         { className: "asset-section-heading" },
         el("h3", { className: "asset-section-title", text: cat.title }),
-        el("span", {
-          className: catReady === rawItems.length && rawItems.length > 0 ? "badge badge-pass" : "badge badge-muted",
-          text: rawItems.length > 0 ? `${catReady}/${rawItems.length} ready` : "0",
-        })
+        rawItems.length > 0
+          ? el("span", {
+              className: catReady === rawItems.length ? "badge badge-pass" : "badge badge-muted",
+              text: `${catReady}/${rawItems.length}`,
+            })
+          : null
       ),
       el("button", {
         type: "button",
@@ -3827,49 +3798,50 @@ function buildStage3CastView() {
 
   const stageDescText =
     runningAssetCount > 0 || queuedAssetCount > 0
-      ? `${runningAssetCount} generating, ${queuedAssetCount} queued — no action needed (${readyCount}/${allAssets.length} ready).`
-      : ungeneratedCount > 0
-      ? `${readyCount} of ${allAssets.length} ready • ${ungeneratedCount} asset(s) not generated yet — click Generate All or individual Generate.`
+      ? `${runningAssetCount} generating, ${queuedAssetCount} queued (${readyCount}/${allAssets.length} ready)`
       : flaggedCount > 0
-      ? `${readyCount} of ${allAssets.length} ready • Vision QA flagged ${flaggedCount} asset(s) below.`
+      ? `${readyCount}/${allAssets.length} ready • ${flaggedCount} need review`
       : restyleCount > 0
-      ? `Step 2 Visual Style changed — regenerate ${restyleCount} asset(s) to match the new look.`
-      : `${readyCount} of ${allAssets.length} ready • All generated in your Step 2 Visual Style.`;
+      ? `${readyCount}/${allAssets.length} ready • ${restyleCount} need restyle`
+      : `${readyCount}/${allAssets.length} ready`;
 
   return el(
     "div",
-    {},
+    { className: "cast-stage" },
     el(
       "div",
       { className: "stage-header" },
       el(
         "div",
         {},
-        el("p", { className: "stage-eyebrow", text: "Step 3 of 5 • Cast, Props & Sets" }),
+        el("p", { className: "stage-eyebrow", text: "Step 3 of 5" }),
         el(
           "div",
           { className: "title-with-info" },
-          el("h2", { className: "stage-title", text: "Cast, Props & Sets" }),
+          el("h2", { className: "stage-title", text: "Cast & Sets" }),
           infoIcon(() => {
             const m = activeModels();
             return {
               title: "Step 3 • Style-Conditioned Asset Foundry & Vision QA",
               stageLabel: "Step 3 of 5 • Cast, Props & Sets",
               summary:
-                "Generates consistent, single-perspective reference images for every character, prop, and location—then automatically audits each image with multimodal Vision QA before Step 4 video rendering.",
+                "Generates consistent, single-perspective reference images for every character, prop, and location—anchored to your Step 2 Style Key and audited by Vision QA before Step 4 video rendering.",
               models: [
-                { role: "Asset Image Synthesis", model: m.image, detail: "Generates clean single-view Cast, Prop, and Set images conditioned on your Step 2 Visual Style." },
-                { role: "Automated Vision QA & View Split", model: m.vision_qa, detail: "Inspects each rendered asset for visual consistency, ghost people, text leaks, and multi-perspective cutaways." },
+                { role: "Asset & Portrait Renderer", model: m.image, detail: "Generates clean single-view Cast, Prop, and Set images conditioned on your Step 2 Visual Style." },
+                { role: "Character Voice (30 Voices)", model: m.tts, detail: "Synthesizes optional character voice auditions for @Voice dialogue scenes." },
+                { role: "Optional 3s Motion Reel", model: m.video, detail: "Renders an optional 3s living character reference clip from Portrait & Full Body." },
+                { role: "Automated Vision QA & View Split", model: m.vision_qa, detail: "Inspects each rendered asset for style lock, stray figures, text leaks, and multi-perspective cutaways." },
               ],
               skillIds: ["nano-banana-assets", "trademark-original-adaptation", "rai-safe-prompt-craft", "video-qa-continuity", "reference-analyzer"],
               playbookId: project.pacing_template,
               steps: [
-                "Wraps each asset prompt with strict single-perspective & kind-specific craft directives (zero turnarounds, zero cutaways, empty props/sets).",
-                "Conditions Nano Banana on the Step 2 Master Style Key image so lighting, texture, and palette match.",
-                "Runs Gemini Vision QA immediately after render; if a multi-view composite or defect is spotted, offers 1-click 'Split into 2 Views' or 'Fix & Regenerate'.",
+                "Passes the Step 2 Visual Style keyframe + Visual DNA to lock lighting, texture, and palette across all assets.",
+                "Characters render Image 1 (Portrait) first, then Image 2 (Full Body) anchored to Portrait for face consistency.",
+                "Runs Gemini Vision QA automatically after render; click Edit or expand Prompts & Acting on any card to customize.",
               ],
               facts: [
-                ["Total Assets", `${allAssets.length} (${readyCount} approved & QA-passed)`],
+                ["Total Assets", `${allAssets.length} (${readyCount} ready)`],
+                ["Style Anchor", visualSummary],
                 ["Vision QA Flagged", String(flaggedCount)],
                 ["Awaiting Restyle", String(restyleCount)],
               ],
@@ -3879,13 +3851,7 @@ function buildStage3CastView() {
         el("p", {
           className: "stage-desc",
           text: stageDescText,
-        }),
-        buildStageModelsRow([
-          ["Assets & Portraits", activeModels().image],
-          ["Character Reel (3s)", activeModels().video],
-          ["30 Studio Voices", activeModels().tts],
-          ["Vision QA & Split", activeModels().vision_qa],
-        ])
+        })
       ),
       el(
         "div",
@@ -3896,14 +3862,13 @@ function buildStage3CastView() {
               type: "button",
               className: "btn btn-secondary",
               disabled: isAssetBatchActive,
-              text: isAssetBatchActive ? batchBtnLabel : "Regenerate All",
+              text: isAssetBatchActive ? batchBtnLabel : "Regen All",
               onClick: () => triggerAssetBatch(true),
             })
           : null,
         primaryBtn
       )
     ),
-    styleAnchorBar,
     filterBar,
     sectionsWrap
   );
@@ -3946,11 +3911,14 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     ? "asset-card qa-pass"
     : "asset-card";
 
-  // Hidden per-view upload inputs for Character Portrait & Full Body
+  // Hidden upload inputs (Character Portrait & Full Body, or single Prop/Set image)
   const portraitUploadInp = isCharacter
     ? el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "file-input-hidden" })
     : null;
   const fullBodyUploadInp = isCharacter
+    ? el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "file-input-hidden" })
+    : null;
+  const singleUploadInp = !isCharacter
     ? el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "file-input-hidden" })
     : null;
 
@@ -3971,6 +3939,20 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
   }
   if (fullBodyUploadInp) {
     fullBodyUploadInp.addEventListener("change", () => handleCharViewUpload(fullBodyUploadInp, "full_body"));
+  }
+  if (singleUploadInp) {
+    singleUploadInp.addEventListener("change", async () => {
+      const file = singleUploadInp.files && singleUploadInp.files[0];
+      singleUploadInp.value = "";
+      if (!file) return;
+      try {
+        await apiUpload(`/api/projects/${projectId}/assets/${asset.id}/upload`, file);
+        await refreshWorkspace();
+        showToast(`Uploaded image for ${asset.name}.`);
+      } catch (err) {
+        showToast(err.message || "Upload failed.", true);
+      }
+    });
   }
 
   async function triggerSingleAssetGenerate(payload = {}) {
@@ -3996,7 +3978,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     }
   }
 
-  function renderCharSlotStatus(slotState, slotName, idleHint) {
+  function renderCharSlotStatus(slotState, slotName) {
     if (slotState === "running") {
       return buildMediaStatusBlock({
         state: "running",
@@ -4009,24 +3991,24 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       return buildMediaStatusBlock({
         state: "queued",
         pillText: "Queued",
-        subtitle: "Next after Portrait — no action needed",
+        subtitle: "After Portrait",
         compact: true,
       });
     }
     if (slotState === "queued") {
       const qLabel =
         assetStatus.queuePos && assetStatus.queueTotal
-          ? `Queued (#${assetStatus.queuePos}/${assetStatus.queueTotal})`
+          ? `Queued #${assetStatus.queuePos}/${assetStatus.queueTotal}`
           : "Queued";
       return buildMediaStatusBlock({
         state: "queued",
         pillText: qLabel,
-        subtitle: "Waiting in batch — no action needed",
+        subtitle: "Waiting in queue",
         compact: true,
       });
     }
     if (slotState === "failed") {
-      const errText = assetStatus.error ? String(assetStatus.error).slice(0, 140) : `Click Retry ${slotName} below`;
+      const errText = assetStatus.error ? String(assetStatus.error).slice(0, 110) : `Retry ${slotName}`;
       return buildMediaStatusBlock({
         state: "failed",
         pillText: "! Failed",
@@ -4034,12 +4016,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         compact: true,
       });
     }
-    return buildMediaStatusBlock({
-      state: "action_needed",
-      pillText: "Action Needed",
-      subtitle: idleHint,
-      compact: true,
-    });
+    return el("span", { className: "asset-empty-label", text: `+ Upload ${slotName}` });
   }
 
   let thumb;
@@ -4060,7 +4037,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       className: pSlotCls,
       onClick: portraitMediaId || pBusy ? null : () => portraitUploadInp.click(),
     });
-    pSlot.appendChild(el("span", { className: "char-media-pill", text: "1. Portrait" }));
+    pSlot.appendChild(el("span", { className: "char-media-pill", text: "Portrait" }));
     if (portraitMediaId) {
       pSlot.appendChild(
         el("img", {
@@ -4077,9 +4054,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         );
       }
     } else {
-      pSlot.appendChild(
-        renderCharSlotStatus(assetStatus.portraitState, "Portrait", "Click Gen Portrait below or upload")
-      );
+      pSlot.appendChild(renderCharSlotStatus(assetStatus.portraitState, "Portrait"));
     }
 
     const fbBusy =
@@ -4101,7 +4076,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       className: fbSlotCls,
       onClick: fullBodyMediaId || fbBusy ? null : () => fullBodyUploadInp.click(),
     });
-    fbSlot.appendChild(el("span", { className: "char-media-pill", text: "2. Full Body" }));
+    fbSlot.appendChild(el("span", { className: "char-media-pill", text: "Full Body" }));
     if (fullBodyMediaId) {
       fbSlot.appendChild(
         el("img", {
@@ -4118,9 +4093,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         );
       }
     } else {
-      fbSlot.appendChild(
-        renderCharSlotStatus(assetStatus.fullBodyState, "Full Body", "Click Gen Full Body below or upload")
-      );
+      fbSlot.appendChild(renderCharSlotStatus(assetStatus.fullBodyState, "Full Body"));
     }
 
     thumb = el("div", { className: "char-dual-grid" }, portraitUploadInp, fullBodyUploadInp, pSlot, fbSlot);
@@ -4131,7 +4104,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     ]
       .filter(Boolean)
       .join(" ");
-    thumb = el("div", { className: thumbCls });
+    thumb = el("div", { className: thumbCls }, singleUploadInp);
     if (asset.media_id) {
       thumb.appendChild(
         el("img", {
@@ -4157,21 +4130,20 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         buildMediaStatusBlock({
           state: "running",
           pillText: "Generating…",
-          title: `Creating ${asset.name}`,
-          subtitle: "In progress — no action needed",
+          subtitle: "No action needed",
           compact: true,
         })
       );
     } else if (isQueued) {
       const qLabel =
         assetStatus.queuePos && assetStatus.queueTotal
-          ? `Queued (#${assetStatus.queuePos} of ${assetStatus.queueTotal})`
-          : "Queued in Batch";
+          ? `Queued #${assetStatus.queuePos}/${assetStatus.queueTotal}`
+          : "Queued";
       thumb.appendChild(
         buildMediaStatusBlock({
           state: "queued",
           pillText: qLabel,
-          subtitle: "Waiting automatically — no action needed",
+          subtitle: "Waiting in queue",
           compact: true,
         })
       );
@@ -4179,22 +4151,20 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       thumb.appendChild(
         buildMediaStatusBlock({
           state: "failed",
-          pillText: "! Generation Failed",
-          subtitle: assetStatus.error || "Click Retry to generate this image.",
-          actionLabel: "Retry Generate",
+          pillText: "! Failed",
+          subtitle: assetStatus.error || "Click Retry to generate.",
+          actionLabel: "Retry",
           onAction: () => triggerSingleAssetGenerate({}),
           compact: true,
         })
       );
     } else {
       thumb.appendChild(
-        buildMediaStatusBlock({
-          state: "action_needed",
-          pillText: "Action Needed",
-          subtitle: "Not queued — click Generate to create image",
-          actionLabel: "Generate",
-          onAction: () => triggerSingleAssetGenerate({}),
-          compact: true,
+        el("button", {
+          type: "button",
+          className: "asset-empty-trigger",
+          text: "+ Generate",
+          onClick: () => triggerSingleAssetGenerate({}),
         })
       );
     }
@@ -4202,10 +4172,10 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
 
   const needsRestyle = qaStatus === "pending" && Boolean(asset.media_id) && !asset.approved;
   const bothCharImgs = isCharacter && Boolean(portraitMediaId && fullBodyMediaId);
-  let badgeText;
-  let badgeCls;
+  let badgeText = "";
+  let badgeCls = "";
   if (isGenerating) {
-    badgeText = assetStatus.mode === "reel" ? "Generating 3s Reel…" : "Generating…";
+    badgeText = assetStatus.mode === "reel" ? "3s Reel…" : "Generating…";
     badgeCls = "badge badge-running";
   } else if (isQueued) {
     badgeText =
@@ -4214,26 +4184,23 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         : "Queued";
     badgeCls = "badge badge-queued";
   } else if (assetStatus.state === "failed") {
-    badgeText = "! Failed — Retry";
+    badgeText = "! Failed";
     badgeCls = "badge badge-fail";
   } else if (qaStatus === "fail") {
-    badgeText = "! Issue Caught";
+    badgeText = "! Issue";
     badgeCls = "badge badge-fail";
   } else if (qaStatus === "warn") {
     badgeText = "! Review";
     badgeCls = "badge badge-warn";
   } else if (needsRestyle) {
-    badgeText = "Restyle Needed";
+    badgeText = "Restyle";
     badgeCls = "badge badge-warn";
-  } else if (assetStatus.state === "action_needed") {
-    badgeText = isCharacter && portraitMediaId && !fullBodyMediaId ? "1/2 • Needs Full Body" : "Action Needed";
+  } else if (isCharacter && portraitMediaId && !fullBodyMediaId) {
+    badgeText = "1/2";
     badgeCls = "badge badge-action";
   } else if (qaStatus === "pass") {
-    badgeText = bothCharImgs ? "✓ 2/2 Images" : isCharacter && portraitMediaId ? "1/2 Portrait" : "✓ Ready";
+    badgeText = "✓ Ready";
     badgeCls = "badge badge-pass";
-  } else {
-    badgeText = "Action Needed";
-    badgeCls = "badge badge-action";
   }
 
   const charPortraitInp = isCharacter
@@ -4541,245 +4508,23 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
               };
             })
           ),
-          sceneLabel ? el("div", { className: "asset-scene-meta", text: sceneLabel }) : null
-        ),
-        el("span", { className: badgeCls, text: badgeText })
-      ),
-      !isCharacter && (asset.description || asset.visual_prompt)
-        ? el("p", { className: "asset-desc", text: asset.description || asset.visual_prompt })
-        : null,
-      isCharacter
-        ? el(
+          el(
             "div",
-            { className: "char-prompts-stack" },
-            el(
-              "div",
-              { className: "char-prompt-block" },
-              el(
-                "div",
-                { className: "style-prompt-bar" },
-                el(
-                  "span",
-                  { className: "title-with-info" },
-                  el("span", { className: "style-prompt-label", text: "1. Portrait prompt" }),
-                  infoIcon(() => {
-                    const m = activeModels();
-                    return {
-                      title: `${asset.name} • Image 1: Portrait Prompt`,
-                      stageLabel: "Step 3 of 5 • Character Face & Hair Anchor",
-                      summary:
-                        "Generates a tight head-and-shoulders close-up portrait conditioned on your Step 2 Visual Style keyframe, locking exact facial identity before Full Body is rendered.",
-                      models: [
-                        { role: "Prompt Author", model: m.planner, detail: "Drafted dedicated facial portrait prompt following nano-banana-assets." },
-                        { role: "Portrait Renderer", model: m.image, detail: "Generates Image 1 anchored to [Step 2 Style Key]." },
-                      ],
-                      skillIds: ["nano-banana-assets", "video-qa-continuity"],
-                      steps: [
-                        "Locks exact face, eyes, hair, expression, age, and neckline in Step 2 Visual Style.",
-                        "Feeds directly as Reference Image #2 when generating Full Body so the face never drifts.",
-                      ],
-                      promptLabel: "Portrait Prompt",
-                      promptText: charPortraitInp.value.trim(),
-                    };
-                  })
-                ),
-                el(
-                  "div",
-                  { className: "btn-row" },
-                  el("button", {
-                    type: "button",
-                    className: "btn btn-ghost btn-xs",
-                    text: "Upload",
-                    onClick: () => portraitUploadInp.click(),
-                  }),
-                  el("button", {
-                    type: "button",
-                    className: "btn btn-secondary btn-xs",
-                    disabled: isBusy,
-                    text: isGenerating ? "Generating…" : isQueued ? "Queued…" : portraitMediaId ? "↻ Portrait" : "Gen Portrait",
-                    onClick: () => triggerGenerateCharacterPersona({ mode: "portrait" }),
-                  })
-                )
-              ),
-              charPortraitInp
-            ),
-            el(
-              "div",
-              { className: "char-prompt-block" },
-              el(
-                "div",
-                { className: "style-prompt-bar" },
-                el(
-                  "span",
-                  { className: "title-with-info" },
-                  el("span", { className: "style-prompt-label", text: "2. Full-body prompt (uses Portrait ref)" }),
-                  infoIcon(() => {
-                    const m = activeModels();
-                    return {
-                      title: `${asset.name} • Image 2: Full-Body Prompt`,
-                      stageLabel: "Step 3 of 5 • Portrait-Locked Full Body",
-                      summary:
-                        "Uses this dedicated full-body prompt while passing Image 1 (Portrait) + subject-free Visual Style DNA to Nano Banana Pro (gemini-3-pro-image)—locking exact face, hair, brushwork, and clean studio backdrop into a full head-to-toe figure with zero scene bleed.",
-                      models: [
-                        { role: "Prompt Author", model: m.planner, detail: "Drafted dedicated head-to-toe silhouette, wardrobe, and footwear prompt." },
-                        { role: "Full-Body Renderer (Nano Banana Pro)", model: m.image, detail: "Anchored directly to [Image 1 Portrait] + Visual Style DNA for zero face drift or background bleed." },
-                        { role: "Face-Lock Vision QA + Auto-Heal", model: m.vision_qa, detail: "Compares Full Body directly against Portrait and auto-heals once if any defect is caught." },
-                      ],
-                      skillIds: ["nano-banana-assets", "video-qa-continuity"],
-                      steps: [
-                        "Automatically generates Image 1 (Portrait) first if it doesn't exist yet.",
-                        "Passes Image 1 (Portrait) as the primary reference alongside your Full-Body prompt + Visual DNA so candles/arches from the Step 2 Style Key never bleed behind the character.",
-                        "Regenerating Full Body keeps your approved Portrait face completely intact while updating outfit or posture.",
-                      ],
-                      promptLabel: "Full-Body Prompt",
-                      promptText: charFullBodyInp.value.trim(),
-                      secondaryPromptLabel: cprof.full_body_compiled_prompt ? "Inspect Compiled Full-Body Prompt Sent to Nano Banana Pro" : "",
-                      secondaryPromptText: cprof.full_body_compiled_prompt || "",
-                    };
-                  })
-                ),
-                el(
-                  "div",
-                  { className: "btn-row" },
-                  el("button", {
-                    type: "button",
-                    className: "btn btn-ghost btn-xs",
-                    text: "Upload",
-                    onClick: () => fullBodyUploadInp.click(),
-                  }),
-                  el("button", {
-                    type: "button",
-                    className: "btn btn-secondary btn-xs",
-                    disabled: isBusy,
-                    text: isGenerating ? "Generating…" : isQueued ? "Queued…" : fullBodyMediaId ? "↻ Full Body" : "Gen Full Body",
-                    onClick: () => triggerGenerateCharacterPersona({ mode: "full_body" }),
-                  })
-                )
-              ),
-              charFullBodyInp
-            ),
-            el(
-              "div",
-              { className: "char-prompt-block" },
-              el(
-                "div",
-                { className: "style-prompt-bar" },
-                el(
-                  "span",
-                  { className: "title-with-info" },
-                  el("span", { className: "style-prompt-label", text: "3. How this character acts (shapes Step 4 video)" }),
-                  infoIcon(() => {
-                    const m = activeModels();
-                    const curActing = charActingInp ? charActingInp.value.trim() : actingStyleVal;
-                    return {
-                      title: `${asset.name} • Character Acting & Physicality`,
-                      stageLabel: "Step 3 → Step 4 • Video Movement Shaping",
-                      summary:
-                        "Describes concrete observable physicality—posture/weight, gait/tempo, signature hand & eye mannerisms, and emotional reaction rhythm. Whenever this character appears in Step 4, the compiler injects this profile directly into EACH SHOT so Gemini Omni shapes their movements accordingly.",
-                      models: [
-                        { role: "Acting Director", model: m.planner, detail: "Drafts or refreshes physical acting direction following character-acting-physicality." },
-                        { role: "4-Part Prompt Compiler & Video Model", model: m.video, detail: "Injects this acting profile into EACH SHOT of every linked Step 4 scene (and optional 3s Reel) with multi-character contrast." },
-                      ],
-                      skillIds: ["character-acting-physicality", "ai-actor-performance", "causal-physics-world-lock"],
-                      steps: [
-                        "Translates character psychology into camera-readable body mechanics (zero abstract adjectives alone).",
-                        "Editing this field automatically recompiles all linked Step 4 scene video prompts on blur.",
-                        "When 2+ characters share a Step 4 shot, adds explicit physical contrast so Gemini Omni never animates them as synchronized clones.",
-                      ],
-                      facts: [
-                        ["Active Acting Profile", curActing || "Not set yet — click ↻ Suggest"],
-                        ["Why It Fits", actingRationaleVal || "Authored from story premise & scene beats"],
-                        ["Linked Scenes", sceneLabel || "Applies automatically once linked to a scene"],
-                      ],
-                      promptLabel: "Character Acting Profile",
-                      promptText: curActing || "(Empty — click ↻ Suggest to generate)",
-                    };
-                  })
-                ),
-                el("button", {
+            { className: "asset-meta-row" },
+            sceneLabel ? el("span", { className: "asset-scene-meta", text: sceneLabel }) : null,
+            isCharacter
+              ? el("button", {
                   type: "button",
-                  className: "btn btn-secondary btn-xs",
-                  disabled: isGenerating || state.generatingAssetBatch,
-                  text: actingStyleVal ? "↻ Suggest" : "✨ Suggest",
-                  onClick: async (e) => {
-                    const btn = e.currentTarget;
-                    const origText = btn.textContent;
-                    btn.disabled = true;
-                    btn.textContent = "...";
-                    try {
-                      const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/suggest-acting`, {});
-                      if (res && res.acting_style && charActingInp) {
-                        charActingInp.value = res.acting_style;
-                      }
-                      await refreshWorkspace();
-                      showToast((res && res.message) || `Updated acting style for ${asset.name}.`);
-                    } catch (err) {
-                      showToast(err.message || `Failed to suggest acting style for ${asset.name}.`, true);
-                      btn.disabled = false;
-                      btn.textContent = origText;
-                    }
-                  },
-                })
-              ),
-              charActingInp
-            )
-          )
-        : null,
-      isCharacter
-        ? el(
-            "div",
-            { className: "char-voice-strip" },
-            el(
-              "div",
-              { className: "char-voice-row" },
-              el(
-                "div",
-                { className: "char-voice-meta" },
-                el("span", {
-                  className: "char-voice-title",
+                  className: "char-voice-chip",
+                  title: charPerf || "Choose character voice from 30 Gemini voices",
                   text: `Voice: ${charVoiceName || charBaseVoice}`,
-                }),
-                charPerf
-                  ? el("span", { className: "char-voice-sub", text: charPerf })
-                  : el("span", { className: "char-voice-sub", text: "Pick from 30 Gemini TTS voices & customize performance" })
-              ),
-              el("button", {
-                type: "button",
-                className: "btn btn-ghost btn-xs",
-                text: "Select Voice",
-                onClick: openCharacterVoicePicker,
-              })
-            ),
-            charPreviewId
-              ? el("audio", {
-                  src: `/api/media/${charPreviewId}`,
-                  controls: "true",
-                  preload: "metadata",
-                  className: "char-voice-audio",
+                  onClick: openCharacterVoicePicker,
                 })
               : null
           )
-        : null,
-      isCharacter && charVideoId
-        ? el(
-            "details",
-            { className: "disclosure" },
-            el("summary", { text: `3s Living Character Reel (v${cprof.character_video_version || 1})` }),
-            el(
-              "div",
-              { className: "disclosure-body" },
-              el("video", {
-                className: "char-reel-video",
-                src: `/api/media/${charVideoId}?v=${cprof.character_video_version || 1}`,
-                controls: "true",
-                muted: "true",
-                loop: "true",
-                playsinline: "true",
-                preload: "metadata",
-              })
-            )
-          )
-        : null,
+        ),
+        badgeText ? el("span", { className: badgeCls, text: badgeText }) : null
+      ),
       qaAlert,
       el(
         "div",
@@ -4787,10 +4532,10 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
         isCharacter
           ? el("button", {
               type: "button",
-              className: "btn btn-primary btn-sm",
+              className: bothCharImgs ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
               disabled: isBusy,
-              text: isGenerating ? "Generating…" : isQueued ? "Queued…" : bothCharImgs ? "Regen Both" : "Generate Both",
-              title: "Generates Image 1 (Portrait) first, then Image 2 (Full Body) using Portrait as facial reference",
+              text: isGenerating ? "Generating…" : isQueued ? "Queued…" : bothCharImgs ? "Regenerate" : "Generate",
+              title: "Generates Portrait first, then Full Body locked to Portrait",
               onClick: () => triggerGenerateCharacterPersona({ mode: "both" }),
             })
           : el("button", {
@@ -4806,26 +4551,283 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
           isCharacter
             ? el("button", {
                 type: "button",
-                className: "btn btn-ghost btn-xs",
-                disabled: isBusy,
-                text: charVideoId ? "↻ 3s Reel" : "+ 3s Reel",
-                title: "Optionally generate a 3s living motion reference clip from Portrait & Full Body",
-                onClick: () => triggerGenerateCharacterPersona({ mode: "reel", include_video: true }),
+                className: "btn btn-ghost btn-sm",
+                text: "Voice",
+                title: "Select from 30 studio voices & audition character delivery",
+                onClick: openCharacterVoicePicker,
               })
-            : null,
+            : el("button", {
+                type: "button",
+                className: "btn btn-ghost btn-sm",
+                text: "Upload",
+                onClick: () => singleUploadInp.click(),
+              }),
           el("button", {
             type: "button",
             className: "btn btn-ghost btn-sm",
-            text: isCharacter ? "Edit" : "Edit / Upload",
+            text: "Edit",
             onClick: () => openAssetDetailModal(projectId, asset),
           })
         )
-      )
+      ),
+      isCharacter
+        ? el(
+            "details",
+            { className: "style-more-toggle" },
+            el("summary", {
+              text: charVideoId ? "Prompts, Acting & 3s Reel ✓" : "Prompts, Acting & Reel",
+            }),
+            el(
+              "div",
+              { className: "style-more-body char-prompts-stack" },
+              el(
+                "div",
+                { className: "char-prompt-block" },
+                el(
+                  "div",
+                  { className: "style-prompt-bar" },
+                  el("span", { className: "style-prompt-label", text: "Portrait" }),
+                  el(
+                    "div",
+                    { className: "btn-row" },
+                    el("button", {
+                      type: "button",
+                      className: "btn btn-ghost btn-xs",
+                      text: "Upload",
+                      onClick: () => portraitUploadInp.click(),
+                    }),
+                    el("button", {
+                      type: "button",
+                      className: "btn btn-secondary btn-xs",
+                      disabled: isBusy,
+                      text: isGenerating ? "Generating…" : isQueued ? "Queued…" : portraitMediaId ? "↻ Portrait" : "Gen Portrait",
+                      onClick: () => triggerGenerateCharacterPersona({ mode: "portrait" }),
+                    })
+                  )
+                ),
+                charPortraitInp
+              ),
+              el(
+                "div",
+                { className: "char-prompt-block" },
+                el(
+                  "div",
+                  { className: "style-prompt-bar" },
+                  el("span", { className: "style-prompt-label", text: "Full Body" }),
+                  el(
+                    "div",
+                    { className: "btn-row" },
+                    el("button", {
+                      type: "button",
+                      className: "btn btn-ghost btn-xs",
+                      text: "Upload",
+                      onClick: () => fullBodyUploadInp.click(),
+                    }),
+                    el("button", {
+                      type: "button",
+                      className: "btn btn-secondary btn-xs",
+                      disabled: isBusy,
+                      text: isGenerating ? "Generating…" : isQueued ? "Queued…" : fullBodyMediaId ? "↻ Full Body" : "Gen Full Body",
+                      onClick: () => triggerGenerateCharacterPersona({ mode: "full_body" }),
+                    })
+                  )
+                ),
+                charFullBodyInp
+              ),
+              el(
+                "div",
+                { className: "char-prompt-block" },
+                el(
+                  "div",
+                  { className: "style-prompt-bar" },
+                  el("span", { className: "style-prompt-label", text: "Acting Style" }),
+                  el("button", {
+                    type: "button",
+                    className: "btn btn-secondary btn-xs",
+                    disabled: isGenerating || state.generatingAssetBatch,
+                    text: actingStyleVal ? "↻ Suggest" : "✨ Suggest",
+                    onClick: async (e) => {
+                      const btn = e.currentTarget;
+                      const origText = btn.textContent;
+                      btn.disabled = true;
+                      btn.textContent = "...";
+                      try {
+                        const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/suggest-acting`, {});
+                        if (res && res.acting_style && charActingInp) {
+                          charActingInp.value = res.acting_style;
+                        }
+                        await refreshWorkspace();
+                        showToast((res && res.message) || `Updated acting style for ${asset.name}.`);
+                      } catch (err) {
+                        showToast(err.message || `Failed to suggest acting style for ${asset.name}.`, true);
+                        btn.disabled = false;
+                        btn.textContent = origText;
+                      }
+                    },
+                  })
+                ),
+                charActingInp
+              ),
+              charPreviewId
+                ? el(
+                    "div",
+                    { className: "char-prompt-block" },
+                    el("span", { className: "style-prompt-label", text: `Voice Audition (${charVoiceName || charBaseVoice})` }),
+                    el("audio", {
+                      src: `/api/media/${charPreviewId}`,
+                      controls: "true",
+                      preload: "metadata",
+                      className: "char-voice-audio",
+                    })
+                  )
+                : null,
+              el(
+                "div",
+                { className: "char-prompt-block" },
+                el(
+                  "div",
+                  { className: "style-prompt-bar" },
+                  el("span", { className: "style-prompt-label", text: "3s Motion Reel" }),
+                  el("button", {
+                    type: "button",
+                    className: "btn btn-secondary btn-xs",
+                    disabled: isBusy,
+                    text: charVideoId ? "↻ 3s Reel" : "+ 3s Reel",
+                    onClick: () => triggerGenerateCharacterPersona({ mode: "reel", include_video: true }),
+                  })
+                ),
+                charVideoId
+                  ? el("video", {
+                      className: "char-reel-video",
+                      src: `/api/media/${charVideoId}?v=${cprof.character_video_version || 1}`,
+                      controls: "true",
+                      muted: "true",
+                      loop: "true",
+                      playsinline: "true",
+                      preload: "metadata",
+                    })
+                  : null
+              )
+            )
+          )
+        : null
     )
   );
 }
 
 function openAssetDetailModal(projectId, asset) {
+  const isCharacter = asset.kind === "character";
+  const cprof = (asset.character_profile && typeof asset.character_profile === "object") ? asset.character_profile : {};
+
+  if (isCharacter) {
+    const nameInp = el("input", { type: "text", value: asset.name });
+    const portraitInp = el("textarea", {
+      className: "prompt-textarea-sm",
+      value: cprof.portrait_prompt || asset.visual_prompt || "",
+    });
+    const fullBodyInp = el("textarea", {
+      className: "prompt-textarea-sm",
+      value: cprof.full_body_prompt || "",
+    });
+    const actingInp = el("textarea", {
+      className: "prompt-textarea-sm",
+      value: cprof.acting_style || "",
+      placeholder: `How ${asset.name} physically moves, holds posture, and reacts in Step 4 videos...`,
+    });
+    const pUpInp = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "file-input-hidden" });
+    const fbUpInp = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "file-input-hidden" });
+
+    async function doUpload(inp, view) {
+      const file = inp.files && inp.files[0];
+      inp.value = "";
+      if (!file) return;
+      try {
+        await apiUpload(`/api/projects/${projectId}/assets/${asset.id}/upload?view=${view}`, file);
+        closeModal();
+        await refreshWorkspace();
+        showToast(`Uploaded ${view === "full_body" ? "Full Body" : "Portrait"} for ${asset.name}.`);
+      } catch (err) {
+        showToast(err.message || "Upload failed.", true);
+      }
+    }
+    pUpInp.addEventListener("change", () => doUpload(pUpInp, "portrait"));
+    fbUpInp.addEventListener("change", () => doUpload(fbUpInp, "full_body"));
+
+    openModal(
+      `Edit ${asset.name}`,
+      [
+        el("div", { className: "field" }, el("label", { text: "Name" }), nameInp),
+        el("div", { className: "field" }, el("label", { text: "Portrait Prompt" }), portraitInp),
+        el("div", { className: "field" }, el("label", { text: "Full-Body Prompt (Anchored to Portrait)" }), fullBodyInp),
+        el("div", { className: "field" }, el("label", { text: "Acting Style (Shapes Step 4 Motion)" }), actingInp),
+        pUpInp,
+        fbUpInp,
+      ],
+      [
+        el("button", {
+          type: "button",
+          className: "btn btn-primary",
+          text: "Save & Regenerate",
+          onClick: async () => {
+            try {
+              await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, {
+                name: nameInp.value.trim() || asset.name,
+                portrait_prompt: portraitInp.value.trim(),
+                full_body_prompt: fullBodyInp.value.trim(),
+                acting_style: actingInp.value.trim(),
+              });
+              ensureEventsConnected(projectId);
+              const res = await apiPost(`/api/projects/${projectId}/assets/${asset.id}/generate-character`, {
+                mode: "both",
+                portrait_prompt: portraitInp.value.trim() || undefined,
+                full_body_prompt: fullBodyInp.value.trim() || undefined,
+                image_quality: state.imageQuality,
+              });
+              if (res && res.job) registerStartedJob(res.job);
+              closeModal();
+              await refreshWorkspace();
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          },
+        }),
+        el("button", {
+          type: "button",
+          className: "btn btn-secondary",
+          text: "Save",
+          onClick: async () => {
+            try {
+              await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, {
+                name: nameInp.value.trim() || asset.name,
+                portrait_prompt: portraitInp.value.trim(),
+                full_body_prompt: fullBodyInp.value.trim(),
+                acting_style: actingInp.value.trim(),
+              });
+              closeModal();
+              await refreshWorkspace();
+              showToast(`Updated ${nameInp.value.trim() || asset.name}.`);
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          },
+        }),
+        el("button", {
+          type: "button",
+          className: "btn btn-ghost",
+          text: "Upload Portrait",
+          onClick: () => pUpInp.click(),
+        }),
+        el("button", {
+          type: "button",
+          className: "btn btn-ghost",
+          text: "Upload Full Body",
+          onClick: () => fbUpInp.click(),
+        }),
+      ]
+    );
+    return;
+  }
+
   const kindSel = el(
     "select",
     {},
