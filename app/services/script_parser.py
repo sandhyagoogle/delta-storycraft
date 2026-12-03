@@ -71,6 +71,12 @@ _EXPLICIT_SCENE_LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Matches nested shot headings inside a Scene like "SHOT 1.1: FAIR VERONA", "  Shot 2: Close-up", "### SHOT 3.2 — Reverse"
+_EXPLICIT_SHOT_LABEL_RE = re.compile(
+    r"^[#>*_\-\[\(\s]*SHOT\s+\d+(?:\.\d+)?[A-Z]?\b(?![^\n]*\|).*$",
+    re.IGNORECASE,
+)
+
 # Matches timestamped segment headers like "[00:00 - 00:10] (10 sec) *** INTERMITTENT MUSIC BREAK 1 ***"
 _TIMESTAMP_SEGMENT_RE = re.compile(
     r"^\s*\[\s*\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*\]\s*(?:\(\s*\d+\s*sec\s*\))?\s*(?:\*{2,3}|SCENE|VOICEOVER|NARRATION|INTERVIEW|HOST|DIALOGUE|MUSIC).+$",
@@ -110,8 +116,8 @@ def _clean_heading_text(line: str) -> str:
     return re.sub(r"^[#>*_\-\s]+", "", line or "").strip(" *_#[]")
 
 
-def extract_script_scene_blocks(text: str) -> list[dict[str, str]]:
-    """Split a script into explicit scene blocks while ignoring trailing cue summary tables and avoiding double-counting."""
+def extract_script_scene_blocks(text: str) -> list[dict[str, Any]]:
+    """Split a script into renderable shot/scene blocks (supporting nested SCENE -> SHOT hierarchies and flat SCENE lists)."""
     all_lines = (text or "").splitlines()
     if not all_lines:
         return []
@@ -124,14 +130,80 @@ def extract_script_scene_blocks(text: str) -> list[dict[str, str]]:
             break
     raw_lines = all_lines[:stop_idx]
 
-    # Pass 1: Look for explicit top-level SCENE / BEAT headings (e.g. "SCENE 1: ..." through "SCENE 13: ...")
+    # Pass 0: Detect true 2-level hierarchy — parent SCENE headers containing nested SHOT headings (e.g. SHOT 1.1, SHOT 1.2)
     explicit_scene_markers: list[tuple[int, str]] = []
+    explicit_shot_markers: list[tuple[int, str]] = []
     for idx, ln in enumerate(raw_lines):
         stripped = ln.strip()
         if not stripped or "|" in stripped:
             continue
-        if _EXPLICIT_SCENE_LABEL_RE.match(stripped):
+        if _EXPLICIT_SHOT_LABEL_RE.match(stripped):
+            explicit_shot_markers.append((idx, _clean_heading_text(stripped)[:140]))
+        elif _EXPLICIT_SCENE_LABEL_RE.match(stripped):
             explicit_scene_markers.append((idx, _clean_heading_text(stripped)[:140]))
+
+    if len(explicit_shot_markers) >= 2:
+        # Build parent scene metadata lookup (every SCENE line before each SHOT inherits as its parent set/blocking container)
+        parent_scenes: list[dict[str, Any]] = []
+        for s_ord, (s_idx, s_heading) in enumerate(explicit_scene_markers, start=1):
+            next_scene_line = explicit_scene_markers[s_ord][0] if s_ord < len(explicit_scene_markers) else len(raw_lines)
+            first_shot_after = next((sh_idx for sh_idx, _ in explicit_shot_markers if s_idx < sh_idx < next_scene_line), next_scene_line)
+            preamble = raw_lines[s_idx + 1 : first_shot_after]
+            p_set = ""
+            p_blocking = ""
+            p_lighting = ""
+            for pl in preamble:
+                m_set = re.match(r"^\s*(?:SET|LOCATION)\s*:\s*(.+)$", pl, re.IGNORECASE)
+                m_blk = re.match(r"^\s*(?:BLOCKING|STAGING|LIGHTING\s*&\s*BLOCKING)\s*:\s*(.+)$", pl, re.IGNORECASE)
+                m_lgt = re.match(r"^\s*LIGHTING\s*:\s*(.+)$", pl, re.IGNORECASE)
+                if m_set:
+                    p_set = m_set.group(1).strip()[:160]
+                elif m_blk:
+                    p_blocking = m_blk.group(1).strip()[:800]
+                elif m_lgt:
+                    p_lighting = m_lgt.group(1).strip()[:300]
+            clean_title = re.sub(r"^\s*(?:SCENE|BEAT)\s+\d+[A-Z]?\s*[:\-–—]\s*", "", s_heading, flags=re.IGNORECASE).strip() or s_heading
+            parent_scenes.append(
+                {
+                    "start_line": s_idx,
+                    "end_line": next_scene_line,
+                    "scene_number": s_ord,
+                    "title": clean_title[:140],
+                    "set_name": p_set,
+                    "blocking_notes": p_blocking,
+                    "lighting_state": p_lighting,
+                }
+            )
+
+        blocks: list[dict[str, Any]] = []
+        per_scene_counter: dict[int, int] = {}
+        for i, (sh_start, sh_heading) in enumerate(explicit_shot_markers[:MAX_SCRIPT_SCENES]):
+            next_shot_line = explicit_shot_markers[i + 1][0] if i + 1 < len(explicit_shot_markers) else len(raw_lines)
+            parent = next((ps for ps in parent_scenes if ps["start_line"] < sh_start < ps["end_line"]), None)
+            end_line = min(next_shot_line, parent["end_line"]) if parent else next_shot_line
+            body = "\n".join(raw_lines[sh_start + 1 : end_line]).strip()
+            p_num = parent["scene_number"] if parent else 1
+            per_scene_counter[p_num] = per_scene_counter.get(p_num, 0) + 1
+            m_cont = re.search(
+                r"^\s*CONTINUITY\s*:\s*(establish|cut_anchor|continuous_start_frame|independent)\b",
+                body,
+                re.IGNORECASE | re.MULTILINE,
+            )
+            shot_cont = m_cont.group(1).lower() if m_cont else ""
+            blocks.append(
+                {
+                    "heading": sh_heading,
+                    "body": body,
+                    "parent_scene_number": p_num,
+                    "parent_scene_title": parent["title"] if parent else "",
+                    "parent_set": parent["set_name"] if parent else "",
+                    "parent_blocking": parent["blocking_notes"] if parent else "",
+                    "parent_lighting": parent["lighting_state"] if parent else "",
+                    "shot_index_in_scene": per_scene_counter[p_num],
+                    "continuity_mode": shot_cont,
+                }
+            )
+        return blocks
 
     # Pass 2: Look for timestamped top-level segment blocks (e.g. "[00:00 - 00:08] (8 sec) VOICEOVER SEGMENT 1")
     # Ignore indented sub-beats inside a SCENE block (like "  [00:00 - 00:02] (2 sec) *** INTERMITTENT MUSIC BREAK ***")
@@ -151,7 +223,6 @@ def extract_script_scene_blocks(text: str) -> list[dict[str, str]]:
             slugline_markers.append((idx, _clean_heading_text(stripped)[:140]))
 
     # Choose the authoritative top-level scene demarcation scheme without double-counting nested lines:
-    # 1) If explicit top-level SCENE N headings exist AND timestamped segments aren't strictly a superset (e.g., 5 music breaks + 4 SCENE blocks = 9 segments)
     chosen: list[tuple[int, str]] = []
     if len(timestamp_markers) >= 2 and len(timestamp_markers) > len(explicit_scene_markers):
         chosen = timestamp_markers
@@ -171,7 +242,7 @@ def extract_script_scene_blocks(text: str) -> list[dict[str, str]]:
     if len(chosen) < 2:
         return []
 
-    blocks: list[dict[str, str]] = []
+    blocks = []
     for i, (start_idx, heading) in enumerate(chosen[:MAX_SCRIPT_SCENES]):
         end_idx = chosen[i + 1][0] if i + 1 < len(chosen) else len(raw_lines)
         body = "\n".join(raw_lines[start_idx + 1 : end_idx]).strip()

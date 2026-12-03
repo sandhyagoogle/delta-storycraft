@@ -216,6 +216,9 @@ class CompiledScenePrompt:
     applied_rule_count: int
     warnings: list[str]
     ordered_video_media_ids: list[str] = field(default_factory=list)
+    effective_continuity_mode: str = "establish"
+    active_anchor_media_id: Optional[str] = None
+    anchor_source: str = "none"
 
 
 TTS_LEAD_IN_SEC = 0.25
@@ -786,6 +789,83 @@ def _strip_music_cues_for_external_score(audio_text: str) -> str:
     return result or "Subtle environment ambience and tactile diegetic foley cues ordered with the visual beats"
 
 
+def resolve_shot_continuity(
+    scene: dict[str, Any],
+    previous_scene: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Resolve within-scene continuity mode and active previous-shot anchor frame media ID.
+
+    Rules:
+    - Cross-Scene boundaries (Shot 1 of a NEW `story_scene_id`) NEVER inherit the previous Scene's frame
+      so lighting and set architecture from Scene N do not bleed into Scene N+1.
+    - Shots 2+ inside the SAME `story_scene_id` default to `cut_anchor` (spatial & blocking reference,
+      NOT literal starting frame), or `continuous_start_frame` (exact starting frame at Slot 1) when set.
+    - Explicit manually captured `anchor_frame_media_id` takes priority over auto-extracted previous-shot frame.
+    """
+    scene_ssid = scene.get("story_scene_id")
+    prev_ssid = previous_scene.get("story_scene_id") if previous_scene else None
+    same_story_scene = bool(
+        previous_scene
+        and scene_ssid
+        and prev_ssid
+        and str(scene_ssid) == str(prev_ssid)
+    )
+    shot_idx_in_scene = int(scene.get("shot_index_in_scene") or 0)
+    raw_mode = str(scene.get("continuity_mode") or "auto").strip().lower()
+    explicit_anchor_mid = (scene.get("anchor_frame_media_id") or "").strip() or None
+    prev_auto_mid = (
+        ((previous_scene.get("continuity_frame_media_id") or "").strip() or None)
+        if same_story_scene and previous_scene
+        else None
+    )
+
+    if raw_mode == "independent":
+        return {
+            "effective_mode": "independent",
+            "same_story_scene": same_story_scene,
+            "active_anchor_media_id": None,
+            "anchor_source": "none",
+            "anchor_timestamp_sec": None,
+        }
+
+    # Explicit manually captured anchor frame takes precedence (unless user switched to independent)
+    if explicit_anchor_mid:
+        eff_mode = "continuous_start_frame" if raw_mode == "continuous_start_frame" else "cut_anchor"
+        return {
+            "effective_mode": eff_mode,
+            "same_story_scene": same_story_scene,
+            "active_anchor_media_id": explicit_anchor_mid,
+            "anchor_source": "manual",
+            "anchor_timestamp_sec": scene.get("anchor_timestamp_sec"),
+        }
+
+    if same_story_scene:
+        if raw_mode == "establish" or shot_idx_in_scene == 1:
+            return {
+                "effective_mode": "establish",
+                "same_story_scene": True,
+                "active_anchor_media_id": None,
+                "anchor_source": "none",
+                "anchor_timestamp_sec": None,
+            }
+        eff_mode = "continuous_start_frame" if raw_mode == "continuous_start_frame" else "cut_anchor"
+        return {
+            "effective_mode": eff_mode,
+            "same_story_scene": True,
+            "active_anchor_media_id": prev_auto_mid,
+            "anchor_source": "auto_prev_shot" if prev_auto_mid else "pending_prev_shot",
+            "anchor_timestamp_sec": None,
+        }
+
+    return {
+        "effective_mode": "establish",
+        "same_story_scene": False,
+        "active_anchor_media_id": None,
+        "anchor_source": "none",
+        "anchor_timestamp_sec": None,
+    }
+
+
 def compile_scene_prompt(
     project: dict[str, Any],
     scene: dict[str, Any],
@@ -794,17 +874,32 @@ def compile_scene_prompt(
     active_rules: list[dict[str, Any]],
     *,
     previous_scene: Optional[dict[str, Any]] = None,
+    story_scene: Optional[dict[str, Any]] = None,
 ) -> CompiledScenePrompt:
     """Compile an Omni 1.2 Flash video prompt strictly in the 4-part REFERENCES / SEQUENCE / EACH SHOT / SOUND structure."""
     warnings: list[str] = []
-    ordered_assets: list[dict[str, Any]] = []
 
-    if style_key_asset:
-        ordered_assets.append(style_key_asset)
-    else:
-        warnings.append("Master Style Key is missing; visual cohesion may drift.")
+    cont_info = resolve_shot_continuity(scene, previous_scene)
+    effective_cont_mode = cont_info["effective_mode"]
+    same_story_scene = cont_info["same_story_scene"]
+    active_anchor_mid: Optional[str] = cont_info["active_anchor_media_id"]
+    anchor_source = cont_info["anchor_source"]
 
-    max_scene_assets = MAX_OMNI_REFERENCE_IMAGES - len(ordered_assets)
+    master_plate_mid: Optional[str] = (
+        ((story_scene.get("master_plate_media_id") or "").strip() or None)
+        if isinstance(story_scene, dict)
+        else None
+    )
+    ss_num = int(story_scene.get("scene_number") or 0) if isinstance(story_scene, dict) else 0
+    ss_title = sanitize_prompt_text((story_scene.get("title") or "").strip()) if isinstance(story_scene, dict) else ""
+    ss_loc_id = (story_scene.get("location_asset_id") or "") if isinstance(story_scene, dict) else ""
+    shot_idx_in_scene = int(scene.get("shot_index_in_scene") or 0)
+    prev_shot_label = (
+        f"Scene {ss_num} Shot {previous_scene.get('shot_index_in_scene') or previous_scene.get('scene_index', '?')}"
+        if (previous_scene and ss_num)
+        else f"Shot {previous_scene.get('scene_index', '?')}" if previous_scene else "the previous shot"
+    )
+
     unique_scene_assets: list[dict[str, Any]] = []
     seen_ids = {style_key_asset["id"]} if style_key_asset else set()
     for asset in scene_assets:
@@ -813,6 +908,24 @@ def compile_scene_prompt(
         seen_ids.add(asset["id"])
         unique_scene_assets.append(asset)
 
+    # Compute fixed reserved slots: Style Key + Scene Master Blocking Plate (if staged) + Previous-Shot Anchor Frame (if active)
+    reserved_slots = (
+        (1 if style_key_asset else 0)
+        + (1 if master_plate_mid else 0)
+        + (1 if active_anchor_mid else 0)
+    )
+    max_scene_assets = max(0, MAX_OMNI_REFERENCE_IMAGES - reserved_slots)
+
+    # If a Scene Master Blocking Plate is staged and slots are tight, drop the redundant empty location asset first
+    # because the Master Blocking Plate already embeds the exact architectural set and lighting!
+    if master_plate_mid and len(unique_scene_assets) > max_scene_assets:
+        pruned_assets = [
+            a for a in unique_scene_assets
+            if not (a.get("kind") == "location" and (not ss_loc_id or a["id"] == ss_loc_id))
+        ]
+        if len(pruned_assets) < len(unique_scene_assets):
+            unique_scene_assets = pruned_assets
+
     if len(unique_scene_assets) > max_scene_assets:
         warnings.append(
             f"Scene referenced {len(unique_scene_assets)} assets; capped to {max_scene_assets} "
@@ -820,19 +933,85 @@ def compile_scene_prompt(
         )
         unique_scene_assets = unique_scene_assets[:max_scene_assets]
 
-    ordered_assets.extend(unique_scene_assets)
-
     ordered_asset_ids: list[str] = []
+    if style_key_asset:
+        ordered_asset_ids.append(style_key_asset["id"])
+    for a in unique_scene_assets:
+        ordered_asset_ids.append(a["id"])
+
     ordered_media_ids: list[str] = []
     binding_clauses: list[str] = []
 
-    # Build ordered image slots (respecting Omni's 6-image limit).
-    # Characters with BOTH Portrait + Full Body bind both images whenever spare slots remain!
-    spare_slots = max(0, MAX_OMNI_REFERENCE_IMAGES - len(ordered_assets))
+    # Build ordered image slots (strictly <= 6 images for Gemini Omni 1.2 Flash).
+    # Characters with BOTH Portrait + Full Body bind both images whenever spare slots remain.
+    spare_slots = max(0, MAX_OMNI_REFERENCE_IMAGES - (reserved_slots + len(unique_scene_assets)))
     slot_entries: list[tuple[Optional[str], str]] = []
 
-    for asset in ordered_assets:
-        ordered_asset_ids.append(asset["id"])
+    anchor_slot: Optional[tuple[str, str]] = None
+    if active_anchor_mid:
+        ts_val = cont_info.get("anchor_timestamp_sec")
+        ts_note = f" (captured at {float(ts_val):.1f}s)" if ts_val is not None else ""
+        scene_ref_lbl = f"Scene {ss_num} ('{ss_title}')" if ss_num and ss_title else "this exact same set"
+        if effective_cont_mode == "continuous_start_frame":
+            anchor_slot = (
+                active_anchor_mid,
+                f"as the EXACT STARTING FRAME from {prev_shot_label}{ts_note} in {scene_ref_lbl} — continue camera motion and character blocking seamlessly from this exact frame with zero jump cut, preserving exact character positions, posture, wardrobe, held props, and lighting",
+            )
+        else:
+            anchor_slot = (
+                active_anchor_mid,
+                f"strictly as the spatial & blocking continuity anchor pulled from {prev_shot_label}{ts_note} in {scene_ref_lbl} — preserve exact character positions relative to the set, costume state, prop placement, and lighting direction while filming from the NEW camera angle directed in EACH SHOT; do NOT copy this image as a literal starting frame",
+            )
+
+    master_plate_slot: Optional[tuple[str, str]] = None
+    if master_plate_mid:
+        plate_lbl = f"Scene {ss_num} ('{ss_title}')" if ss_num and ss_title else "this Scene"
+        master_plate_slot = (
+            master_plate_mid,
+            f"as the Master Blocking Plate for {plate_lbl} — anchors constant architectural set layout, lighting direction, and relative character spatial staging across every shot in this Scene",
+        )
+
+    # Slot ordering:
+    # - In `continuous_start_frame`, the Anchor Frame MUST occupy Slot #1 (the first image) as the exact starting frame!
+    # - In `establish` / `cut_anchor` / `independent`, Style Key occupies Slot #1, Set / Master Plate occupies Slot #2,
+    #   and in `cut_anchor`, the pulled Previous-Shot Anchor Frame occupies the next slot immediately after the Set.
+    if anchor_slot and effective_cont_mode == "continuous_start_frame":
+        slot_entries.append(anchor_slot)
+
+    if style_key_asset:
+        sk_mid = style_key_asset.get("media_id")
+        if not sk_mid:
+            warnings.append(f"Asset '{style_key_asset['name']}' has no generated image yet.")
+        slot_entries.append(
+            (
+                sk_mid,
+                "as the Master Style Key locking texture, lighting, lens depth, and color palette",
+            )
+        )
+
+    if master_plate_slot:
+        slot_entries.append(master_plate_slot)
+
+    # Insert location assets first, then `cut_anchor` frame right after the set, then characters & props
+    location_assets = [a for a in unique_scene_assets if a.get("kind") == "location"]
+    non_location_assets = [a for a in unique_scene_assets if a.get("kind") != "location"]
+
+    for asset in location_assets:
+        desc = sanitize_rai_visual_hazards(sanitize_prompt_text(asset.get("description", "")))[:140]
+        mid = asset.get("media_id")
+        if not mid:
+            warnings.append(f"Asset '{asset['name']}' has no generated image yet.")
+        slot_entries.append(
+            (
+                mid,
+                f"for location {asset['name']} — establishes where the camera stands and what is visible in the set ({desc})",
+            )
+        )
+
+    if anchor_slot and effective_cont_mode != "continuous_start_frame":
+        slot_entries.append(anchor_slot)
+
+    for asset in non_location_assets:
         kind = asset.get("kind", "asset")
         desc = sanitize_rai_visual_hazards(sanitize_prompt_text(asset.get("description", "")))[:140]
 
@@ -872,26 +1051,6 @@ def compile_scene_prompt(
                         f"for character {asset['name']} — locks face, proportions, and costume ({desc})",
                     )
                 )
-        elif kind == "style_key":
-            mid = asset.get("media_id")
-            if not mid:
-                warnings.append(f"Asset '{asset['name']}' has no generated image yet.")
-            slot_entries.append(
-                (
-                    mid,
-                    "as the Master Style Key locking texture, lighting, lens depth, and color palette",
-                )
-            )
-        elif kind == "location":
-            mid = asset.get("media_id")
-            if not mid:
-                warnings.append(f"Asset '{asset['name']}' has no generated image yet.")
-            slot_entries.append(
-                (
-                    mid,
-                    f"for location {asset['name']} — establishes where the camera stands and what is visible in the set ({desc})",
-                )
-            )
         else:
             mid = asset.get("media_id")
             if not mid:
@@ -902,6 +1061,9 @@ def compile_scene_prompt(
                     f"for hero prop {asset['name']} — locks exact object design, scale, and material ({desc})",
                 )
             )
+
+    if not style_key_asset:
+        warnings.append("Master Style Key is missing; visual cohesion may drift.")
 
     for idx, (mid, clause_body) in enumerate(slot_entries[:MAX_OMNI_REFERENCE_IMAGES]):
         if mid:
@@ -923,10 +1085,20 @@ def compile_scene_prompt(
     # ==================== 1. REFERENCES ====================
     ref_section: list[str] = ["REFERENCES"]
     if binding_clauses:
+        if active_anchor_mid and effective_cont_mode == "continuous_start_frame":
+            ref_closing = (
+                ". Use the first image as the exact literal starting frame to continue smoothly without a jump cut, "
+                "and use all remaining images strictly as style, spatial, character, and prop identity references."
+            )
+        else:
+            ref_closing = (
+                ". Use all provided images strictly as style, spatial, character, prop, and blocking references "
+                "rather than literal starting frames."
+            )
         ref_section.append(
             "- Image reference binding (every reference has one explicit job): Use "
             + "; ".join(binding_clauses)
-            + ". Use all provided images strictly as style, spatial, character, and prop references rather than literal starting frames."
+            + ref_closing
         )
 
     # Natural-language video reference binding (Visual Style, Temporal Style, and Character Reference Videos)
@@ -1131,6 +1303,28 @@ def compile_scene_prompt(
         "SEQUENCE",
         f"- Shot plan: {seq_summary}",
     ]
+    if isinstance(story_scene, dict) and ss_num > 0:
+        mode_labels = {
+            "establish": "Establish Scene (opening setup inside this set)",
+            "cut_anchor": "Within-Scene Cut Anchor (new camera angle inside the SAME constant set — preserve character spatial positions & lighting from the anchor frame)",
+            "continuous_start_frame": "Within-Scene Continuous Camera Match (continue unbroken motion directly from the exact starting frame)",
+            "independent": "Independent standalone shot inside this set",
+        }
+        shot_lbl = f"Shot {shot_idx_in_scene}" if shot_idx_in_scene > 0 else f"Shot {scene.get('scene_index', 1)}"
+        seq_section.append(
+            f"- Scene & shot continuity: Scene {ss_num} ('{ss_title or f'Scene {ss_num}'}'), {shot_lbl} — "
+            f"{mode_labels.get(effective_cont_mode, effective_cont_mode)}."
+        )
+        ss_blocking = sanitize_rai_visual_hazards(sanitize_prompt_text(story_scene.get("blocking_notes") or "")).rstrip(".")
+        if ss_blocking:
+            seq_section.append(
+                f"- Constant set blocking & spatial geography (LOCKED across every shot in Scene {ss_num}): {ss_blocking}."
+            )
+        ss_lighting = sanitize_prompt_text(story_scene.get("lighting_state") or "").rstrip(".")
+        if ss_lighting:
+            seq_section.append(
+                f"- Constant scene lighting state (LOCKED across every shot in Scene {ss_num}): {ss_lighting}."
+            )
     if temporal_dir:
         seq_section.append(f"- Temporal style (motion, camera & pacing): {temporal_dir}.")
     if tmp_dna:
@@ -1140,7 +1334,12 @@ def compile_scene_prompt(
     if previous_scene:
         prev_qa = previous_scene.get("qa_report") if isinstance(previous_scene.get("qa_report"), dict) else {}
         prev_end = sanitize_prompt_text(prev_qa.get("observed_end_state", "")).rstrip(".")
-        if prev_end:
+        if scene.get("story_scene_id") and previous_scene.get("story_scene_id") and not same_story_scene:
+            seq_section.append(
+                f"- New Scene boundary: Clean narrative cut into Scene {ss_num or '?'} ('{ss_title or scene.get('title', '')}') — "
+                "establish this new set and lighting fresh without carrying over the previous scene's environment or lighting."
+            )
+        elif prev_end:
             seq_section.append(f"- Continuity handoff from Scene {previous_scene.get('scene_index', '?')}: {prev_end}.")
     seq_section.append(
         "- Motion discipline & rigid world-lock: One dominant physical action per shot; separate camera movement from "
@@ -1296,4 +1495,7 @@ def compile_scene_prompt(
         applied_rule_count=len(enabled_rules),
         warnings=warnings,
         ordered_video_media_ids=ordered_video_media_ids,
+        effective_continuity_mode=effective_cont_mode,
+        active_anchor_media_id=active_anchor_mid,
+        anchor_source=anchor_source,
     )

@@ -13,11 +13,14 @@ from app.config import MAX_MUSIC_UPLOAD_BYTES
 from app.db import db
 from app.models import (
     ApplySceneQAFeedbackRequest,
+    CaptureAnchorFrameRequest,
     FixRenderErrorRequest,
     GenerateSceneMusicRequest,
     ReportSceneIssueRequest,
+    StageMasterPlateRequest,
     TightenNarrationRequest,
     UpdateSceneRequest,
+    UpdateStorySceneRequest,
 )
 from app.security import SessionRecord, rate_limiter, require_authenticated_session, validate_uuid
 from app.services.jobs import job_manager
@@ -31,18 +34,151 @@ from app.services.scene_studio import (
     _invalidate_stale_final_cut,
     apply_scene_qa_feedback,
     attach_scene_audio_fit,
+    capture_shot_anchor_frame,
     fix_scene_from_render_error,
     generate_scene_music,
     generate_scene_tts,
     generate_scene_video,
     recompile_scene,
     run_scene_video_qa,
+    stage_story_scene_master_plate,
     tighten_scene_narration,
     upload_scene_music,
 )
 from app.services.style_studio import get_normalized_style_config
 
 router = APIRouter(prefix="/api/projects/{project_id}/scenes", tags=["scenes"])
+
+
+@router.post("/story-scenes/{story_scene_id}/update")
+async def update_story_scene_route(
+    project_id: str,
+    story_scene_id: str,
+    body: UpdateStorySceneRequest,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Update a dramatic Story Scene's title, set asset, blocking notes, or lighting state and recompile child shots."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(story_scene_id, "story_scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "write", 60)
+    ss = db.get_story_scene(story_scene_id)
+    if not ss or ss["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Story Scene not found.")
+
+    fields = body.model_dump(exclude_none=True)
+    if fields.pop("clear_master_plate", False):
+        fields["master_plate_media_id"] = None
+    if "location_asset_id" in fields:
+        loc_id = str(fields["location_asset_id"] or "").strip()
+        if not loc_id:
+            fields["location_asset_id"] = None
+        else:
+            validate_uuid(loc_id, "location_asset_id")
+            loc_asset = db.get_asset(loc_id)
+            if not loc_asset or loc_asset["project_id"] != project_id or loc_asset.get("kind") != "location":
+                raise HTTPException(status_code=400, detail="Location asset not found in this project.")
+            fields["location_asset_id"] = loc_id
+
+    updated_ss = db.update_story_scene(story_scene_id, **fields)
+    for sh in db.list_scenes(project_id):
+        if sh.get("story_scene_id") == story_scene_id:
+            recompile_scene(project_id, sh["id"])
+    raw_scenes = db.list_scenes(project_id)
+    scenes_enriched = [
+        attach_scene_audio_fit(sc, previous_scene=(raw_scenes[i - 1] if i > 0 else None))
+        for i, sc in enumerate(raw_scenes)
+    ]
+    await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+    return {
+        "story_scene": updated_ss,
+        "scenes": scenes_enriched,
+    }
+
+
+@router.post("/story-scenes/{story_scene_id}/stage-master-plate")
+async def trigger_stage_master_plate(
+    project_id: str,
+    story_scene_id: str,
+    request: Request,
+    body: Optional[StageMasterPlateRequest] = None,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Generate a Nano Banana Pro Scene Master Blocking Plate anchoring constant set & character staging."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(story_scene_id, "story_scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
+    ss = db.get_story_scene(story_scene_id)
+    if not ss or ss["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Story Scene not found.")
+
+    req = body or StageMasterPlateRequest()
+
+    async def _run(job_id: str):
+        u = db.update_job(
+            job_id,
+            progress_pct=25,
+            message=f"Staging Master Blocking Plate for Scene {ss['scene_number']} ({ss['title']})...",
+        )
+        if u:
+            await job_manager.publish(project_id, "job_update", u)
+        return await asyncio.to_thread(
+            stage_story_scene_master_plate,
+            project_id,
+            story_scene_id,
+            blocking_notes=req.blocking_notes,
+            lighting_state=req.lighting_state,
+            image_quality=req.image_quality,
+        )
+
+    job = job_manager.spawn(
+        project_id=project_id,
+        job_type="stage_master_plate",
+        target_id=story_scene_id,
+        initial_message=f"Queued Master Blocking Plate for Scene {ss['scene_number']}: {ss['title']}",
+        coro_factory=_run,
+    )
+    return {"job": job}
+
+
+@router.post("/{scene_id}/capture-anchor-frame")
+async def capture_scene_anchor_frame_route(
+    project_id: str,
+    scene_id: str,
+    request: Request,
+    body: Optional[CaptureAnchorFrameRequest] = None,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Extract a specific timestamp (or auto-picked sharp) frame from a rendered shot and bind it as the anchor frame for this shot."""
+    validate_uuid(project_id, "project_id")
+    validate_uuid(scene_id, "scene_id")
+    rate_limiter.check(request.client.host if request.client else "local", "write", 40)
+    scene = db.get_scene(scene_id)
+    if not scene or scene["project_id"] != project_id:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+
+    req = body or CaptureAnchorFrameRequest()
+    if req.source_scene_id:
+        validate_uuid(req.source_scene_id, "source_scene_id")
+        src = db.get_scene(req.source_scene_id)
+        if not src or src["project_id"] != project_id:
+            raise HTTPException(status_code=404, detail="Source shot not found in this project.")
+
+    try:
+        res = await asyncio.to_thread(
+            capture_shot_anchor_frame,
+            project_id,
+            scene_id,
+            source_scene_id=req.source_scene_id,
+            timestamp_sec=req.timestamp_sec,
+            auto_pick=req.auto_pick,
+            clear=req.clear,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
+    return res
 
 
 @router.post("/{scene_id}/update")
@@ -62,6 +198,21 @@ async def update_scene(
 
     fields = body.model_dump(exclude_none=True)
     clear_music = bool(fields.pop("clear_music_media", False))
+    clear_anchor = bool(fields.pop("clear_anchor_frame", False))
+    if clear_anchor:
+        fields["anchor_frame_media_id"] = None
+        fields["anchor_timestamp_sec"] = None
+    if "story_scene_id" in fields:
+        raw_ssid = str(fields["story_scene_id"] or "").strip()
+        if not raw_ssid:
+            fields["story_scene_id"] = None
+        else:
+            validate_uuid(raw_ssid, "story_scene_id")
+            ss_target = db.get_story_scene(raw_ssid)
+            if not ss_target or ss_target["project_id"] != project_id:
+                raise HTTPException(status_code=400, detail="Story Scene not found in this project.")
+            fields["story_scene_id"] = raw_ssid
+
     mix_changed = clear_music or any(
         k in fields
         for k in (
@@ -110,8 +261,13 @@ async def update_scene(
     if mix_changed:
         _invalidate_stale_final_cut(project_id)
     bundle = recompile_scene(project_id, scene_id)
+    all_shots = db.list_scenes(project_id)
+    prev_sc = next(
+        (sc for sc in all_shots if int(sc.get("scene_index") or 0) == int(bundle["scene"]["scene_index"]) - 1),
+        None,
+    )
     return {
-        "scene": attach_scene_audio_fit(bundle["scene"]),
+        "scene": attach_scene_audio_fit(bundle["scene"], previous_scene=prev_sc),
         "warnings": bundle["compiled"].warnings,
     }
 
@@ -539,9 +695,25 @@ async def trigger_generate_all_scenes(
     if not db.get_project(project_id):
         raise HTTPException(status_code=404, detail="Project not found.")
 
+    story_scenes_by_id = {ss["id"]: ss for ss in db.ensure_project_story_scenes(project_id)}
     scenes = [s for s in db.list_scenes(project_id) if s["status"] != "approved"]
     if not scenes:
         return {"message": "All scenes are already approved.", "job": None}
+
+    # Group shots by parent story_scene_id so distinct Scenes render concurrently (max 4 active)
+    # while shots inside the SAME Scene execute strictly sequentially (Shot X.1 -> anchor frame -> Shot X.2).
+    scene_groups: list[list[dict]] = []
+    group_map: dict[str, list[dict]] = {}
+    for sc in scenes:
+        ssid = sc.get("story_scene_id")
+        if ssid:
+            if ssid not in group_map:
+                grp: list[dict] = []
+                group_map[ssid] = grp
+                scene_groups.append(grp)
+            group_map[ssid].append(sc)
+        else:
+            scene_groups.append([sc])
 
     queued_ids = [sc["id"] for sc in scenes]
     running_ids: list[str] = []
@@ -553,6 +725,8 @@ async def trigger_generate_all_scenes(
         "completed_ids": [],
         "failed_ids": [],
         "total": len(scenes),
+        "scene_group_count": len(scene_groups),
+        "execution_mode": "scene_parallel_shot_sequential",
     }
 
     async def _run(job_id: str):
@@ -567,7 +741,15 @@ async def trigger_generate_all_scenes(
                 "completed_ids": list(completed_ids),
                 "failed_ids": list(failed_ids),
                 "total": total,
+                "scene_group_count": len(scene_groups),
+                "execution_mode": "scene_parallel_shot_sequential",
             }
+
+        def _shot_tag(sc: dict) -> str:
+            ss = story_scenes_by_id.get(sc.get("story_scene_id") or "")
+            if ss and sc.get("shot_index_in_scene"):
+                return f"Scene {ss['scene_number']} Shot {sc['shot_index_in_scene']}"
+            return f"Shot {sc['scene_index']}"
 
         async def _one(sc: dict):
             nonlocal completed
@@ -581,7 +763,7 @@ async def trigger_generate_all_scenes(
                 u_start = db.update_job(
                     job_id,
                     progress_pct=start_pct,
-                    message=f"Rendering Scene {sc['scene_index']} ({completed + 1}/{total})...",
+                    message=f"Rendering {_shot_tag(sc)} ({completed + 1}/{total})...",
                     meta=_snap(),
                 )
                 if u_start:
@@ -600,18 +782,22 @@ async def trigger_generate_all_scenes(
                 u = db.update_job(
                     job_id,
                     progress_pct=pct,
-                    message=f"Rendered {len(completed_ids)}/{total} scene clips...",
+                    message=f"Rendered {len(completed_ids)}/{total} shots (chained within each Scene)...",
                     meta=_snap(),
                 )
                 if u:
                     await job_manager.publish(project_id, "job_update", u)
                 await job_manager.publish(project_id, "project_refresh", {"project_id": project_id})
 
-        await asyncio.gather(*[_one(sc) for sc in scenes])
+        async def _run_scene_chain(group_shots: list[dict]):
+            for sc in group_shots:
+                await _one(sc)
+
+        await asyncio.gather(*[_run_scene_chain(grp) for grp in scene_groups])
         summary = (
-            f"Rendered {len(completed_ids)}/{total} scenes ({len(failed_ids)} failed — retry below)"
+            f"Rendered {len(completed_ids)}/{total} shots ({len(failed_ids)} failed — retry below)"
             if failed_ids
-            else f"Rendered {total} scenes — ready for review"
+            else f"Rendered {total} shots across {len(scene_groups)} scenes — ready for review"
         )
         return {"message": summary, "meta": _snap()}
 
@@ -619,7 +805,10 @@ async def trigger_generate_all_scenes(
         project_id=project_id,
         job_type="scene_batch",
         target_id=None,
-        initial_message=f"Queued {len(scenes)} scenes for render (max 4 concurrent)...",
+        initial_message=(
+            f"Queued {len(scenes)} shots across {len(scene_groups)} scenes "
+            "(Scenes parallel, Shots chained sequentially for anchor continuity)..."
+        ),
         coro_factory=_run,
         initial_meta=initial_meta,
     )

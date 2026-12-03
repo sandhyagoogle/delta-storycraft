@@ -191,6 +191,37 @@ class BlueprintSceneItem(BaseModel):
         default="",
         description="Optional short per-scene Lyria musical cue direction (mood/tempo shift) especially for 'music_action' scenes.",
     )
+    story_scene_number: int = Field(
+        default=0,
+        description=(
+            "1-based dramatic Scene container number uniting consecutive shots filmed inside the SAME constant set/location "
+            "(e.g., Shots 1-3 in Ballroom -> 1; Shots 4-6 in Courtyard -> 2). Leave 0 to auto-group by shared location."
+        ),
+    )
+    story_scene_title: str = Field(
+        default="",
+        description="Short dramatic Scene name for the shared set container (e.g., 'Capulet Masquerade Ballroom', 'Balcony Courtyard').",
+    )
+    story_scene_blocking: str = Field(
+        default="",
+        description=(
+            "Constant spatial layout, geography, and character blocking map shared across EVERY shot in this Scene "
+            "(e.g., 'Candles along stone walls; balcony railing upper-left; Juliet above, Romeo in moonlit cypress shadows below')."
+        ),
+    )
+    story_scene_lighting: str = Field(
+        default="",
+        description="Constant lighting & time-of-day state locked across every shot in this Scene (e.g., 'Warm amber candlelight glow').",
+    )
+    continuity_mode: Literal["auto", "establish", "cut_anchor", "continuous_start_frame", "independent"] = Field(
+        default="auto",
+        description=(
+            "Within-scene continuity role: 'establish' for Shot 1 of a new Scene, 'cut_anchor' for Shot 2+ in the SAME Scene "
+            "filmed from a new angle/reverse/close-up using the previous shot's frame as a spatial blocking anchor, "
+            "'continuous_start_frame' for Shot 2+ continuing unbroken camera motion directly from the previous shot's ending frame, "
+            "or 'independent' for a standalone cut."
+        ),
+    )
     asset_names: list[str] = Field(
         description="Up to 5 exact names from locations/characters/props appearing in this scene, ordered Locations first, then Characters, then Props."
     )
@@ -601,15 +632,32 @@ def build_and_persist_blueprint(project_id: str, answers: dict[str, str]) -> dic
             script_label = project.get("script_filename") or "Uploaded Script"
             scene_count_mandate = ""
             if explicit_script_scenes >= 2:
-                outline_lines = "\n".join(
-                    f"  {i + 1}. {blk['heading']}" for i, blk in enumerate(script_scene_blocks[:target_scenes])
+                has_nested_hierarchy = any(int(blk.get("parent_scene_number") or 0) > 0 for blk in script_scene_blocks[:target_scenes])
+                outline_rows: list[str] = []
+                for i, blk in enumerate(script_scene_blocks[:target_scenes]):
+                    if has_nested_hierarchy and blk.get("parent_scene_number"):
+                        p_meta = f"Scene {blk['parent_scene_number']}"
+                        if blk.get("parent_scene_title"):
+                            p_meta += f": {blk['parent_scene_title']}"
+                        if blk.get("parent_set"):
+                            p_meta += f" | Set: {blk['parent_set']}"
+                        if blk.get("continuity_mode"):
+                            p_meta += f" | Continuity: {blk['continuity_mode']}"
+                        outline_rows.append(f"  {i + 1}. [{p_meta}] {blk['heading']}")
+                    else:
+                        outline_rows.append(f"  {i + 1}. {blk['heading']}")
+                outline_lines = "\n".join(outline_rows)
+                hierarchy_note = (
+                    " Preserve the exact parent Scene grouping (`story_scene_number`, `story_scene_title`, `story_scene_blocking`, `story_scene_lighting`) and Shot `continuity_mode` for every shot below!"
+                    if has_nested_hierarchy
+                    else ""
                 )
                 scene_count_mandate = (
-                    f"- EXACT 1-TO-1 SCENE COUNT (CRITICAL — DO NOT COMPRESS OR MERGE): The creator's script explicitly defines "
-                    f"{target_scenes} scenes listed below. You MUST emit EXACTLY {target_scenes} scenes in `scenes` "
-                    f"(Scene 1 through Scene {target_scenes} in order). NEVER merge, combine, skip, or compress {target_scenes} "
-                    f"scripted scenes into fewer scenes!\n"
-                    f"  Required {target_scenes}-scene map:\n{outline_lines}\n"
+                    f"- EXACT 1-TO-1 SCENE/SHOT COUNT (CRITICAL — DO NOT COMPRESS OR MERGE): The creator's script explicitly defines "
+                    f"{target_scenes} renderable shots/scenes listed below. You MUST emit EXACTLY {target_scenes} entries in `scenes` "
+                    f"(1 through {target_scenes} in order). NEVER merge, combine, skip, or compress {target_scenes} "
+                    f"scripted beats into fewer entries!{hierarchy_note}\n"
+                    f"  Required {target_scenes}-shot map:\n{outline_lines}\n"
                 )
             script_block = f"""
 UPLOADED CREATOR SCRIPT ({script_label}) — ADAPT FAITHFULLY:
@@ -663,6 +711,7 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
 - Props (vehicles, balloons, thrones, artifacts) MUST depict ONE intact exterior perspective isolated on a clean dark matte studio backdrop (reduces background confusion during Step 4 video referencing) and specify 'completely empty / unoccupied, zero people, zero silhouettes' so ghost characters never bleed into scenes.
 - Locations MUST depict ONE unoccupied eye-level architectural set with consistent spatial sightlines when rooms/exteriors connect (never cutaways or dual exterior+interior composites).
 - Asset `visual_prompt` must describe ONLY the subject and clean isolated composition — NEVER bake in a rendering medium (like watercolor, ink sketch, blueprint sheet) or text-labeled 'turnaround sheet' wording, because the Step 2 Visual Style governs all rendering.
+- SCENE VS. SHOT CONTINUITY (CONSTANT SET & BLOCKING): Distinguish **Scenes** (where the physical set, lighting, and character spatial geography remain constant across multiple camera setups) from **Shots** (individual 3–15s rendered clips inside that Scene). Assign consecutive shots filmed in the SAME location the SAME 1-based `story_scene_number`, `story_scene_title`, `story_scene_blocking` (fixed spatial layout & character positions relative to the set), and `story_scene_lighting`. Set `continuity_mode` to `"establish"` on Shot 1 of every new Scene, `"cut_anchor"` on Shot 2+ in the same Scene filmed from a new angle/reverse/close-up (so the renderer pulls a sharp anchor frame from the previous shot to lock character positions in the set), or `"continuous_start_frame"` when Shot 2+ continues unbroken camera motion directly from the previous shot's ending frame.
 - Each scene's `asset_names` may reference AT MOST {MAX_OMNI_REFERENCE_IMAGES - 1} assets (since Step 2 Visual Style takes slot #1 of 6). List Locations first (where the camera stands), then Characters, then Hero Props so every reference has an explicit job.
 - Every scene `action_prompt` MUST strictly follow the SEQUENCE + EACH SHOT filmmaking format:
   1. Start with `SEQUENCE:` specifying whether the clip is a single continuous take or multi-shot setups with explicit cut triggers in continuous real time, plus what moves versus what stays still.
@@ -874,9 +923,23 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
         status="blueprint",
     )
 
-    # Create Scene records with validated <= 5 asset IDs and initial compiled prompts
+    # Create Shot records (`scenes`) grouped into dramatic parent Scenes (`story_scenes`)
     max_scene_assets = MAX_OMNI_REFERENCE_IMAGES - 1
-    for idx, sc in enumerate(bp.get("scenes", []), start=1):
+    raw_bp_scenes = bp.get("scenes", [])
+    created_shots: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]] = []
+    story_scene_by_num: dict[int, dict[str, Any]] = {}
+    shot_count_per_story_scene: dict[str, int] = {}
+    has_explicit_story_scenes = False
+
+    # Pre-check if either the LLM blueprint or the uploaded script defines explicit parent Scenes
+    for idx, sc in enumerate(raw_bp_scenes, start=1):
+        blk = script_scene_blocks[idx - 1] if (idx - 1) < len(script_scene_blocks) else {}
+        if int(sc.get("story_scene_number") or 0) > 0 or int(blk.get("parent_scene_number") or 0) > 0:
+            has_explicit_story_scenes = True
+            break
+
+    for idx, sc in enumerate(raw_bp_scenes, start=1):
+        blk = script_scene_blocks[idx - 1] if (idx - 1) < len(script_scene_blocks) else {}
         linked_assets: list[dict[str, Any]] = []
         for raw_name in sc.get("asset_names", []):
             match = name_to_asset.get(str(raw_name).strip().lower())
@@ -908,28 +971,77 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
         scene_music_source = "none" if raw_audio_mode == "ambient_only" else "film_score"
         scene_music_prompt = (sc.get("music_cue_hint") or "").strip()
         scene_narr_delivery = (sc.get("narration_delivery") or "").strip()[:240] if sc_narr else ""
-        created_scene = (
-            db.update_scene(
-                created_scene["id"],
-                audio_mode=raw_audio_mode,
-                narration_delivery=scene_narr_delivery,
-                music_source=scene_music_source,
-                music_prompt=scene_music_prompt[:1200],
-            )
-            or created_scene
-        )
+
+        update_kwargs: dict[str, Any] = {
+            "audio_mode": raw_audio_mode,
+            "narration_delivery": scene_narr_delivery,
+            "music_source": scene_music_source,
+            "music_prompt": scene_music_prompt[:1200],
+        }
+
+        if has_explicit_story_scenes:
+            p_num = int(sc.get("story_scene_number") or 0) or int(blk.get("parent_scene_number") or 0) or 1
+            if p_num not in story_scene_by_num:
+                primary_loc = next((a for a in linked_assets if a.get("kind") == "location"), None)
+                p_title = (
+                    (sc.get("story_scene_title") or "").strip()
+                    or (blk.get("parent_scene_title") or "").strip()
+                    or (primary_loc["name"] if primary_loc else f"Scene {p_num}")
+                )
+                p_blocking = (sc.get("story_scene_blocking") or "").strip() or (blk.get("parent_blocking") or "").strip()
+                p_lighting = (sc.get("story_scene_lighting") or "").strip() or (blk.get("parent_lighting") or "").strip()
+                story_scene_by_num[p_num] = db.create_story_scene(
+                    project_id=project_id,
+                    scene_number=p_num,
+                    title=p_title,
+                    location_asset_id=primary_loc["id"] if primary_loc else None,
+                    blocking_notes=p_blocking,
+                    lighting_state=p_lighting,
+                )
+            ss_obj = story_scene_by_num[p_num]
+            shot_in_sc = shot_count_per_story_scene.get(ss_obj["id"], 0) + 1
+            shot_count_per_story_scene[ss_obj["id"]] = shot_in_sc
+
+            raw_cont = str(sc.get("continuity_mode") or "").strip().lower()
+            if raw_cont not in ("establish", "cut_anchor", "continuous_start_frame", "independent"):
+                raw_cont = str(blk.get("continuity_mode") or "").strip().lower()
+            if raw_cont not in ("establish", "cut_anchor", "continuous_start_frame", "independent"):
+                raw_cont = "establish" if shot_in_sc == 1 else "cut_anchor"
+            elif shot_in_sc == 1 and raw_cont in ("cut_anchor", "continuous_start_frame"):
+                raw_cont = "establish"
+
+            update_kwargs["story_scene_id"] = ss_obj["id"]
+            update_kwargs["shot_index_in_scene"] = shot_in_sc
+            update_kwargs["continuity_mode"] = raw_cont
+
+        created_scene = db.update_scene(created_scene["id"], **update_kwargs) or created_scene
+        created_shots.append((created_scene, linked_assets, sc))
+
+    # If the blueprint did not emit explicit story_scene numbers, auto-group consecutive shots by shared location set
+    story_scenes_list = db.ensure_project_story_scenes(project_id)
+    story_scenes_by_id = {ss["id"]: ss for ss in story_scenes_list}
+
+    # Compile all shots now that parent story_scenes and shot_index_in_scene are finalized
+    prev_compiled_shot: Optional[dict[str, Any]] = None
+    for created_scene, linked_assets, _raw_sc in created_shots:
+        fresh_shot = db.get_scene(created_scene["id"]) or created_scene
+        parent_ss = story_scenes_by_id.get(fresh_shot.get("story_scene_id") or "")
         compiled = compile_scene_prompt(
             updated_project or project,
-            created_scene,
+            fresh_shot,
             style_asset,
             linked_assets,
             active_rules,
+            previous_scene=prev_compiled_shot,
+            story_scene=parent_ss,
         )
-        db.update_scene(created_scene["id"], compiled_prompt=compiled.compiled_prompt)
+        fresh_shot = db.update_scene(fresh_shot["id"], compiled_prompt=compiled.compiled_prompt) or fresh_shot
+        prev_compiled_shot = fresh_shot
 
     return {
         "project": db.get_project(project_id),
         "assets": db.list_assets(project_id),
+        "story_scenes": db.list_story_scenes(project_id),
         "scenes": db.list_scenes(project_id),
     }
 

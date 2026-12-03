@@ -5879,6 +5879,7 @@ function openAddAssetModal(projectId, defaultKind = "character") {
 
 function buildStage4ScenesDirectorView() {
   const { project, assets, scenes } = state.workspace;
+  const storyScenes = Array.isArray(state.workspace.story_scenes) ? state.workspace.story_scenes : [];
   if (!scenes.length) {
     return el("div", { className: "panel", text: "Create your storyboard in Step 1 first." });
   }
@@ -5886,6 +5887,27 @@ function buildStage4ScenesDirectorView() {
   const activeIdx = Math.max(0, scenes.findIndex((s) => s.id === state.activeSceneId));
   const scene = scenes[activeIdx];
   const castAssets = assets.filter((a) => a.kind !== "style_key");
+  const assetsById = new Map(assets.map((a) => [a.id, a]));
+  const storySceneById = new Map(storyScenes.map((ss) => [ss.id, ss]));
+  const activeStoryScene = scene.story_scene_id ? storySceneById.get(scene.story_scene_id) || null : null;
+  const activeShotNum = Number(scene.shot_index_in_scene || 0) || scene.scene_index;
+  const prevSceneObj = activeIdx > 0 ? scenes[activeIdx - 1] : null;
+  const nextSceneObj = activeIdx + 1 < scenes.length ? scenes[activeIdx + 1] : null;
+  const prevSameSceneShot =
+    prevSceneObj && scene.story_scene_id && prevSceneObj.story_scene_id === scene.story_scene_id
+      ? prevSceneObj
+      : null;
+  const nextSameSceneShot =
+    nextSceneObj && scene.story_scene_id && nextSceneObj.story_scene_id === scene.story_scene_id
+      ? nextSceneObj
+      : null;
+  const formatShotCode = (sc) => {
+    const ss = sc && sc.story_scene_id ? storySceneById.get(sc.story_scene_id) : null;
+    if (ss && sc.shot_index_in_scene) {
+      return `Shot ${ss.scene_number}.${sc.shot_index_in_scene}`;
+    }
+    return `Shot ${sc.scene_index}`;
+  };
   const allRendered = scenes.every((s) => Boolean(s.video_media_id));
   const renderedCount = scenes.filter((s) => Boolean(s.video_media_id)).length;
 
@@ -6077,9 +6099,9 @@ function buildStage4ScenesDirectorView() {
     })
   );
 
-  // Horizontal clickable Scene Strip
+  // Horizontal clickable Scene -> Shot Strip (grouped by constant-set Story Scene)
   const strip = el("div", { className: "scene-strip" });
-  for (const sc of scenes) {
+  const buildShotPillBtn = (sc) => {
     const isSelected = sc.id === scene.id;
     const scSt = sceneStatusById.get(sc.id) || getSceneMediaStatus(sc);
     let statusLabel;
@@ -6132,28 +6154,96 @@ function buildStage4ScenesDirectorView() {
     }
 
     const scMode = resolveClientSceneAudioMode(sc);
-    const pillTitlePrefix = scMode === "music_action" ? "♪ " : "";
+    const scCont = sc.continuity_info || {};
+    const hasActiveAnchor = Boolean(scCont.active_anchor_media_id || sc.anchor_frame_media_id);
+    const anchorIcon = hasActiveAnchor ? "🔗 " : "";
+    const pillTitlePrefix = `${anchorIcon}${scMode === "music_action" ? "♪ " : ""}`;
     const pillCls = ["scene-pill-card", isSelected ? "active" : "", cardStateCls].filter(Boolean).join(" ");
-    strip.appendChild(
-      el(
-        "button",
-        {
-          type: "button",
-          className: pillCls,
-          onClick: () => {
-            state.activeSceneId = sc.id;
-            renderAll();
-          },
+    return el(
+      "button",
+      {
+        type: "button",
+        className: pillCls,
+        onClick: () => {
+          state.activeSceneId = sc.id;
+          renderAll();
         },
-        el(
-          "div",
-          { className: "scene-pill-top" },
-          el("span", { text: `Scene ${sc.scene_index} • ${sc.duration_sec}s` }),
-          el("span", { className: pillStatusCls, text: statusLabel })
-        ),
-        el("div", { className: "scene-pill-name", text: `${pillTitlePrefix}${sc.title}` })
-      )
+      },
+      el(
+        "div",
+        { className: "scene-pill-top" },
+        el("span", { text: `${formatShotCode(sc)} • ${sc.duration_sec}s` }),
+        el("span", { className: pillStatusCls, text: statusLabel })
+      ),
+      el("div", { className: "scene-pill-name", text: `${pillTitlePrefix}${sc.title}` })
     );
+  };
+
+  if (storyScenes.length > 0) {
+    const groupedClusters = [];
+    const clusterByKey = new Map();
+    for (const sc of scenes) {
+      const ss = sc.story_scene_id ? storySceneById.get(sc.story_scene_id) || null : null;
+      const key = ss ? ss.id : `__ungrouped_${sc.id}`;
+      if (!clusterByKey.has(key)) {
+        const entry = { storyScene: ss, shots: [] };
+        clusterByKey.set(key, entry);
+        groupedClusters.push(entry);
+      }
+      clusterByKey.get(key).shots.push(sc);
+    }
+
+    for (const grp of groupedClusters) {
+      const ss = grp.storyScene;
+      const isClusterActive = grp.shots.some((sh) => sh.id === scene.id);
+      if (ss) {
+        const clusterCls = ["scene-group-cluster", isClusterActive ? "is-active-scene" : ""].filter(Boolean).join(" ");
+        strip.appendChild(
+          el(
+            "div",
+            { className: clusterCls },
+            el(
+              "button",
+              {
+                type: "button",
+                className: "scene-group-header",
+                title: `Scene ${ss.scene_number}: ${ss.title} (${grp.shots.length} shot${grp.shots.length === 1 ? "" : "s"})`,
+                onClick: () => {
+                  if (grp.shots.length) {
+                    state.activeSceneId = grp.shots[0].id;
+                    renderAll();
+                  }
+                },
+              },
+              el("span", {
+                className: "scene-group-title",
+                text: `SCENE ${ss.scene_number}: ${ss.title}`,
+              }),
+              el(
+                "span",
+                { className: "btn-row" },
+                ss.master_plate_media_id
+                  ? el("span", { className: "badge badge-pass", text: "Plate ✓" })
+                  : null,
+                el("span", {
+                  className: "badge badge-muted",
+                  text: `${grp.shots.length} shot${grp.shots.length === 1 ? "" : "s"}`,
+                })
+              )
+            ),
+            el("div", { className: "scene-group-shots" }, ...grp.shots.map(buildShotPillBtn))
+          )
+        );
+      } else {
+        for (const sh of grp.shots) {
+          strip.appendChild(buildShotPillBtn(sh));
+        }
+      }
+    }
+  } else {
+    for (const sc of scenes) {
+      strip.appendChild(buildShotPillBtn(sc));
+    }
   }
 
   // Resolve this scene's active audio mode and Bus 3 music source for synced live preview & controls
@@ -6265,6 +6355,7 @@ function buildStage4ScenesDirectorView() {
     }, "craft-info-btn-overlay")
   );
   let musicPreviewBar = null;
+  let frameCaptureBar = null;
   if (scene.video_media_id) {
     const sceneVideoEl = el("video", {
       src: `/api/media/${scene.video_media_id}`,
@@ -6272,6 +6363,69 @@ function buildStage4ScenesDirectorView() {
       preload: "metadata",
     });
     cinema.appendChild(sceneVideoEl);
+
+    if (nextSameSceneShot) {
+      const nextShotLbl = formatShotCode(nextSameSceneShot);
+      frameCaptureBar = el(
+        "div",
+        { className: "frame-capture-bar" },
+        el(
+          "div",
+          { className: "btn-row" },
+          el("span", { className: "badge badge-accent", text: "Scene Continuity" }),
+          el("span", {
+            className: "card-subtitle",
+            text: `Pause at any frame to lock character & set positions for ${nextShotLbl} (${nextSameSceneShot.title}).`,
+          })
+        ),
+        el(
+          "div",
+          { className: "btn-row" },
+          el("button", {
+            type: "button",
+            className: "btn btn-primary btn-xs",
+            text: `Use Current Frame for ${nextShotLbl}`,
+            onClick: async (e) => {
+              const btn = e.currentTarget;
+              const prevText = btn.textContent;
+              try {
+                sceneVideoEl.pause();
+              } catch (_) {}
+              const captureTs = Number(sceneVideoEl.currentTime || 0);
+              btn.disabled = true;
+              btn.textContent = `Capturing @ ${captureTs.toFixed(1)}s…`;
+              try {
+                const res = await apiPost(
+                  `/api/projects/${project.id}/scenes/${nextSameSceneShot.id}/capture-anchor-frame`,
+                  {
+                    source_scene_id: scene.id,
+                    timestamp_sec: captureTs,
+                  }
+                );
+                await refreshWorkspace();
+                showToast(
+                  (res && res.message) ||
+                    `Captured frame @ ${captureTs.toFixed(1)}s for ${nextShotLbl}.`
+                );
+              } catch (err) {
+                showToast(err.message || "Could not capture frame.", true);
+                btn.disabled = false;
+                btn.textContent = prevText;
+              }
+            },
+          }),
+          el("button", {
+            type: "button",
+            className: "btn btn-ghost btn-xs",
+            text: `Open ${nextShotLbl} →`,
+            onClick: () => {
+              state.activeSceneId = nextSameSceneShot.id;
+              renderAll();
+            },
+          })
+        )
+      );
+    }
 
     if (previewMusicSpec) {
       musicPreviewBar = el(
@@ -7641,6 +7795,309 @@ function buildStage4ScenesDirectorView() {
       ? `${renderedCount} of ${scenes.length} rendered • ${unrenderedActionCount} scene(s) not queued — click Render This Scene or Render All Scenes.`
       : `All ${scenes.length} scenes rendered — approve clips or proceed to Final Film.`;
 
+  // Parent Story Scene Set & Master Blocking Plate bar
+  let sceneContextBar = null;
+  if (activeStoryScene) {
+    const ssShots = scenes.filter((sh) => sh.story_scene_id === activeStoryScene.id);
+    const ssLoc = activeStoryScene.location_asset_id
+      ? assetsById.get(activeStoryScene.location_asset_id) || null
+      : null;
+    const plateMediaId = activeStoryScene.master_plate_media_id || (ssLoc && ssLoc.media_id) || null;
+    const hasStagedPlate = Boolean(activeStoryScene.master_plate_media_id);
+    const isStagingPlate = getActiveJobs().some(
+      (j) => j.job_type === "stage_master_plate" && j.target_id === activeStoryScene.id
+    );
+    const plateThumb = plateMediaId
+      ? el("img", {
+          className: "scene-context-thumb",
+          src: `/api/media/${plateMediaId}`,
+          alt: hasStagedPlate
+            ? `Scene ${activeStoryScene.scene_number} Master Blocking Plate`
+            : `Scene ${activeStoryScene.scene_number} Location Set`,
+          title: "Click to inspect full-size Scene reference plate",
+          onClick: () =>
+            openImageLightbox([
+              {
+                src: `/api/media/${plateMediaId}`,
+                title: hasStagedPlate
+                  ? `Scene ${activeStoryScene.scene_number} • Master Blocking Plate`
+                  : `Scene ${activeStoryScene.scene_number} • Set Plate (${ssLoc ? ssLoc.name : activeStoryScene.title})`,
+                subtitle: activeStoryScene.title,
+                prompt: [activeStoryScene.blocking_notes, activeStoryScene.lighting_state].filter(Boolean).join(" | "),
+                downloadUrl: `/api/media/${plateMediaId}?download=1`,
+              },
+            ]),
+        })
+      : null;
+
+    const metaBits = [];
+    if (activeStoryScene.blocking_notes) metaBits.push(`Blocking: ${activeStoryScene.blocking_notes}`);
+    if (activeStoryScene.lighting_state) metaBits.push(`Lighting: ${activeStoryScene.lighting_state}`);
+    if (!metaBits.length) {
+      metaBits.push(
+        hasStagedPlate
+          ? "Master Blocking Plate locked — all shots inside this Scene share this constant set & spatial geography."
+          : "Constant Set Scene — stage a Master Blocking Plate or add blocking notes to anchor character positions across angles."
+      );
+    }
+
+    sceneContextBar = el(
+      "div",
+      { className: "scene-context-bar" },
+      el(
+        "div",
+        { className: "scene-context-main" },
+        plateThumb,
+        el(
+          "div",
+          { className: "scene-context-copy" },
+          el(
+            "div",
+            { className: "btn-row" },
+            el("span", { className: "badge badge-accent", text: `SCENE ${activeStoryScene.scene_number}` }),
+            el("strong", { text: activeStoryScene.title }),
+            el("span", {
+              className: "badge badge-muted",
+              text: `${ssShots.length} shot${ssShots.length === 1 ? "" : "s"}`,
+            }),
+            hasStagedPlate
+              ? el("span", { className: "badge badge-pass", text: "Master Blocking Plate ✓" })
+              : null
+          ),
+          el("div", { className: "scene-context-meta", text: metaBits.join(" • ") })
+        )
+      ),
+      el(
+        "div",
+        { className: "btn-row" },
+        el("button", {
+          type: "button",
+          className: hasStagedPlate ? "btn btn-secondary btn-xs" : "btn btn-primary btn-xs",
+          disabled: isStagingPlate,
+          text: isStagingPlate
+            ? "Staging Plate…"
+            : hasStagedPlate
+            ? "Restage Master Plate"
+            : "Stage Master Blocking Plate",
+          onClick: async () => {
+            ensureEventsConnected(project.id);
+            try {
+              const res = await apiPost(
+                `/api/projects/${project.id}/scenes/story-scenes/${activeStoryScene.id}/stage-master-plate`,
+                { image_quality: "pro" }
+              );
+              if (res && res.job) registerStartedJob(res.job);
+              renderWorkspace();
+              showToast(`Staging Master Blocking Plate for Scene ${activeStoryScene.scene_number}…`);
+            } catch (err) {
+              showToast(err.message || "Could not stage Master Blocking Plate.", true);
+            }
+          },
+        }),
+        el("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs",
+          text: "Edit Blocking",
+          onClick: () =>
+            openEditStorySceneModal(
+              project,
+              activeStoryScene,
+              assets.filter((a) => a.kind === "location")
+            ),
+        })
+      )
+    );
+  }
+
+  // Within-Scene Continuity Anchor bar (shown on Shots 2+ inside a Scene, or if a custom anchor frame is attached)
+  let continuityAnchorBar = null;
+  if (prevSameSceneShot || scene.anchor_frame_media_id) {
+    const contInfo = scene.continuity_info || {};
+    const effContMode =
+      contInfo.effective_mode ||
+      (scene.continuity_mode && scene.continuity_mode !== "auto" ? scene.continuity_mode : "cut_anchor");
+    const activeAnchorMid =
+      effContMode === "independent"
+        ? null
+        : contInfo.active_anchor_media_id ||
+          scene.anchor_frame_media_id ||
+          (prevSameSceneShot && prevSameSceneShot.continuity_frame_media_id) ||
+          null;
+    const isManualAnchor = Boolean(scene.anchor_frame_media_id);
+    const prevShotLbl = prevSameSceneShot ? formatShotCode(prevSameSceneShot) : "Previous Shot";
+
+    const updateContMode = async (modeVal) => {
+      try {
+        await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+          continuity_mode: modeVal,
+        });
+        await refreshWorkspace();
+        const modeNames = {
+          cut_anchor: "Cut Anchor (New Angle)",
+          continuous_start_frame: "Continuous Start Frame",
+          independent: "Independent Shot",
+        };
+        showToast(`${formatShotCode(scene)} continuity set to ${modeNames[modeVal] || modeVal}.`);
+      } catch (err) {
+        showToast(err.message || "Could not update continuity mode.", true);
+      }
+    };
+
+    const modeOptions = [
+      ["cut_anchor", "Cut Anchor (New Angle)"],
+      ["continuous_start_frame", "Continuous Start Frame"],
+      ["independent", "Independent"],
+    ];
+
+    const segRow = el(
+      "div",
+      { className: "segmented-mode-row" },
+      ...modeOptions.map(([val, label]) =>
+        el("button", {
+          type: "button",
+          className: effContMode === val ? "seg-pill active" : "seg-pill",
+          text: label,
+          onClick: () => updateContMode(val),
+        })
+      )
+    );
+
+    const anchorPreviewBlock =
+      effContMode === "independent"
+        ? el("span", {
+            className: "card-subtitle",
+            text: "Independent shot — uses only the Scene Set / Master Plate without pulling a frame from the previous shot.",
+          })
+        : activeAnchorMid
+        ? el(
+            "div",
+            { className: "continuity-anchor-preview" },
+            el("img", {
+              className: "continuity-anchor-thumb",
+              src: `/api/media/${activeAnchorMid}`,
+              alt: `Continuity anchor frame for ${formatShotCode(scene)}`,
+              title: "Click to inspect pulled continuity anchor frame",
+              onClick: () =>
+                openImageLightbox([
+                  {
+                    src: `/api/media/${activeAnchorMid}`,
+                    title: `${formatShotCode(scene)} • Continuity Anchor Frame`,
+                    subtitle: isManualAnchor
+                      ? `Manually captured @ ${Number(scene.anchor_timestamp_sec || 0).toFixed(1)}s`
+                      : `Auto-extracted sharp frame from ${prevShotLbl}`,
+                    downloadUrl: `/api/media/${activeAnchorMid}?download=1`,
+                  },
+                ]),
+            }),
+            el(
+              "div",
+              { className: "scene-context-copy" },
+              el(
+                "div",
+                { className: "btn-row" },
+                el("span", {
+                  className: isManualAnchor ? "badge badge-pass" : "badge badge-accent",
+                  text: isManualAnchor
+                    ? `Captured @ ${Number(scene.anchor_timestamp_sec || 0).toFixed(1)}s`
+                    : `Auto from ${prevShotLbl}`,
+                }),
+                el("span", {
+                  className: "badge badge-muted",
+                  text:
+                    effContMode === "continuous_start_frame"
+                      ? "Slot 1: Literal Start Frame"
+                      : "Slot 3: Spatial/Blocking Ref",
+                })
+              ),
+              el("div", {
+                className: "scene-context-meta",
+                text:
+                  effContMode === "continuous_start_frame"
+                    ? "Bound as the exact starting frame for unbroken camera motion with zero jump cut."
+                    : "Bound as a spatial & blocking reference (NOT a literal start frame) so character positions match the set from a new angle.",
+              })
+            )
+          )
+        : el("span", {
+            className: "card-subtitle",
+            text: `Waiting on ${prevShotLbl} — render ${prevShotLbl} first (or click Render All Scenes to auto-chain shots sequentially inside each Scene).`,
+          });
+
+    const anchorActionBtns = [];
+    if (prevSameSceneShot && prevSameSceneShot.video_media_id && effContMode !== "independent") {
+      anchorActionBtns.push(
+        el("button", {
+          type: "button",
+          className: "btn btn-secondary btn-xs",
+          text: "Auto-Pick Sharp Frame",
+          onClick: async (e) => {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            btn.textContent = "Scoring frames…";
+            try {
+              const res = await apiPost(
+                `/api/projects/${project.id}/scenes/${scene.id}/capture-anchor-frame`,
+                { source_scene_id: prevSameSceneShot.id, auto_pick: true }
+              );
+              await refreshWorkspace();
+              showToast((res && res.message) || "Picked sharpest anchor frame.");
+            } catch (err) {
+              showToast(err.message || "Could not extract sharp frame.", true);
+              btn.disabled = false;
+              btn.textContent = "Auto-Pick Sharp Frame";
+            }
+          },
+        })
+      );
+    }
+    if (isManualAnchor) {
+      anchorActionBtns.push(
+        el("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs",
+          text: "Clear Custom",
+          onClick: async () => {
+            try {
+              await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/capture-anchor-frame`, {
+                clear: true,
+              });
+              await refreshWorkspace();
+              showToast("Cleared custom anchor frame (reverted to auto-inherit).");
+            } catch (err) {
+              showToast(err.message || "Could not clear custom anchor.", true);
+            }
+          },
+        })
+      );
+    }
+
+    continuityAnchorBar = el(
+      "div",
+      { className: "continuity-anchor-bar" },
+      el(
+        "div",
+        { className: "row-between" },
+        el(
+          "div",
+          { className: "btn-row" },
+          el("strong", { text: "Within-Scene Continuity Anchor" }),
+          el("span", { className: "badge badge-muted", text: `${prevShotLbl} → ${formatShotCode(scene)}` })
+        ),
+        segRow
+      ),
+      el(
+        "div",
+        { className: "continuity-anchor-body" },
+        anchorPreviewBlock,
+        anchorActionBtns.length ? el("div", { className: "btn-row" }, ...anchorActionBtns) : null
+      )
+    );
+  }
+
+  const stage4Eyebrow = activeStoryScene
+    ? `Step 4 of 5 • Scene ${activeStoryScene.scene_number}, Shot ${activeShotNum} • Clip #${scene.scene_index} of ${scenes.length}`
+    : `Step 4 of 5 • Scene ${scene.scene_index} of ${scenes.length}`;
+
   return el(
     "div",
     {},
@@ -7650,7 +8107,7 @@ function buildStage4ScenesDirectorView() {
       el(
         "div",
         {},
-        el("p", { className: "stage-eyebrow", text: `Step 4 of 5 • Scene ${scene.scene_index} of ${scenes.length}` }),
+        el("p", { className: "stage-eyebrow", text: stage4Eyebrow }),
         el(
           "div",
           { className: "title-with-info" },
@@ -7658,22 +8115,23 @@ function buildStage4ScenesDirectorView() {
           infoIcon(() => {
             const m = activeModels();
             return {
-              title: "Step 4 • Scene Director Pipeline",
-              stageLabel: "Step 4 of 5 • Voice, Video & Clip QA",
+              title: "Step 4 • Scene & Shot Director Pipeline",
+              stageLabel: "Step 4 of 5 • Voice, Video & Within-Scene Continuity",
               summary:
-                "Step 4 directs each scene individually or in batch: Audio-First TTS narration locks clip timing, the deterministic 4-part compiler prepares the prompt, Gemini Omni renders the clip, and Vision QA audits continuity.",
+                "Step 4 groups shots into constant-set Scenes, anchors each Scene with its Set / Master Blocking Plate, chains within-scene shots sequentially with sharpness-scored or user-captured anchor frames, and runs Vision QA.",
               models: [
-                { role: "Narrator Voiceover", model: m.tts, detail: "Synthesizes locked narrator WAVs (single scene or 'Voice All' batch)." },
-                { role: "Scene Video Render", model: m.video, detail: "Generates 3–15s multi-reference video clips (single or 'Render All Scenes')." },
+                { role: "Narrator Voiceover", model: m.tts, detail: "Synthesizes locked narrator WAVs (single shot or 'Voice All' batch)." },
+                { role: "Scene Video Render", model: m.video, detail: "Generates 3–15s multi-reference clips (Scenes render in parallel; Shots inside each Scene chain sequentially)." },
+                { role: "Master Blocking Plate", model: m.image, detail: "Stages a constant-set establishing plate with characters in position for the Scene." },
                 { role: "Clip Vision QA & Self-Healing", model: m.vision_qa, detail: "Audits clips on 4 axes and rewrites prompts/rules via 'Something Looks Wrong?'." },
               ],
               skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance", "two-character-blocking", "video-qa-continuity", "narrator-voice-casting"],
               playbookId: project.pacing_template,
               steps: [
-                "Generate voiceover first (or 'Voice All') so each scene's duration matches its exact spoken cadence.",
-                "Render clips with Visual Style + Cast/Set references (up to 6 images) and optional Temporal video reference.",
-                "Run 'Audit Clip' to score Identity/Style/Physics/Staging and pass Scene N's closing visual state into Scene N+1.",
-                "Use 'Something Looks Wrong?' anytime to auto-patch the scene and save a reusable Rulebook guardrail.",
+                "Group consecutive shots filmed in the same constant set under one Scene (optionally stage a Master Blocking Plate).",
+                "Generate voiceover first (or 'Voice All') so each shot's duration matches its exact spoken cadence.",
+                "Render Shots inside each Scene sequentially (automatic in 'Render All Scenes') so Shot X.1's sharpest frame anchors Shot X.2's spatial blocking.",
+                "Pause any rendered shot and click 'Use Current Frame for Shot X.(Y+1)' to override the anchor frame at any exact timestamp.",
               ],
             };
           })
@@ -7722,6 +8180,7 @@ function buildStage4ScenesDirectorView() {
               ? "btn btn-secondary btn-sm"
               : "btn btn-primary btn-sm",
           disabled: isSceneBatchActive,
+          title: "Renders distinct Scenes in parallel while chaining Shots sequentially within each Scene for anchor continuity",
           text: isSceneBatchActive
             ? sbTotal > 0
               ? `Rendering Queue (${sbDone}/${sbTotal})…`
@@ -7746,13 +8205,86 @@ function buildStage4ScenesDirectorView() {
     el(
       "div",
       { className: "director-stage" },
+      sceneContextBar,
       cinema,
+      frameCaptureBar,
+      continuityAnchorBar,
       musicPreviewBar,
       narrationBar,
       sceneQaStrip,
       actionsBar,
       el("div", { className: "stack-col-12" }, musicOverlayDrawer, editDrawer, castDrawer, advancedDrawer)
     )
+  );
+}
+
+function openEditStorySceneModal(project, storyScene, locationAssets) {
+  const titleInp = el("input", { type: "text", value: storyScene.title || "" });
+  const blockingInp = el("textarea", {
+    placeholder:
+      "Describe constant spatial geography & character blocking across all shots in this Scene (e.g., 'Balcony railing upper-left; Juliet above, Romeo in moonlit shadows below right')...",
+    text: storyScene.blocking_notes || "",
+  });
+  const lightingInp = el("input", {
+    type: "text",
+    placeholder: "e.g., Warm amber candlelight & golden chandelier glow",
+    value: storyScene.lighting_state || "",
+  });
+  const locSel = el(
+    "select",
+    {},
+    el("option", { value: "", text: "(None / Custom set)" }),
+    ...(locationAssets || []).map((loc) => {
+      const opt = el("option", { value: loc.id, text: loc.name });
+      if (loc.id === storyScene.location_asset_id) opt.selected = true;
+      return opt;
+    })
+  );
+  const clearPlateChk = storyScene.master_plate_media_id
+    ? el("input", { type: "checkbox", checked: false })
+    : null;
+
+  openModal(
+    `Scene ${storyScene.scene_number} • Set, Blocking & Lighting`,
+    [
+      el("p", {
+        className: "card-subtitle",
+        text: "Locked across every shot inside this Scene so camera angle changes stay spatially grounded in the exact same set.",
+      }),
+      el("div", { className: "field mt-12" }, el("label", { text: "Scene Name" }), titleInp),
+      el("div", { className: "field mt-10" }, el("label", { text: "Primary Location Set Asset" }), locSel),
+      el("div", { className: "field mt-10" }, el("label", { text: "Constant Blocking & Spatial Map" }), blockingInp),
+      el("div", { className: "field mt-10" }, el("label", { text: "Locked Lighting State" }), lightingInp),
+      clearPlateChk
+        ? el("label", { className: "checkbox-row mt-10" }, clearPlateChk, "Clear staged Master Blocking Plate")
+        : null,
+    ],
+    [
+      el("button", {
+        type: "button",
+        className: "btn btn-primary",
+        text: "Save Scene Blocking",
+        onClick: async () => {
+          try {
+            await apiPost(
+              `/api/projects/${project.id}/scenes/story-scenes/${storyScene.id}/update`,
+              {
+                title: titleInp.value.trim() || storyScene.title,
+                location_asset_id: locSel.value || "",
+                blocking_notes: blockingInp.value.trim(),
+                lighting_state: lightingInp.value.trim(),
+                clear_master_plate: Boolean(clearPlateChk && clearPlateChk.checked),
+              }
+            );
+            closeModal();
+            await refreshWorkspace();
+            showToast(`Saved Scene ${storyScene.scene_number} blocking & recompiled shots.`);
+          } catch (err) {
+            showToast(err.message || "Could not update Scene.", true);
+          }
+        },
+      }),
+    ]
   );
 }
 
@@ -8600,6 +9132,25 @@ function buildContinuityJunctionRow(project, scenes, j, { isBusy = false, inModa
     scenes.find((s) => Number(s.scene_index) === Number(targetNum)) ||
     null;
 
+  const junctionTitle =
+    j.from_shot_label && j.to_shot_label
+      ? `${j.from_shot_label} → ${j.to_shot_label}`
+      : `Scene ${j.from_scene} → Scene ${j.to_scene}`;
+  const boundaryBadge =
+    j.same_story_scene === true
+      ? el("span", {
+          className: "badge badge-accent",
+          title: "Shots inside the same constant-set Scene — strict blocking, lighting & set continuity check",
+          text: "SAME SCENE",
+        })
+      : j.scene_boundary_type === "new_scene"
+      ? el("span", {
+          className: "badge badge-muted",
+          title: "Narrative cut to a new Scene — location/lighting change expected",
+          text: "NEW SCENE",
+        })
+      : null;
+
   return el(
     "div",
     { className: isFlagged ? "rule-row continuity-junction-flagged" : "rule-row" },
@@ -8609,7 +9160,8 @@ function buildContinuityJunctionRow(project, scenes, j, { isBusy = false, inModa
       el(
         "div",
         { className: "btn-row" },
-        el("strong", { text: `Scene ${j.from_scene} → Scene ${j.to_scene}` }),
+        el("strong", { text: junctionTitle }),
+        boundaryBadge,
         cat && cat !== "none"
           ? el("span", { className: "badge badge-muted", text: cat.toUpperCase() })
           : null,

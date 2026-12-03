@@ -11,6 +11,7 @@ import wave
 from typing import Any, Literal, Optional
 
 import av
+from PIL import ImageFilter, ImageStat
 from pydantic import BaseModel, Field
 
 from app.config import MAX_CLIP_DURATION_SEC, MAX_OMNI_REFERENCE_IMAGES, MODEL_PLANNER, MODEL_VISION_QA, get_settings
@@ -26,6 +27,7 @@ from app.services.prompt_compiler import (
     evaluate_narration_fit,
     evaluate_scene_dialogue,
     resolve_scene_audio_mode,
+    resolve_shot_continuity,
     sanitize_rai_visual_hazards,
 )
 from app.services.skill_registry import (
@@ -130,6 +132,123 @@ def extract_clip_start_frame_png(video_bytes: bytes) -> Optional[bytes]:
         return None
 
 
+def _encode_pil_png(pil_img: Any, max_dim: int = 1024) -> bytes:
+    img = pil_img.convert("RGB")
+    img.thumbnail((max_dim, max_dim))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def _frame_luma_and_sharpness(pil_img: Any) -> tuple[float, float]:
+    """Compute mean luminance and edge-gradient sharpness score using pure PIL (zero extra dependencies)."""
+    thumb = pil_img.convert("L")
+    thumb.thumbnail((320, 320))
+    luma = float(ImageStat.Stat(thumb).mean[0])
+    edges = thumb.filter(ImageFilter.FIND_EDGES)
+    sharpness = float(ImageStat.Stat(edges).rms[0])
+    return luma, sharpness
+
+
+def extract_smart_anchor_frame_png(
+    video_bytes: bytes,
+    *,
+    mode: str = "cut_anchor",
+    timestamp_sec: Optional[float] = None,
+) -> tuple[Optional[bytes], float]:
+    """Extract an optimal continuity anchor PNG frame from an MP4 clip.
+
+    - If `timestamp_sec` is provided: extracts the exact nearest frame at that timestamp.
+    - If `mode == "continuous_start_frame"`: extracts the final non-black frame (or final frame).
+    - Otherwise (`cut_anchor`): scores frames across the final 1.2s for luminance (>= 14) and edge
+      sharpness to avoid motion blur, blinks, or fade-to-black endings.
+    Returns `(png_bytes, timestamp_sec)`.
+    """
+    try:
+        decoded: list[tuple[float, Any]] = []
+        with av.open(io.BytesIO(video_bytes)) as container:
+            vstream = container.streams.video[0]
+            fps = float(vstream.average_rate) if vstream.average_rate else 24.0
+            if fps <= 0:
+                fps = 24.0
+            tb = float(vstream.time_base) if vstream.time_base else (1.0 / fps)
+
+            if timestamp_sec is not None:
+                target_ts = max(0.0, float(timestamp_sec))
+                best_frame = None
+                best_ts = 0.0
+                best_diff = float("inf")
+                for idx, frame in enumerate(container.decode(vstream)):
+                    ts = float(frame.pts * tb) if frame.pts is not None else (idx / fps)
+                    diff = abs(ts - target_ts)
+                    if diff <= best_diff:
+                        best_diff = diff
+                        best_frame = frame.to_image()
+                        best_ts = ts
+                    elif ts > target_ts + 0.15 and best_frame is not None:
+                        break
+                if best_frame is None:
+                    return None, 0.0
+                return _encode_pil_png(best_frame, max_dim=1024), round(best_ts, 2)
+
+            # Decode all frames (clips are 3-15s) keeping lightweight PIL references for tail scoring
+            # To bound RAM on high-fps clips, keep every 2nd frame for body and all frames in tail
+            all_frames: list[tuple[float, Any]] = []
+            for idx, frame in enumerate(container.decode(vstream)):
+                ts = float(frame.pts * tb) if frame.pts is not None else (idx / fps)
+                all_frames.append((ts, frame.to_image()))
+            decoded = all_frames
+
+        if not decoded:
+            return None, 0.0
+
+        total_dur = decoded[-1][0]
+        if mode == "continuous_start_frame":
+            # Prefer the very last non-dark frame so continuous camera handoff has zero black-frame glitch
+            for ts, img in reversed(decoded[-24:]):
+                luma, _ = _frame_luma_and_sharpness(img)
+                if luma >= 14.0:
+                    return _encode_pil_png(img, max_dim=1024), round(ts, 2)
+            last_ts, last_img = decoded[-1]
+            return _encode_pil_png(last_img, max_dim=1024), round(last_ts, 2)
+
+        # Smart `cut_anchor`: sample up to 12 frames across the final 1.2s
+        tail_start = max(0.0, total_dur - 1.2)
+        tail = [(ts, img) for ts, img in decoded if ts >= tail_start] or decoded[-8:]
+        if len(tail) > 12:
+            step = len(tail) / 12.0
+            tail = [tail[min(len(tail) - 1, int(i * step))] for i in range(12)]
+
+        scored_non_dark: list[tuple[float, float, Any]] = []
+        best_any: tuple[float, float, Any] = (-1.0, decoded[-1][0], decoded[-1][1])
+        tail_span = max(0.01, tail[-1][0] - tail[0][0])
+        for ts, img in tail:
+            luma, sharp = _frame_luma_and_sharpness(img)
+            recency = (ts - tail[0][0]) / tail_span
+            composite = sharp * (1.0 + 0.08 * recency)
+            if composite > best_any[0]:
+                best_any = (composite, ts, img)
+            if luma >= 14.0:
+                scored_non_dark.append((composite, ts, img))
+
+        if scored_non_dark:
+            scored_non_dark.sort(key=lambda item: item[0], reverse=True)
+            _, chosen_ts, chosen_img = scored_non_dark[0]
+            return _encode_pil_png(chosen_img, max_dim=1024), round(chosen_ts, 2)
+
+        # If the final 1.2s faded to black, scan backward across the earlier clip for the latest bright sharp frame
+        step_back = max(1, len(decoded) // 24)
+        for ts, img in reversed(decoded[::step_back]):
+            luma, _ = _frame_luma_and_sharpness(img)
+            if luma >= 14.0:
+                return _encode_pil_png(img, max_dim=1024), round(ts, 2)
+
+        return _encode_pil_png(best_any[2], max_dim=1024), round(best_any[1], 2)
+    except Exception as exc:
+        logger.warning("Smart anchor frame extraction failed: %s", exc)
+        return None, 0.0
+
+
 def extract_clip_end_frame_png(video_bytes: bytes) -> Optional[bytes]:
     """Extract the final rendered frame of an MP4 clip as PNG bytes for cross-scene continuity."""
     try:
@@ -140,11 +259,7 @@ def extract_clip_end_frame_png(video_bytes: bytes) -> Optional[bytes]:
                 last_img = frame
         if last_img is None:
             return None
-        pil_img = last_img.to_image().convert("RGB")
-        pil_img.thumbnail((960, 960))
-        buf = io.BytesIO()
-        pil_img.save(buf, format="PNG", optimize=True)
-        return buf.getvalue()
+        return _encode_pil_png(last_img.to_image(), max_dim=960)
     except Exception as exc:
         logger.warning("Could not extract continuity end frame: %s", exc)
         return None
@@ -175,6 +290,14 @@ def recompile_scene(project_id: str, scene_id: str) -> dict[str, Any]:
     scene_assets = [all_assets[aid] for aid in scene.get("asset_ids", []) if aid in all_assets]
     active_rules = db.list_rules(project_id=project_id, only_enabled=True)
 
+    story_scene = (
+        db.get_story_scene(scene["story_scene_id"])
+        if scene.get("story_scene_id")
+        else None
+    )
+    if story_scene and story_scene.get("project_id") != project_id:
+        story_scene = None
+
     previous_scene = None
     if int(scene.get("scene_index") or 1) > 1:
         for sc in db.list_scenes(project_id):
@@ -189,11 +312,246 @@ def recompile_scene(project_id: str, scene_id: str) -> dict[str, Any]:
         scene_assets,
         active_rules,
         previous_scene=previous_scene,
+        story_scene=story_scene,
     )
     updated = db.update_scene(scene_id, compiled_prompt=compiled.compiled_prompt)
     return {
         "scene": updated,
         "compiled": compiled,
+    }
+
+
+def capture_shot_anchor_frame(
+    project_id: str,
+    target_scene_id: str,
+    *,
+    source_scene_id: Optional[str] = None,
+    timestamp_sec: Optional[float] = None,
+    auto_pick: bool = False,
+    clear: bool = False,
+) -> dict[str, Any]:
+    """Pull a sharp or exact-timestamp anchor frame from a rendered shot and bind it to the target shot."""
+    project = db.get_project(project_id)
+    target_scene = db.get_scene(target_scene_id)
+    if not project or not target_scene or target_scene["project_id"] != project_id:
+        raise ValueError("Project or target shot not found.")
+
+    if clear:
+        db.update_scene(
+            target_scene_id,
+            anchor_frame_media_id=None,
+            anchor_timestamp_sec=None,
+        )
+        bundle = recompile_scene(project_id, target_scene_id)
+        updated = attach_scene_audio_fit(bundle["scene"])
+        return {
+            "scene": updated,
+            "anchor_media_id": None,
+            "anchor_timestamp_sec": None,
+            "warnings": bundle["compiled"].warnings,
+            "message": f"Cleared custom anchor frame on Shot {target_scene['scene_index']}.",
+        }
+
+    all_shots = db.list_scenes(project_id)
+    if source_scene_id:
+        source_scene = db.get_scene(source_scene_id)
+        if not source_scene or source_scene["project_id"] != project_id:
+            raise ValueError("Source shot not found in this project.")
+    else:
+        source_scene = next(
+            (sc for sc in all_shots if int(sc.get("scene_index") or 0) == int(target_scene["scene_index"]) - 1),
+            None,
+        )
+        if not source_scene:
+            raise ValueError("No preceding shot found to capture an anchor frame from.")
+
+    if not source_scene.get("video_media_id"):
+        raise ValueError(f"Render Shot {source_scene['scene_index']} first before pulling an anchor frame.")
+
+    storage = get_media_storage()
+    vid_media = db.get_media_file(source_scene["video_media_id"])
+    if not vid_media or not storage.exists(vid_media["stored_filename"]):
+        raise ValueError("Rendered source video file not found in media vault.")
+    video_bytes = storage.get_bytes(vid_media["stored_filename"])
+
+    target_mode = str(target_scene.get("continuity_mode") or "cut_anchor").strip().lower()
+    extract_mode = "continuous_start_frame" if target_mode == "continuous_start_frame" else "cut_anchor"
+    use_ts = None if auto_pick else timestamp_sec
+    png_bytes, actual_ts = extract_smart_anchor_frame_png(
+        video_bytes,
+        mode=extract_mode,
+        timestamp_sec=use_ts,
+    )
+    if not png_bytes:
+        raise ValueError("Could not decode an anchor frame from the source clip.")
+
+    stored_name = storage.put_bytes(png_bytes, ".png", mime_type="image/png")
+    media = db.create_media_file(project_id, stored_name, "image/png", len(png_bytes))
+
+    next_mode = target_mode if target_mode in ("cut_anchor", "continuous_start_frame") else "cut_anchor"
+    db.update_scene(
+        target_scene_id,
+        anchor_frame_media_id=media["id"],
+        anchor_timestamp_sec=actual_ts,
+        continuity_mode=next_mode,
+    )
+    bundle = recompile_scene(project_id, target_scene_id)
+    prev_sc = next(
+        (sc for sc in all_shots if int(sc.get("scene_index") or 0) == int(target_scene["scene_index"]) - 1),
+        None,
+    )
+    updated = attach_scene_audio_fit(bundle["scene"], previous_scene=prev_sc)
+    return {
+        "scene": updated,
+        "anchor_media_id": media["id"],
+        "anchor_timestamp_sec": actual_ts,
+        "warnings": bundle["compiled"].warnings,
+        "message": (
+            f"Captured anchor frame @ {actual_ts:.1f}s from Shot {source_scene['scene_index']} "
+            f"for Shot {target_scene['scene_index']}."
+        ),
+    }
+
+
+def stage_story_scene_master_plate(
+    project_id: str,
+    story_scene_id: str,
+    *,
+    blocking_notes: Optional[str] = None,
+    lighting_state: Optional[str] = None,
+    image_quality: Literal["pro", "fast"] = "pro",
+) -> dict[str, Any]:
+    """Generate a Nano Banana Pro Master Blocking Plate anchoring constant set + character spatial positions for a Scene."""
+    project = db.get_project(project_id)
+    story_scene = db.get_story_scene(story_scene_id)
+    if not project or not story_scene or story_scene["project_id"] != project_id:
+        raise ValueError("Project or Story Scene not found.")
+
+    update_ss: dict[str, Any] = {}
+    if blocking_notes is not None:
+        update_ss["blocking_notes"] = blocking_notes.strip()[:1200]
+    if lighting_state is not None:
+        update_ss["lighting_state"] = lighting_state.strip()[:400]
+    if update_ss:
+        story_scene = db.update_story_scene(story_scene_id, **update_ss) or story_scene
+
+    all_assets = {a["id"]: a for a in db.list_assets(project_id)}
+    child_shots = [sc for sc in db.list_scenes(project_id) if sc.get("story_scene_id") == story_scene_id]
+    loc_asset = all_assets.get(story_scene.get("location_asset_id") or "")
+
+    # Collect unique characters & hero props appearing inside this Scene's shots
+    scene_chars: list[dict[str, Any]] = []
+    scene_props: list[dict[str, Any]] = []
+    seen_aids: set[str] = set()
+    for sh in child_shots:
+        for aid in sh.get("asset_ids") or []:
+            if aid in seen_aids or aid not in all_assets:
+                continue
+            seen_aids.add(aid)
+            a = all_assets[aid]
+            if a.get("kind") == "location" and not loc_asset:
+                loc_asset = a
+            elif a.get("kind") == "character":
+                scene_chars.append(a)
+            elif a.get("kind") == "prop":
+                scene_props.append(a)
+
+    storage = get_media_storage()
+    aspect = project.get("aspect_ratio") or "16:9"
+    effective_blocking = (story_scene.get("blocking_notes") or "").strip()
+    if not effective_blocking and child_shots:
+        effective_blocking = "; ".join(
+            f"Shot {sh.get('shot_index_in_scene') or idx}: {(sh.get('beat_summary') or sh.get('title') or '')[:120]}"
+            for idx, sh in enumerate(child_shots[:3], start=1)
+        )
+    effective_lighting = (story_scene.get("lighting_state") or "").strip() or (
+        (project.get("style_guide") or {}).get("lighting") or "Consistent cinematic key lighting"
+    )
+
+    if get_settings().is_mock_mode:
+        img_bytes = render_mock_image(
+            kind="location",
+            title=f"Master Plate — Scene {story_scene['scene_number']}: {story_scene['title']}",
+            subtitle=effective_blocking[:120] or effective_lighting[:120],
+            aspect_ratio=aspect,
+            version=1,
+        )
+        mime = "image/png"
+        ext = ".png"
+    else:
+        from app.services.asset_foundry import _load_step2_visual_style
+
+        visual_cfg, style_ref_bytes = _load_step2_visual_style(project)
+        ref_images: list[tuple[bytes, str]] = []
+        ref_clauses: list[str] = []
+
+        if style_ref_bytes:
+            ref_images.append(style_ref_bytes)
+            ref_clauses.append(f"Image {len(ref_images)}: Master Style Key (lock exact rendering medium, texture, color palette, and lens craft)")
+
+        def _append_media_ref(mid: Optional[str], label: str) -> None:
+            if not mid or len(ref_images) >= 6:
+                return
+            mrow = db.get_media_file(mid)
+            if mrow and storage.exists(mrow["stored_filename"]):
+                try:
+                    raw = storage.get_bytes(mrow["stored_filename"])
+                    if raw:
+                        ref_images.append((raw, mrow.get("mime_type") or "image/png"))
+                        ref_clauses.append(f"Image {len(ref_images)}: {label}")
+                except Exception:
+                    pass
+
+        if loc_asset and loc_asset.get("media_id"):
+            _append_media_ref(
+                loc_asset["media_id"],
+                f"Location Set '{loc_asset['name']}' (preserve exact architecture, walls, doors, furnishings, and sightlines)",
+            )
+        for ch in scene_chars[:3]:
+            cprof = ch.get("character_profile") if isinstance(ch.get("character_profile"), dict) else {}
+            ch_mid = cprof.get("full_body_media_id") or cprof.get("portrait_media_id") or ch.get("media_id")
+            _append_media_ref(
+                ch_mid,
+                f"Character '{ch['name']}' (match exact face, hair, costume, and body proportions)",
+            )
+        for pr in scene_props[:1]:
+            _append_media_ref(pr.get("media_id"), f"Hero Prop '{pr['name']}'")
+
+        style_text = (visual_cfg.get("prompt") or (project.get("style_guide") or {}).get("visual_style") or "").strip()
+        cast_names = ", ".join(c["name"] for c in scene_chars) or "the characters in this scene"
+        set_name = loc_asset["name"] if loc_asset else story_scene["title"]
+        plate_prompt = (
+            f"Create ONE single wide eye-level cinematic Master Blocking Plate staging Scene {story_scene['scene_number']}: '{story_scene['title']}' "
+            f"inside '{set_name}'.\n"
+            + ("Reference bindings:\n- " + "\n- ".join(ref_clauses) + "\n" if ref_clauses else "")
+            + f"Visual style: {style_text}\n"
+            + f"Locked lighting & atmosphere: {effective_lighting}\n"
+            + f"Characters staged in frame ({cast_names}) and spatial blocking layout: {sanitize_rai_visual_hazards(effective_blocking)}\n"
+            + "Requirements: ONE coherent uncropped wide architectural camera angle clearly establishing where every character and hero prop stands "
+            + "relative to the set walls, doorways, and key light source so subsequent close-ups and reverse angles match exact spatial geography. "
+            + "ZERO split-screen, ZERO inset panels, ZERO text labels or watermarks, PG-13 safe."
+        )
+        img_bytes, mime = gemini_service.generate_image(
+            plate_prompt,
+            aspect_ratio=aspect,
+            reference_images=ref_images or None,
+            fast_image=(image_quality == "fast"),
+        )
+        ext = ".jpg" if "jpeg" in (mime or "").lower() else ".png"
+        mime = "image/jpeg" if ext == ".jpg" else "image/png"
+
+    stored_name = storage.put_bytes(img_bytes, ext, mime_type=mime)
+    media = db.create_media_file(project_id, stored_name, mime, len(img_bytes))
+    updated_ss = db.update_story_scene(story_scene_id, master_plate_media_id=media["id"])
+
+    # Recompile every child shot in this Scene so they all bind the fresh Master Blocking Plate
+    for sh in child_shots:
+        recompile_scene(project_id, sh["id"])
+
+    return {
+        "story_scene": updated_ss,
+        "master_plate_media_id": media["id"],
+        "message": f"Master Blocking Plate staged for Scene {story_scene['scene_number']}: {story_scene['title']}.",
     }
 
 
@@ -244,8 +602,12 @@ class RenderErrorFixResponse(BaseModel):
     )
 
 
-def attach_scene_audio_fit(scene: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
-    """Attach deterministic `effective_audio_mode`, `audio_fit`, and `dialogue_info` diagnostics onto a scene dict."""
+def attach_scene_audio_fit(
+    scene: Optional[dict[str, Any]],
+    *,
+    previous_scene: Optional[dict[str, Any]] = None,
+) -> Optional[dict[str, Any]]:
+    """Attach deterministic `effective_audio_mode`, `audio_fit`, `dialogue_info`, and `continuity_info` onto a scene dict."""
     if not scene:
         return scene
     eff_mode = resolve_scene_audio_mode(scene)
@@ -261,6 +623,7 @@ def attach_scene_audio_fit(scene: Optional[dict[str, Any]]) -> Optional[dict[str
         scene.get("action_prompt") or "",
         fit_narration,
     )
+    scene["continuity_info"] = resolve_shot_continuity(scene, previous_scene)
     return scene
 
 
@@ -955,9 +1318,27 @@ def generate_scene_video(project_id: str, scene_id: str) -> dict[str, Any]:
         stored_name = storage.put_bytes(video_bytes, ext, mime_type=mime)
         media = db.create_media_file(project_id, stored_name, mime, len(video_bytes))
 
-        # Capture the rendered end frame for cross-scene continuity & offline clip QA
+        # Capture smart sharpness-scored anchor frame from the final 1.2s for within-scene continuity & offline clip QA
+        all_project_shots = db.list_scenes(project_id)
+        next_same_scene_shot = next(
+            (
+                sc
+                for sc in all_project_shots
+                if int(sc.get("scene_index") or 0) == int(scene["scene_index"]) + 1
+                and scene.get("story_scene_id")
+                and sc.get("story_scene_id") == scene.get("story_scene_id")
+            ),
+            None,
+        )
+        extract_mode = (
+            "continuous_start_frame"
+            if next_same_scene_shot and str(next_same_scene_shot.get("continuity_mode") or "") == "continuous_start_frame"
+            else "cut_anchor"
+        )
         end_frame_media_id = None
-        end_png = extract_clip_end_frame_png(video_bytes)
+        end_png, _anchor_ts = extract_smart_anchor_frame_png(video_bytes, mode=extract_mode)
+        if not end_png:
+            end_png = extract_clip_end_frame_png(video_bytes)
         if end_png:
             ef_name = storage.put_bytes(end_png, ".png", mime_type="image/png")
             ef_media = db.create_media_file(project_id, ef_name, "image/png", len(end_png))
@@ -971,6 +1352,17 @@ def generate_scene_video(project_id: str, scene_id: str) -> dict[str, Any]:
             qa_report_json="{}",
             status="review",
         )
+        # Recompile the next shot inside the SAME Story Scene so it immediately binds this fresh anchor frame!
+        if next_same_scene_shot:
+            try:
+                recompile_scene(project_id, next_same_scene_shot["id"])
+            except Exception as exc:
+                logger.warning(
+                    "Could not recompile next within-scene shot %s after rendering shot %s: %s",
+                    next_same_scene_shot.get("scene_index"),
+                    scene.get("scene_index"),
+                    exc,
+                )
         _invalidate_stale_final_cut(project_id)
         return {
             "scene": updated,
@@ -1214,30 +1606,51 @@ def run_project_continuity_audit(project_id: str) -> dict[str, Any]:
         return report
 
     by_index = {int(sc["scene_index"]): sc for sc in rendered}
+    story_scenes_by_id = {ss["id"]: ss for ss in db.list_story_scenes(project_id)}
+
+    def _shot_meta(sc: Optional[dict[str, Any]]) -> tuple[Optional[int], str, str]:
+        if not sc:
+            return None, "", ""
+        ss = story_scenes_by_id.get(sc.get("story_scene_id") or "")
+        if ss:
+            s_num = int(ss.get("scene_number") or 0)
+            sh_idx = int(sc.get("shot_index_in_scene") or sc.get("scene_index") or 1)
+            return s_num, ss.get("title") or f"Scene {s_num}", f"Scene {s_num} • Shot {sh_idx}"
+        return None, "", f"Shot {sc.get('scene_index', '?')}"
 
     if get_settings().is_mock_mode:
-        junctions = [
-            ContinuityJunctionItem(
-                from_scene=rendered[i]["scene_index"],
-                to_scene=rendered[i + 1]["scene_index"],
-                status="pass",
-                issue_category="none",
-                target_scene="to_scene",
-                from_observed_end_state=(
-                    f"Scene {rendered[i]['scene_index']} concludes on '{rendered[i]['title']}' with grounded lighting and wardrobe."
-                ),
-                summary=(
-                    f"Scene {rendered[i]['scene_index']} -> Scene {rendered[i + 1]['scene_index']}: "
-                    "Lighting, wardrobe, and spatial flow align cleanly."
-                ),
-                bridge_suggestion="",
-                recommended_rule="",
+        junctions = []
+        for i in range(len(rendered) - 1):
+            sc_a = rendered[i]
+            sc_b = rendered[i + 1]
+            same_ss = bool(sc_a.get("story_scene_id") and sc_a.get("story_scene_id") == sc_b.get("story_scene_id"))
+            _, _, lbl_a = _shot_meta(sc_a)
+            _, _, lbl_b = _shot_meta(sc_b)
+            junctions.append(
+                ContinuityJunctionItem(
+                    from_scene=sc_a["scene_index"],
+                    to_scene=sc_b["scene_index"],
+                    status="pass",
+                    issue_category="none",
+                    target_scene="to_scene",
+                    from_observed_end_state=(
+                        f"Shot {sc_a['scene_index']} concludes on '{sc_a['title']}' with grounded lighting and wardrobe."
+                    ),
+                    summary=(
+                        f"{lbl_a} -> {lbl_b} ({'Same Scene' if same_ss else 'New Scene'}): "
+                        + (
+                            "Constant set layout, character blocking, lighting, and wardrobe align cleanly."
+                            if same_ss
+                            else "Clean narrative scene cut with consistent visual style and character identity."
+                        )
+                    ),
+                    bridge_suggestion="",
+                    recommended_rule="",
+                )
             )
-            for i in range(len(rendered) - 1)
-        ]
         raw_report = ContinuityAuditResponse(
             overall_status="pass",
-            summary=f"All {len(junctions)} scene junction(s) passed continuity review.",
+            summary=f"All {len(junctions)} shot junction(s) passed scene-aware continuity review.",
             junctions=junctions,
         ).model_dump()
     else:
@@ -1245,29 +1658,43 @@ def run_project_continuity_audit(project_id: str) -> dict[str, Any]:
         for sc in rendered:
             qa = sc.get("qa_report") or {}
             end_obs = qa.get("observed_end_state") or sc.get("beat_summary") or sc.get("title")
+            s_num, s_title, shot_lbl = _shot_meta(sc)
+            ss_tag = f" [Parent Scene {s_num}: '{s_title}']" if s_num else ""
             junction_summaries.append(
-                f"Scene {sc['scene_index']} ('{sc['title']}', {sc.get('duration_sec', 10)}s): "
+                f"Clip #{sc['scene_index']} ({shot_lbl}{ss_tag} — '{sc['title']}', {sc.get('duration_sec', 10)}s): "
                 f"beat='{sc.get('beat_summary', '')[:160]}' | "
                 f"action='{(sc.get('action_prompt') or '')[:220]}' | "
                 f"end_state='{end_obs[:160]}'"
             )
 
-        # Attach actual rendered (Scene N END frame, Scene N+1 START frame) pairs for up to 6 junctions (12 images max)
+        # Attach actual rendered (Shot N END frame, Shot N+1 START frame) pairs for up to 6 junctions (12 images max)
         attached_frames: list[tuple[bytes, str]] = []
         frame_labels: list[str] = []
+        boundary_notes: list[str] = []
         for i in range(len(rendered) - 1):
-            if len(attached_frames) >= 12:
-                break
             sc_a = rendered[i]
             sc_b = rendered[i + 1]
+            same_ss = bool(sc_a.get("story_scene_id") and sc_a.get("story_scene_id") == sc_b.get("story_scene_id"))
+            _, _, lbl_a = _shot_meta(sc_a)
+            _, _, lbl_b = _shot_meta(sc_b)
+            boundary_notes.append(
+                f"- Clip #{sc_a['scene_index']} ({lbl_a}) -> Clip #{sc_b['scene_index']} ({lbl_b}): "
+                + (
+                    "SAME SCENE (STRICT spatial blocking, set architecture, eyeline, lighting & wardrobe continuity REQUIRED)"
+                    if same_ss
+                    else "NEW SCENE BOUNDARY (clean location/time-of-day cut EXPECTED — do NOT flag intentional set/lighting changes as errors; only check visual style & recurring character identity)"
+                )
+            )
+            if len(attached_frames) >= 12:
+                continue
             end_a = _ensure_scene_end_frame_bytes(project_id, sc_a)
             start_b = _load_scene_start_frame_bytes(sc_b)
             if end_a:
                 attached_frames.append(end_a)
-                frame_labels.append(f"Image {len(attached_frames)}: Scene {sc_a['scene_index']} END frame")
+                frame_labels.append(f"Image {len(attached_frames)}: Clip #{sc_a['scene_index']} ({lbl_a}) END frame")
             if start_b and len(attached_frames) < 12:
                 attached_frames.append(start_b)
-                frame_labels.append(f"Image {len(attached_frames)}: Scene {sc_b['scene_index']} START frame")
+                frame_labels.append(f"Image {len(attached_frames)}: Clip #{sc_b['scene_index']} ({lbl_b}) START frame")
 
         frame_guide = (
             "Attached rendered keyframe pairs in exact image order:\n" + "\n".join(f"- {lbl}" for lbl in frame_labels)
@@ -1275,20 +1702,24 @@ def run_project_continuity_audit(project_id: str) -> dict[str, Any]:
             else "(No frames decoded — inspect text beat & end-state continuity.)"
         )
         qa_skill = get_video_qa_skill_text()
-        prompt = f"""You are StoryCraft's Pre-Assembly Continuity Supervisor checking every adjacent scene junction before final film stitching.
+        prompt = f"""You are StoryCraft's Scene-Aware Pre-Assembly Continuity Supervisor checking every adjacent shot junction before final film stitching.
 {qa_skill}
 
-Rendered scenes in timeline order:
+Rendered shots in timeline order:
 {chr(10).join(junction_summaries)}
+
+Scene Boundary Map (CRITICAL — obey SAME SCENE vs NEW SCENE rules):
+{chr(10).join(boundary_notes)}
 
 {frame_guide}
 
-Inspect the attached Scene N END frames against Scene N+1 START frames (and scene descriptions).
-For EVERY adjacent pair (Scene N -> Scene N+1):
-1. Record `from_observed_end_state`: what Scene N's final rendered frame ACTUALLY shows (character costume/wardrobe, held props, lighting/time-of-day, spatial orientation).
-2. Check wardrobe/character appearance, held/resting prop persistence, lighting/weather/time-of-day progression, spatial geography/eyeline, and rendering style match.
-3. Set `status` to `pass`, `warn`, or `fail`, choose the dominant `issue_category` (`wardrobe`, `prop`, `lighting`, `spatial`, `style`, `pacing`, or `none`), and identify `target_scene` (default `to_scene` because Scene N's rendered end frame is truth and Scene N+1 should bridge cleanly from it; only pick `from_scene` or `both` if Scene N's ending itself breaks the story setup).
-4. For any `warn` or `fail`, write a concrete, actionable `bridge_suggestion` specifying EXACT visual adjustments for the target scene's prompt, plus an optional concise `recommended_rule` to lock that continuity detail across the project."""
+Inspect the attached END frames against START frames (and descriptions).
+For EVERY adjacent pair (from_scene = Clip #N, to_scene = Clip #N+1):
+1. Record `from_observed_end_state`: what Clip #N's final rendered frame ACTUALLY shows (character costume/wardrobe, held props, lighting/time-of-day, spatial position in the set).
+2. On SAME SCENE pairs: strictly verify constant set architecture, character spatial position relative to the set, eyeline/180-degree geography, wardrobe, held/resting props, and lighting direction.
+3. On NEW SCENE BOUNDARY pairs: expect a clean location/lighting/time-of-day transition — NEVER flag intentional set or lighting changes as errors; only audit film-wide rendering style and recurring character identity.
+4. Set `status` to `pass`, `warn`, or `fail`, choose the dominant `issue_category` (`wardrobe`, `prop`, `lighting`, `spatial`, `style`, `pacing`, or `none`), and identify `target_scene` (`to_scene`, `from_scene`, or `both`).
+5. For any `warn` or `fail`, write a concrete, actionable `bridge_suggestion` specifying EXACT visual adjustments for the target shot's prompt, plus an optional concise `recommended_rule`."""
 
         res = gemini_service.generate_structured(
             prompt,
@@ -1300,7 +1731,7 @@ For EVERY adjacent pair (Scene N -> Scene N+1):
         )
         raw_report = res.model_dump()
 
-    # Enrich each junction with scene IDs & application tracking, and backfill observed_end_state
+    # Enrich each junction with scene IDs, Same-Scene vs New-Scene metadata, & application tracking
     enriched_junctions: list[dict[str, Any]] = []
     flagged_count = 0
     for j in raw_report.get("junctions") or []:
@@ -1310,11 +1741,25 @@ For EVERY adjacent pair (Scene N -> Scene N+1):
         to_sc = by_index.get(t_idx)
         tgt = j.get("target_scene") or "to_scene"
         target_sc = from_sc if tgt == "from_scene" else to_sc
+        same_ss = bool(
+            from_sc
+            and to_sc
+            and from_sc.get("story_scene_id")
+            and from_sc.get("story_scene_id") == to_sc.get("story_scene_id")
+        )
+        from_ss_num, _, from_lbl = _shot_meta(from_sc)
+        to_ss_num, _, to_lbl = _shot_meta(to_sc)
         item = {
             **j,
             "from_scene_id": from_sc["id"] if from_sc else None,
             "to_scene_id": to_sc["id"] if to_sc else None,
             "target_scene_id": target_sc["id"] if target_sc else None,
+            "same_story_scene": same_ss,
+            "scene_boundary_type": "same_scene" if same_ss else "new_scene",
+            "from_story_scene_number": from_ss_num,
+            "to_story_scene_number": to_ss_num,
+            "from_shot_label": from_lbl,
+            "to_shot_label": to_lbl,
             "applied": False,
             "applied_summary": "",
         }

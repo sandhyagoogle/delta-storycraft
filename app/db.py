@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -91,6 +92,22 @@ class Database:
                     FOREIGN KEY (media_id) REFERENCES media_files(id) ON DELETE SET NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS story_scenes (
+                    id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    scene_number INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    location_asset_id TEXT,
+                    blocking_notes TEXT NOT NULL DEFAULT '',
+                    lighting_state TEXT NOT NULL DEFAULT '',
+                    master_plate_media_id TEXT,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+                    FOREIGN KEY (location_asset_id) REFERENCES assets(id) ON DELETE SET NULL,
+                    FOREIGN KEY (master_plate_media_id) REFERENCES media_files(id) ON DELETE SET NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS scenes (
                     id TEXT PRIMARY KEY,
                     project_id TEXT NOT NULL,
@@ -121,12 +138,19 @@ class Database:
                     music_offset_sec REAL NOT NULL DEFAULT -1.0,
                     music_gain_db REAL NOT NULL DEFAULT 0.0,
                     video_audio_gain_db REAL NOT NULL DEFAULT 0.0,
+                    story_scene_id TEXT,
+                    shot_index_in_scene INTEGER NOT NULL DEFAULT 1,
+                    continuity_mode TEXT NOT NULL DEFAULT 'auto',
+                    anchor_frame_media_id TEXT,
+                    anchor_timestamp_sec REAL,
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL,
                     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+                    FOREIGN KEY (story_scene_id) REFERENCES story_scenes(id) ON DELETE SET NULL,
                     FOREIGN KEY (tts_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
                     FOREIGN KEY (video_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
                     FOREIGN KEY (continuity_frame_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
+                    FOREIGN KEY (anchor_frame_media_id) REFERENCES media_files(id) ON DELETE SET NULL,
                     FOREIGN KEY (music_media_id) REFERENCES media_files(id) ON DELETE SET NULL
                 );
 
@@ -214,6 +238,16 @@ class Database:
                 conn.execute("ALTER TABLE scenes ADD COLUMN music_gain_db REAL NOT NULL DEFAULT 0.0")
             if "video_audio_gain_db" not in scene_cols:
                 conn.execute("ALTER TABLE scenes ADD COLUMN video_audio_gain_db REAL NOT NULL DEFAULT 0.0")
+            if "story_scene_id" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN story_scene_id TEXT")
+            if "shot_index_in_scene" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN shot_index_in_scene INTEGER NOT NULL DEFAULT 1")
+            if "continuity_mode" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN continuity_mode TEXT NOT NULL DEFAULT 'auto'")
+            if "anchor_frame_media_id" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN anchor_frame_media_id TEXT")
+            if "anchor_timestamp_sec" not in scene_cols:
+                conn.execute("ALTER TABLE scenes ADD COLUMN anchor_timestamp_sec REAL")
 
             asset_cols = {
                 row["name"] for row in conn.execute("PRAGMA table_info(assets)").fetchall()
@@ -507,6 +541,7 @@ class Database:
         now = time.time()
         with self.connect() as conn:
             conn.execute("DELETE FROM scenes WHERE project_id = ?", (project_id,))
+            conn.execute("DELETE FROM story_scenes WHERE project_id = ?", (project_id,))
             conn.execute("DELETE FROM assets WHERE project_id = ?", (project_id,))
             conn.execute(
                 "UPDATE projects SET style_key_asset_id = NULL, final_video_media_id = NULL, final_srt_media_id = NULL, updated_at = ? WHERE id = ?",
@@ -612,6 +647,11 @@ class Database:
             "music_offset_sec",
             "music_gain_db",
             "video_audio_gain_db",
+            "story_scene_id",
+            "shot_index_in_scene",
+            "continuity_mode",
+            "anchor_frame_media_id",
+            "anchor_timestamp_sec",
         }
         updates = {k: v for k, v in fields.items() if k in allowed}
         if not updates:
@@ -629,6 +669,145 @@ class Database:
         d["asset_ids"] = json.loads(d.pop("asset_ids_json", "[]") or "[]")
         d["qa_report"] = json.loads(d.pop("qa_report_json", "{}") or "{}")
         return d
+
+    # ---------- Story Scenes (Dramatic Set Containers Grouping Shots) ----------
+
+    def create_story_scene(
+        self,
+        project_id: str,
+        scene_number: int,
+        title: str,
+        *,
+        location_asset_id: Optional[str] = None,
+        blocking_notes: str = "",
+        lighting_state: str = "",
+        master_plate_media_id: Optional[str] = None,
+    ) -> dict[str, Any]:
+        ssid = str(uuid.uuid4())
+        now = time.time()
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO story_scenes (
+                    id, project_id, scene_number, title, location_asset_id,
+                    blocking_notes, lighting_state, master_plate_media_id,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ssid,
+                    project_id,
+                    int(scene_number),
+                    title.strip()[:160],
+                    location_asset_id,
+                    (blocking_notes or "").strip()[:1200],
+                    (lighting_state or "").strip()[:400],
+                    master_plate_media_id,
+                    now,
+                    now,
+                ),
+            )
+            conn.commit()
+        return self.get_story_scene(ssid)  # type: ignore[return-value]
+
+    def list_story_scenes(self, project_id: str) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM story_scenes WHERE project_id = ? ORDER BY scene_number ASC",
+                (project_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_story_scene(self, story_scene_id: str) -> Optional[dict[str, Any]]:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM story_scenes WHERE id = ?", (story_scene_id,)).fetchone()
+        return dict(row) if row else None
+
+    def update_story_scene(self, story_scene_id: str, **fields: Any) -> Optional[dict[str, Any]]:
+        allowed = {
+            "scene_number",
+            "title",
+            "location_asset_id",
+            "blocking_notes",
+            "lighting_state",
+            "master_plate_media_id",
+        }
+        updates = {k: v for k, v in fields.items() if k in allowed}
+        if not updates:
+            return self.get_story_scene(story_scene_id)
+        updates["updated_at"] = time.time()
+        set_clause = ", ".join(f"{col} = ?" for col in updates.keys())
+        params = list(updates.values()) + [story_scene_id]
+        with self.connect() as conn:
+            conn.execute(f"UPDATE story_scenes SET {set_clause} WHERE id = ?", params)
+            conn.commit()
+        return self.get_story_scene(story_scene_id)
+
+    def delete_project_story_scenes(self, project_id: str) -> None:
+        with self.connect() as conn:
+            conn.execute("UPDATE scenes SET story_scene_id = NULL WHERE project_id = ?", (project_id,))
+            conn.execute("DELETE FROM story_scenes WHERE project_id = ?", (project_id,))
+            conn.commit()
+
+    def ensure_project_story_scenes(self, project_id: str) -> list[dict[str, Any]]:
+        """Idempotently group a project's shots into story_scenes by consecutive shared location asset.
+
+        Preserves any existing story_scenes assignments cleanly; auto-groups legacy flat shots so
+        consecutive shots in the same set (e.g., Ballroom 1-3, Courtyard 4-6) form cohesive Scenes.
+        """
+        shots = self.list_scenes(project_id)
+        existing = self.list_story_scenes(project_id)
+        if not shots:
+            return existing
+        existing_ids = {ss["id"] for ss in existing}
+        if existing and all(sh.get("story_scene_id") in existing_ids for sh in shots):
+            return existing
+
+        assets_by_id = {a["id"]: a for a in self.list_assets(project_id)}
+
+        def _primary_loc_id(sh: dict[str, Any]) -> Optional[str]:
+            for aid in sh.get("asset_ids") or []:
+                a = assets_by_id.get(aid)
+                if a and a.get("kind") == "location":
+                    return aid
+            return None
+
+        # Rebuild clean scene groups from consecutive runs of identical primary location asset
+        self.delete_project_story_scenes(project_id)
+        groups: list[tuple[Optional[str], list[dict[str, Any]]]] = []
+        for sh in shots:
+            loc_id = _primary_loc_id(sh)
+            if groups and loc_id is not None and groups[-1][0] == loc_id:
+                groups[-1][1].append(sh)
+            else:
+                groups.append((loc_id, [sh]))
+
+        created_scenes: list[dict[str, Any]] = []
+        for s_num, (loc_id, group_shots) in enumerate(groups, start=1):
+            loc_asset = assets_by_id.get(loc_id) if loc_id else None
+            if loc_asset:
+                sc_title = loc_asset["name"]
+            else:
+                first_title = str(group_shots[0].get("title") or f"Scene {s_num}")
+                sc_title = re.sub(r"^\s*(?:Scene|Shot)\s+\d+(?:\.\d+)?\s*[:\-–—]\s*", "", first_title, flags=re.IGNORECASE).strip() or f"Scene {s_num}"
+            ss = self.create_story_scene(
+                project_id=project_id,
+                scene_number=s_num,
+                title=sc_title,
+                location_asset_id=loc_id,
+            )
+            created_scenes.append(ss)
+            for idx_in_sc, sh in enumerate(group_shots, start=1):
+                cur_mode = str(sh.get("continuity_mode") or "auto").strip()
+                if cur_mode in ("", "auto"):
+                    cur_mode = "establish" if idx_in_sc == 1 else "cut_anchor"
+                self.update_scene(
+                    sh["id"],
+                    story_scene_id=ss["id"],
+                    shot_index_in_scene=idx_in_sc,
+                    continuity_mode=cur_mode,
+                )
+        return created_scenes
 
     # ---------- Failure Rules ----------
 

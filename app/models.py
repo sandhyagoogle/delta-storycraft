@@ -219,7 +219,32 @@ class UpdateSceneRequest(BaseModel):
     clear_music_media: bool = False
     asset_ids: Optional[list[str]] = Field(default=None, max_length=5)
     duration_sec: Optional[int] = Field(default=None, ge=MIN_CLIP_DURATION_SEC, le=MAX_CLIP_DURATION_SEC)
+    story_scene_id: Optional[str] = Field(default=None, max_length=64)
+    shot_index_in_scene: Optional[int] = Field(default=None, ge=1, le=50)
+    continuity_mode: Optional[Literal["auto", "establish", "cut_anchor", "continuous_start_frame", "independent"]] = None
+    clear_anchor_frame: bool = False
     status: Optional[Literal["draft", "generating", "review", "approved", "failed"]] = None
+
+
+class CaptureAnchorFrameRequest(BaseModel):
+    source_scene_id: Optional[str] = Field(default=None, max_length=64)
+    timestamp_sec: Optional[float] = Field(default=None, ge=0.0, le=30.0)
+    auto_pick: bool = False
+    clear: bool = False
+
+
+class UpdateStorySceneRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    location_asset_id: Optional[str] = Field(default=None, max_length=64)
+    blocking_notes: Optional[str] = Field(default=None, max_length=1200)
+    lighting_state: Optional[str] = Field(default=None, max_length=400)
+    clear_master_plate: bool = False
+
+
+class StageMasterPlateRequest(BaseModel):
+    blocking_notes: Optional[str] = Field(default=None, max_length=1200)
+    lighting_state: Optional[str] = Field(default=None, max_length=400)
+    image_quality: Literal["fast", "pro"] = "pro"
 
 
 class GenerateSceneMusicRequest(BaseModel):

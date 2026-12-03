@@ -46,10 +46,16 @@ Group recurring elements cleanly under `ASSET ROSTER (Single-Perspective Assets)
 - **PROPS**: Isolated hero objects on a dark matte studio backdrop, completely unoccupied (`zero people`, `zero hands`).
 - **SETS**: Single coherent eye-level architectural perspectives. Whenever the story visits BOTH outside and inside a vessel or building, declare TWO separate single-view sets upfront (e.g., `Helios-9 Listening Station (Exterior)` AND `Observation Deck (Interior)`) — NEVER cutaways, cross-sections, or split-screens.
 
-### 3. Strictly Respect the 6s–12s Clip Budget (Hard 15s Ceiling) & Number Every Scene
-- Number every scene sequentially as `SCENE 1: SHORT TITLE  [00:00 - 00:10]  (10 sec)` through `SCENE N:` (StoryCraft preserves up to **30 scenes 1-to-1** without compressing).
-- Never write `18s–24s` blocks. Split long explanations or conversations into clean `8s–12s` scenes where each scene accomplishes **ONE dominant visual or emotional job** (`One Shot = One Job`).
-- Do **NOT** append pipe-delimited summary tables (`Scene 1 | 00:00 - 00:02 | ...`) at the bottom of the script — keep the file clean scene-by-scene production copy.
+### 3. Distinguish Scenes (Shared Set) From Shots (6s–12s Render Clips, Hard 15s Ceiling)
+- **Scene vs. Shot Hierarchy (Preferred for Multi-Angle Continuity)**:
+  - A **Scene** (`SCENE 1: VERONA PALAZZO BALLROOM`) represents one continuous location/set and lighting state where the camera films from multiple angles or moves through the space (`SET:` + `BLOCKING:` lines declare the constant set and spatial geography).
+  - Each **Shot** inside that Scene (`SHOT 1.1:`, `SHOT 1.2:`, `SHOT 1.3:`) is one `6s–12s` renderable video clip (`<= 15s` hard ceiling) with **ONE dominant visual or emotional job** (`One Shot = One Job`) and an explicit `CONTINUITY:` mode:
+    - `CONTINUITY: establish` — First shot in a Scene (starts fresh on the Scene's Set / Master Blocking Plate; clean break from prior Scene).
+    - `CONTINUITY: cut_anchor` — New angle, close-up, or reverse shot inside the **same Scene** (pulls a sharp anchor frame from the previous shot to lock character positions relative to the set, lighting, and props while moving the camera).
+    - `CONTINUITY: continuous_start_frame` — Unbroken camera continuation from the previous shot's exact closing frame.
+- StoryCraft preserves up to **30 shots 1-to-1** without compressing (flat `SCENE 1:`..`SCENE N:` scripts remain supported and automatically group consecutive shots sharing the same set into Scenes).
+- Never write `18s–24s` blocks. Split long explanations or conversations into clean `8s–12s` shots.
+- Do **NOT** append pipe-delimited summary tables (`Scene 1 | 00:00 - 00:02 | ...`) at the bottom of the script — keep the file clean production copy.
 
 ### 4. Assign Exactly ONE `AUDIO MODE` Per Scene (3-Bus Discipline)
 Never mix on-screen character dialogue and off-screen narrator voiceover inside the same 10s scene. Assign each scene one clean role:

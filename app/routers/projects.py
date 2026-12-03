@@ -365,13 +365,19 @@ async def get_project_workspace(
             asset.get("visual_prompt", ""),
             has_style_reference_image=has_step2_ref,
         )
-    scenes_list = [attach_scene_audio_fit(sc) for sc in db.list_scenes(project_id)]
+    story_scenes_list = db.ensure_project_story_scenes(project_id)
+    raw_scenes = db.list_scenes(project_id)
+    scenes_list = [
+        attach_scene_audio_fit(sc, previous_scene=(raw_scenes[i - 1] if i > 0 else None))
+        for i, sc in enumerate(raw_scenes)
+    ]
     rules_list = db.list_rules(project_id=project_id)
     backups_list = db.list_backup_records(project_id=project_id)
     return {
         "project": project,
         "style_config": style_config,
         "assets": assets_list,
+        "story_scenes": story_scenes_list,
         "scenes": scenes_list,
         "rules": rules_list,
         "jobs": db.list_jobs(project_id, limit=25),

@@ -46,6 +46,7 @@ class FilmBackupManifest(BaseModel):
     label: str = Field(default="", max_length=160)
     project: dict[str, Any]
     assets: list[dict[str, Any]] = Field(default_factory=list)
+    story_scenes: list[dict[str, Any]] = Field(default_factory=list)
     scenes: list[dict[str, Any]] = Field(default_factory=list)
     rules: list[dict[str, Any]] = Field(default_factory=list)
     media_files: dict[str, BackupMediaEntry] = Field(default_factory=dict)
@@ -124,9 +125,12 @@ def _collect_project_media_ids(
             if cprof.get(k):
                 mids.add(str(cprof[k]))
     for s in scenes:
-        for k in ("tts_media_id", "video_media_id", "continuity_frame_media_id", "music_media_id"):
+        for k in ("tts_media_id", "video_media_id", "continuity_frame_media_id", "anchor_frame_media_id", "music_media_id"):
             if s.get(k):
                 mids.add(str(s[k]))
+    for ss in db.list_story_scenes(project["id"]) if project.get("id") else []:
+        if ss.get("master_plate_media_id"):
+            mids.add(str(ss["master_plate_media_id"]))
     return mids
 
 
@@ -150,6 +154,7 @@ def build_film_backup_zip_file(
         raise ValueError("Project not found.")
 
     assets = db.list_assets(project_id)
+    story_scenes = db.list_story_scenes(project_id)
     scenes = db.list_scenes(project_id)
     project_rules = [r for r in db.list_rules(project_id=project_id) if r.get("scope") == "project"]
     media_ids = _collect_project_media_ids(project, assets, scenes)
@@ -222,6 +227,7 @@ def build_film_backup_zip_file(
             "label": clean_label,
             "project": project,
             "assets": assets,
+            "story_scenes": story_scenes,
             "scenes": scenes,
             "rules": project_rules,
             "media_files": media_manifest,
@@ -562,6 +568,24 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
 
         # 4. Restore scenes with remapped asset & media IDs
         scene_id_map: dict[str, str] = {}
+        # 3b. Restore story_scenes (dramatic scene containers)
+        story_scene_id_map: dict[str, str] = {}
+        for ss_idx, ss in enumerate(manifest.story_scenes, start=1):
+            old_loc = str(ss.get("location_asset_id") or "")
+            new_loc = asset_id_map.get(old_loc) if old_loc else None
+            created_ss = db.create_story_scene(
+                project_id=new_pid,
+                scene_number=int(ss.get("scene_number") or ss_idx),
+                title=str(ss.get("title") or f"Scene {ss_idx}")[:160],
+                location_asset_id=new_loc,
+                blocking_notes=str(ss.get("blocking_notes") or "")[:1200],
+                lighting_state=str(ss.get("lighting_state") or "")[:400],
+                master_plate_media_id=_remap_mid(ss.get("master_plate_media_id")),
+            )
+            if ss.get("id"):
+                story_scene_id_map[str(ss["id"])] = created_ss["id"]
+
+        # 4. Restore shots (`scenes` table)
         for idx, sc in enumerate(manifest.scenes, start=1):
             remapped_aids = [
                 asset_id_map[str(aid)]
@@ -588,6 +612,10 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
             music_src_val = str(sc.get("music_source") or "film_score")
             if music_src_val not in ("film_score", "scene_cue", "none"):
                 music_src_val = "film_score"
+            cont_mode_val = str(sc.get("continuity_mode") or "auto")
+            if cont_mode_val not in ("auto", "establish", "cut_anchor", "continuous_start_frame", "independent"):
+                cont_mode_val = "auto"
+            old_ssid = str(sc.get("story_scene_id") or "")
             db.update_scene(
                 created_sc["id"],
                 narration_delivery=str(sc.get("narration_delivery") or "")[:280],
@@ -608,6 +636,11 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
                 music_offset_sec=float(sc.get("music_offset_sec") if sc.get("music_offset_sec") is not None else -1.0),
                 music_gain_db=float(sc.get("music_gain_db") or 0.0),
                 video_audio_gain_db=float(sc.get("video_audio_gain_db") or 0.0),
+                story_scene_id=story_scene_id_map.get(old_ssid) if old_ssid else None,
+                shot_index_in_scene=max(1, int(sc.get("shot_index_in_scene") or 1)),
+                continuity_mode=cont_mode_val,
+                anchor_frame_media_id=_remap_mid(sc.get("anchor_frame_media_id")),
+                anchor_timestamp_sec=sc.get("anchor_timestamp_sec"),
             )
 
         # 5. Restore project-scoped failure rules

@@ -4,7 +4,7 @@ PLAYBOOK:       microdrama_series (Serialized Microdrama / Cinematic Period Trag
 LOGLINE:        In candlelit Renaissance Verona, two young lovers defy an ancient family feud — only for one storm-lost letter to seal their fate.
 AUDIENCE:       Literature, drama & cinema audiences (Teens & Adults)
 ASPECT RATIO:   16:9
-RUNTIME:        2:00 (120 seconds — 13 Scenes, 7s–10s each)
+RUNTIME:        2:00 (120 seconds — 5 Scenes / 13 Shots, 7s–10s each)
 NARRATOR VOICE: Algenib (Deep, resonant, solemn Shakespearean baritone — Friar Laurence)
 VISUAL STYLE:   Sumptuous candlelit Italian Renaissance 35mm cinema with warm beeswax amber glow, cool silver-blue moonlight, carved limestone, velvet and raw silk textures, subtle film grain.
 TEMPORAL STYLE: Graceful unhurried 35mm dolly glides, poised eye-level push-ins, and reverent stopping holds in one continuous unbroken take.
@@ -28,113 +28,134 @@ ASSET ROSTER (Single-Perspective Assets)
   * Capulet Limestone Crypt — Gothic subterranean vaulted stone crypt lined with tallow candles framing a central carved stone bier, unoccupied.
 
 ================================================================================
-SCENE 1: FAIR VERONA  [00:00 - 00:08]  (8 sec)
+SCENE 1: VERONA PALAZZO BALLROOM  (INT. — NIGHT)
 ================================================================================
-AUDIO MODE: narration
-ASSETS:     Verona Palazzo Ballroom
-ON-SCREEN:  VERONA
-DELIVERY:   Deep, solemn, measured storytelling poise; warm pause before "yet love".
-NARRATION:  In fair Verona... <short pause> two proud houses nurse an ancient grudge. <breath> Yet love ignores every wall.
-VISUAL:     Start frame: Wide candlelit Verona Palazzo Ballroom glowing in warm beeswax amber. Action: Slow unhurried dolly-in across softly moving velvet-clad guests dancing beneath flickering golden chandeliers as warm dust motes drift through light beams. Ends on: Radiant golden ballroom archway.
-SOUND:      Warm hushed ballroom murmur, rustling silk hems, and soft flickering chandelier warmth.
+SET:      Verona Palazzo Ballroom
+LIGHTING: Warm beeswax amber candlelight beneath overhead golden chandeliers; drifting dust motes.
+BLOCKING: Romeo stands screen-left near a carved stone archway facing right; Juliet stands across the candlelit dance floor screen-right facing left; maintain strict 180-degree eyeline across Shots 1.1–1.3.
+
+  SHOT 1.1: FAIR VERONA  [00:00 - 00:08]  (8 sec)
+  CONTINUITY: establish
+  AUDIO MODE: narration
+  ASSETS:     Verona Palazzo Ballroom
+  ON-SCREEN:  VERONA
+  DELIVERY:   Deep, solemn, measured storytelling poise; warm pause before "yet love".
+  NARRATION:  In fair Verona... <short pause> two proud houses nurse an ancient grudge. <breath> Yet love ignores every wall.
+  VISUAL:     Start frame: Wide candlelit Verona Palazzo Ballroom glowing in warm beeswax amber. Action: Slow unhurried dolly-in across softly moving velvet-clad guests dancing beneath flickering golden chandeliers as warm dust motes drift through light beams. Ends on: Radiant golden ballroom archway.
+  SOUND:      Warm hushed ballroom murmur, rustling silk hems, and soft flickering chandelier crackle.
+
+  SHOT 1.2: ROMEO LOWERS THE MASK  [00:08 - 00:16]  (8 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: dialogue
+  ASSETS:     Verona Palazzo Ballroom, Romeo Montague, Gilded Falcon Mask
+  VISUAL:     Start frame: Slow dolly peering gently between softly blurred guests near the stone archway screen-left inside Verona Palazzo Ballroom. Action: Focus lands crisply on Romeo Montague as he lowers Gilded Falcon Mask slowly from his eyes, stops breathing for a heartbeat, and speaks in hushed breathless wonder looking screen-right: "Did my heart love till now? I never saw true beauty... till this night." Ends on: Romeo's transfixed gaze holding steady across the ballroom.
+  SOUND:      Quiet distant ballroom hum, gentle mask lowering rustle, and breathless sincere voice.
+
+  SHOT 1.3: JULIET'S REPLY  [00:16 - 00:25]  (9 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: dialogue
+  ASSETS:     Verona Palazzo Ballroom, Juliet Capulet
+  VISUAL:     Start frame: Reverse warm candlelit medium shot of Juliet Capulet screen-right inside Verona Palazzo Ballroom among soft golden bokeh. Action: Juliet turns smoothly in three-quarter profile toward screen-left, resting one hand lightly near her heart with a gentle curious smile as she answers softly: "You speak with sudden fire, stranger... tell me your name." Ends on: Luminous shared candlelit glance.
+  SOUND:      Soft warm candlelit hush and clear lyrical voice.
 
 ================================================================================
-SCENE 2: ROMEO LOWERS THE MASK  [00:08 - 00:16]  (8 sec)
+SCENE 2: VERONA BALCONY COURTYARD  (EXT. — NIGHT TO PRE-DAWN)
 ================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Verona Palazzo Ballroom, Romeo Montague, Gilded Falcon Mask
-VISUAL:     Start frame: Slow dolly peering gently between softly blurred guests inside Verona Palazzo Ballroom. Action: Focus lands crisply on Romeo Montague as he lowers Gilded Falcon Mask slowly from his eyes, stops breathing for a heartbeat, and speaks in hushed breathless wonder: "Did my heart love till now? I never saw true beauty... till this night." Ends on: Romeo's transfixed gaze holding steady across the room.
-SOUND:      Quiet distant ballroom hum, gentle mask lowering rustle, and breathless sincere voice.
+SET:      Verona Balcony Courtyard
+LIGHTING: Cool silver-blue moonlight across carved limestone, shifting gently toward pale pre-dawn blue by Shot 2.3.
+BLOCKING: Juliet leans over the upper ivy-draped marble balustrade screen-left looking down-right; Romeo stands on cobblestones below screen-right looking up-left; unbroken diagonal eyeline across Shots 2.1–2.3.
+
+  SHOT 2.1: THE MOONLIT BALCONY  [00:25 - 00:35]  (10 sec)
+  CONTINUITY: establish
+  AUDIO MODE: dialogue
+  ASSETS:     Verona Balcony Courtyard, Juliet Capulet
+  VISUAL:     Start frame: Moonlit cobblestones of Verona Balcony Courtyard, camera rising smoothly upward toward the marble second-floor balcony. Action: Silver moonlight catches climbing ivy and Juliet Capulet resting her hands on the carved balustrade screen-left, gazing wistfully toward the night sky: "Romeo, Romeo... why must our names divide what our hearts already know?" Ends on: Juliet's quiet silhouetted profile in silver moonlight.
+  SOUND:      Gentle night breeze through ivy leaves, distant courtyard crickets, and wistful voice.
+
+  SHOT 2.2: FROM THE COURTYARD  [00:35 - 00:45]  (10 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: dialogue
+  ASSETS:     Verona Balcony Courtyard, Romeo Montague, Juliet Capulet
+  VISUAL:     Start frame: Diagonal two-shot inside Verona Balcony Courtyard — Juliet leaning over the upper marble balustrade screen-left looking down-right; Romeo standing on cobblestones screen-right gazing straight up. Action: Slow steady push-in as Romeo speaks earnestly upward: "Call me but love... and I will shed my name tonight." Ends on: Locked unbroken diagonal eyeline between them.
+  SOUND:      Soft night breeze, faint gravel shift beneath boots, and earnest upward voice.
+
+  SHOT 2.3: THE SECRET VOW  [00:45 - 00:55]  (10 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: dialogue
+  ASSETS:     Verona Balcony Courtyard, Juliet Capulet, Romeo Montague
+  VISUAL:     Start frame: Gentle pre-dawn blue touching the marble arches of Verona Balcony Courtyard with Juliet screen-left above and Romeo screen-right below. Action: Juliet Capulet presses one palm firmly over her heart, looking down-right at Romeo Montague with quiet unshakable resolve: "Then swear by your own gracious self... and I am wholly yours." Ends on: Romeo bowing his head once in solemn devotion beneath pale dawn light.
+  SOUND:      Hushed pre-dawn courtyard stillness, soft breeze, and resolute luminous voice.
 
 ================================================================================
-SCENE 3: JULIET'S REPLY  [00:16 - 00:25]  (9 sec)
+SCENE 3: MONASTERY STONE CELL  (INT. — NIGHT)
 ================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Verona Palazzo Ballroom, Juliet Capulet
-VISUAL:     Start frame: Warm candlelit medium shot of Juliet Capulet inside Verona Palazzo Ballroom among soft golden bokeh. Action: Juliet turns smoothly in three-quarter profile, resting one hand lightly near her heart with a gentle curious smile as she answers softly: "You speak with sudden fire, stranger... tell me your name." Ends on: Luminous shared candlelit glance.
-SOUND:      Soft warm candlelit hush and clear lyrical voice.
+SET:      Monastery Stone Cell
+LIGHTING: Single warm flickering tallow candle centered on a worn oak table against dim stone walls.
+BLOCKING: Friar Laurence seated screen-left; Juliet Capulet seated screen-right across the rustic oak table; Cobalt Glass Phial rests center-table between them across Shots 3.1–3.2.
+
+  SHOT 3.1: THE SLEEPING DRAUGHT  [00:55 - 01:05]  (10 sec)
+  CONTINUITY: establish
+  AUDIO MODE: dialogue
+  ASSETS:     Monastery Stone Cell, Friar Laurence, Juliet Capulet, Cobalt Glass Phial
+  VISUAL:     Start frame: Candlelit medium shot across the oak table inside Monastery Stone Cell; Friar Laurence seated screen-left, Juliet Capulet seated screen-right. Action: Friar Laurence slides Cobalt Glass Phial gently across worn wood with a soft glass clink and speaks gravely: "Drink this tonight. For two days you will sleep as if still... and wake beside Romeo." Ends on: Luminous blue phial resting squarely between them.
+  SOUND:      Soft glass sliding across oak, quiet tallow candle crackle, and solemn deep voice.
+
+  SHOT 3.2: THE SEALED LETTER  [01:05 - 01:15]  (10 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: dialogue
+  ASSETS:     Monastery Stone Cell, Juliet Capulet, Friar Laurence, Cobalt Glass Phial, Crimson-Sealed Parchment Scroll
+  VISUAL:     Start frame: Closer medium two-shot across the exact same candlelit oak table inside Monastery Stone Cell; Friar screen-left, Juliet screen-right, Cobalt Glass Phial centered. Action: Juliet Capulet lifts Cobalt Glass Phial firmly: "Give it to me, Father. Fear shall not part us." Friar Laurence presses red wax onto Crimson-Sealed Parchment Scroll, nodding solemnly: "My courier rides at once with every word." Ends on: Fresh crimson wax seal gleaming in candlelight.
+  SOUND:      Crisp parchment fold, firm wax seal press, and steady quiet voices.
 
 ================================================================================
-SCENE 4: THE MOONLIT BALCONY  [00:25 - 00:35]  (10 sec)
+SCENE 4: STORMY MUDDY COUNTRY ROAD  (EXT. — NIGHT STORM)
 ================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Verona Balcony Courtyard, Juliet Capulet
-VISUAL:     Start frame: Moonlit cobblestones of Verona Balcony Courtyard, camera rising smoothly upward toward the marble second-floor balcony. Action: Silver moonlight catches climbing ivy and Juliet Capulet resting her hands on the carved balustrade, gazing wistfully toward the night sky: "Romeo, Romeo... why must our names divide what our hearts already know?" Ends on: Juliet's quiet silhouetted profile in silver moonlight.
-SOUND:      Gentle night breeze through ivy leaves, distant courtyard crickets, and wistful voice.
+SET:      Stormy Muddy Country Road
+LIGHTING: Cold blue-white lightning flashes slicing through torrential night rain along wind-bent cypress trees.
+BLOCKING: Mounted courier gallops left-to-right down the muddy dirt lane in Shot 4.1; Shot 4.2 drops low to the exact churned mud track where the sealed scroll lands.
+
+  SHOT 4.1: RIDING INTO THE STORM  [01:15 - 01:22]  (7 sec)
+  CONTINUITY: establish
+  AUDIO MODE: music_action
+  ASSETS:     Stormy Muddy Country Road
+  VISUAL:     Start frame: Violent night rain sweeping across Stormy Muddy Country Road under jagged blue-white lightning. Action: Fast steady lateral tracking shot moving left-to-right following a dark-cloaked mounted courier leaning low over a galloping horse as mud and rain spray upward through the storm. Ends on: Blinding lightning flash across drenched cypress trees.
+  SOUND:      Pounding hooves in wet mud, howling storm wind, driving rain, and rolling crack of thunder.
+
+  SHOT 4.2: THE LOST LETTER  [01:22 - 01:30]  (8 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: narration
+  ASSETS:     Stormy Muddy Country Road, Crimson-Sealed Parchment Scroll
+  DELIVERY:   Grave, sorrowful gravity — slow pause before "cruel rumor".
+  NARRATION:  The storm sealed the road. <short pause> My letter never arrived — <sigh> and cruel rumor reached him first.
+  VISUAL:     Start frame: Dramatic low-angle close-up on the exact rain-lashed muddy track of Stormy Muddy Country Road. Action: Dark horse hooves splash past left-to-right over Crimson-Sealed Parchment Scroll lying half-submerged in a churning puddle beneath cold blue lightning, rain hammering the melting red wax. Ends on: Abandoned scroll sinking quietly into muddy water.
+  SOUND:      Heavy rain drumming into puddles, receding hoofbeats, and fading distant thunder.
 
 ================================================================================
-SCENE 5: FROM THE COURTYARD  [00:35 - 00:45]  (10 sec)
+SCENE 5: CAPULET LIMESTONE CRYPT  (INT. — NIGHT TO DAWN)
 ================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Verona Balcony Courtyard, Romeo Montague, Juliet Capulet
-VISUAL:     Start frame: Diagonal two-shot inside Verona Balcony Courtyard — Juliet leaning over the upper marble balustrade screen-left looking down-right; Romeo standing on cobblestones screen-right gazing straight up. Action: Slow steady push-in as Romeo speaks earnestly upward: "Call me but love... and I will shed my name tonight." Ends on: Locked unbroken diagonal eyeline between them.
-SOUND:      Soft night breeze, faint gravel shift beneath boots, and earnest upward voice.
+SET:      Capulet Limestone Crypt
+LIGHTING: Warm rows of tallow candles framing the central carved stone bier, shifting to pale blue-gold dawn shafts in Shot 5.3.
+BLOCKING: Juliet rests peacefully centered on the carved stone bier facing upward; Cobalt Glass Phial lies beside her right hand; Romeo kneels on the near side of the bier screen-left across Shots 5.1–5.3.
 
-================================================================================
-SCENE 6: THE SECRET VOW  [00:45 - 00:55]  (10 sec)
-================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Verona Balcony Courtyard, Juliet Capulet, Romeo Montague
-VISUAL:     Start frame: Gentle pre-dawn blue touching the marble arches of Verona Balcony Courtyard. Action: Juliet Capulet presses one palm firmly over her heart, looking down at Romeo Montague with quiet unshakable resolve: "Then swear by your own gracious self... and I am wholly yours." Ends on: Romeo bowing his head once in solemn devotion beneath pale dawn light.
-SOUND:      Hushed pre-dawn courtyard stillness, soft breeze, and resolute luminous voice.
+  SHOT 5.1: ROMEO'S FAREWELL  [01:30 - 01:40]  (10 sec)
+  CONTINUITY: establish
+  AUDIO MODE: dialogue
+  ASSETS:     Capulet Limestone Crypt, Romeo Montague, Juliet Capulet, Cobalt Glass Phial
+  VISUAL:     Start frame: Slow high-angle crane descent into candlelit Capulet Limestone Crypt where Juliet Capulet sleeps peacefully on the carved stone bier, Cobalt Glass Phial resting beside her. Action: Romeo Montague kneels screen-left in quiet heartbroken grief, gently touching her still fingers, and whispers tearfully: "Eyes, look your last... arms, take your last embrace." He bows his forehead quietly against the cold stone beside her. Ends on: Still reverent candlelight framing them both.
+  SOUND:      Echoing cavernous stone stillness, soft candle flicker, and trembling heartbroken whisper.
 
-================================================================================
-SCENE 7: THE SLEEPING DRAUGHT  [00:55 - 01:05]  (10 sec)
-================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Monastery Stone Cell, Friar Laurence, Juliet Capulet, Cobalt Glass Phial
-VISUAL:     Start frame: Candlelit medium shot across the oak table inside Monastery Stone Cell; Friar Laurence seated left, Juliet Capulet seated right. Action: Friar Laurence slides Cobalt Glass Phial gently across worn wood with a soft glass clink and speaks gravely: "Drink this tonight. For two days you will sleep as if still... and wake beside Romeo." Ends on: Luminous blue phial resting squarely between them.
-SOUND:      Soft glass sliding across oak, quiet tallow candle crackle, and solemn deep voice.
+  SHOT 5.2: JULIET WAKES  [01:40 - 01:50]  (10 sec)
+  CONTINUITY: cut_anchor
+  AUDIO MODE: dialogue
+  ASSETS:     Capulet Limestone Crypt, Juliet Capulet, Romeo Montague
+  VISUAL:     Start frame: Intimate low-angle close-up on Juliet Capulet on the exact same candlelit stone bier inside Capulet Limestone Crypt, Romeo bowed motionless at her left side. Action: Her eyelids flutter open in a quiet shallow gasp; she rises slowly, sees Romeo's still hand beside her, and catches her breath, voice breaking softly: "Romeo?... No — stay with me... do not leave me in the dark." She gently rests her forehead against his silent hand in timeless mourning. Ends on: Two still figures bathed in flickering gold candlelight.
+  SOUND:      Hushed crypt air, fragile sharp intake of breath, and trembling grief-stricken whisper.
 
-================================================================================
-SCENE 8: THE SEALED LETTER  [01:05 - 01:15]  (10 sec)
-================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Monastery Stone Cell, Juliet Capulet, Friar Laurence, Cobalt Glass Phial, Crimson-Sealed Parchment Scroll
-VISUAL:     Start frame: Medium two-shot inside Monastery Stone Cell. Action: Juliet Capulet lifts Cobalt Glass Phial firmly: "Give it to me, Father. Fear shall not part us." Friar Laurence presses red wax onto Crimson-Sealed Parchment Scroll, nodding solemnly: "My courier rides at once with every word." Ends on: Fresh crimson wax seal gleaming in candlelight.
-SOUND:      Crisp parchment fold, firm wax seal press, and steady quiet voices.
-
-================================================================================
-SCENE 9: RIDING INTO THE STORM  [01:15 - 01:22]  (7 sec)
-================================================================================
-AUDIO MODE: music_action
-ASSETS:     Stormy Muddy Country Road
-VISUAL:     Start frame: Violent night rain sweeping across Stormy Muddy Country Road under jagged blue-white lightning. Action: Fast steady lateral tracking shot following a dark-cloaked mounted courier leaning low over a galloping horse as mud and rain spray upward through the storm. Ends on: Blinding lightning flash across drenched cypress trees.
-SOUND:      Pounding hooves in wet mud, howling storm wind, driving rain, and rolling crack of thunder.
-
-================================================================================
-SCENE 10: THE LOST LETTER  [01:22 - 01:30]  (8 sec)
-================================================================================
-AUDIO MODE: narration
-ASSETS:     Stormy Muddy Country Road, Crimson-Sealed Parchment Scroll
-DELIVERY:   Grave, sorrowful gravity — slow pause before "cruel rumor".
-NARRATION:  The storm sealed the road. <short pause> My letter never arrived — <sigh> and cruel rumor reached him first.
-VISUAL:     Start frame: Dramatic low-angle close-up on rain-lashed mud along Stormy Muddy Country Road. Action: Dark horse hooves splash past Crimson-Sealed Parchment Scroll lying half-submerged in a churning puddle beneath cold blue lightning, rain hammering the melting red wax. Ends on: Abandoned scroll sinking quietly into muddy water.
-SOUND:      Heavy rain drumming into puddles, receding hoofbeats, and fading distant thunder.
-
-================================================================================
-SCENE 11: ROMEO'S FAREWELL  [01:30 - 01:40]  (10 sec)
-================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Capulet Limestone Crypt, Romeo Montague, Juliet Capulet, Cobalt Glass Phial
-VISUAL:     Start frame: Slow high-angle crane descent into candlelit Capulet Limestone Crypt where Juliet Capulet sleeps peacefully on the carved stone bier, Cobalt Glass Phial resting beside her. Action: Romeo Montague kneels in quiet heartbroken grief, gently touching her still fingers, and whispers tearfully: "Eyes, look your last... arms, take your last embrace." He bows his forehead quietly against the cold stone beside her. Ends on: Still reverent candlelight framing them both.
-SOUND:      Echoing subterranean crypt silence, soft flickering tallow candles, and broken whispered voice.
-
-================================================================================
-SCENE 12: JULIET WAKES  [01:40 - 01:50]  (10 sec)
-================================================================================
-AUDIO MODE: dialogue
-ASSETS:     Capulet Limestone Crypt, Juliet Capulet, Romeo Montague
-VISUAL:     Start frame: Intimate gentle push-in inside Capulet Limestone Crypt. Action: Juliet Capulet's eyelids flutter slowly open on the stone bier; she sits up, catches sight of Romeo Montague motionless beside the stone, clutches his hand, and whispers with voice trembling: "Romeo?... No — stay with me... do not leave me in the dark." Ends on: Juliet bowing her head tearfully over his clasped hand.
-SOUND:      Hushed cavernous silence, trembling intake of breath, and fragile heartbroken whisper.
-
-================================================================================
-SCENE 13: GLOOMING PEACE  [01:50 - 02:00]  (10 sec)
-================================================================================
-AUDIO MODE: narration
-ASSETS:     Capulet Limestone Crypt, Juliet Capulet, Romeo Montague
-ON-SCREEN:  ROMEO & JULIET
-DELIVERY:   Solemn, tender, unhurried poetic finality with an unhurried breath before the closing phrase.
-NARRATION:  A glooming peace this morning brings. <long pause> In their sorrow — <breath> two rival houses laid their swords to rest.
-VISUAL:     Start frame: Wide solemn pull-back inside Capulet Limestone Crypt beneath towering Gothic stone arches. Action: Pale blue-gold dawn light shafts gently down through high lancet windows over fading candles, framing Juliet beside Romeo as the scene fades peacefully to dark obsidian. Ends on: Quiet glowing morning shaft dissolving to black.
-SOUND:      Distant soft morning breeze through high stone arches fading into stillness.
+  SHOT 5.3: GLOOMING PEACE  [01:50 - 02:00]  (10 sec)
+  CONTINUITY: continuous_start_frame
+  AUDIO MODE: narration
+  ASSETS:     Capulet Limestone Crypt
+  DELIVERY:   Deep, reverent, hushed elegy; unhurried weight on "never was a story".
+  NARRATION:  A glooming peace this morning brings. <long pause> For never was a story of more woe... <breath> than Juliet and her Romeo.
+  VISUAL:     Start frame: Continues directly from the two still figures bathed in candlelit Capulet Limestone Crypt. Action: Slow reverent camera pull-back and gentle rise through vaulted limestone arches as pale blue-gold dawn light shafts down through high stone windows, softly illuminating the quiet crypt as candles dim. Ends on: Peaceful dawn light dissolving gently to black.
+  SOUND:      Distant soft morning breeze echoing softly through high stone arches into reverent stillness.
