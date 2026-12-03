@@ -4246,10 +4246,65 @@ function buildAssetSceneUsageMap(scenes) {
   return usage;
 }
 
-function assetNeedsAttention(asset) {
+function assetHasGeneratedMedia(asset) {
+  if (!asset) return false;
+  if (asset.kind === "character") {
+    const cp = asset.character_profile && typeof asset.character_profile === "object" ? asset.character_profile : {};
+    return Boolean(cp.portrait_media_id || asset.media_id);
+  }
+  return Boolean(asset.media_id);
+}
+
+function assetHasFullMedia(asset) {
+  if (!asset) return false;
+  if (asset.kind === "character") {
+    const cp = asset.character_profile && typeof asset.character_profile === "object" ? asset.character_profile : {};
+    return Boolean((cp.portrait_media_id || asset.media_id) && cp.full_body_media_id);
+  }
+  return Boolean(asset.media_id);
+}
+
+function assetNeedsRestyle(asset) {
+  if (!asset || !assetHasGeneratedMedia(asset) || asset.approved) return false;
   const qaStatus = asset.qa_status || "pending";
-  const needsRestyle = qaStatus === "pending" && Boolean(asset.media_id) && !asset.approved;
-  return qaStatus === "fail" || qaStatus === "warn" || needsRestyle;
+  if (qaStatus === "pending") return true;
+  if (asset.kind === "character") {
+    const cp = asset.character_profile && typeof asset.character_profile === "object" ? asset.character_profile : {};
+    if (cp.full_body_media_id && (cp.full_body_qa_status || "pending") === "pending") return true;
+  }
+  return false;
+}
+
+function assetHasQaFlag(asset) {
+  if (!asset) return false;
+  const qaStatus = asset.qa_status || "pending";
+  if (qaStatus === "fail" || qaStatus === "warn") return true;
+  if (asset.kind === "character") {
+    const cp = asset.character_profile && typeof asset.character_profile === "object" ? asset.character_profile : {};
+    const fbQa = cp.full_body_media_id ? (cp.full_body_qa_status || "pending") : "pass";
+    if (fbQa === "fail" || fbQa === "warn") return true;
+  }
+  return false;
+}
+
+function assetIsReady(asset) {
+  if (!asset || !asset.approved || asset.qa_status !== "pass") return false;
+  if (asset.kind === "character") {
+    const cp = asset.character_profile && typeof asset.character_profile === "object" ? asset.character_profile : {};
+    if (cp.full_body_media_id && cp.full_body_qa_status && cp.full_body_qa_status !== "pass") {
+      return false;
+    }
+  }
+  return true;
+}
+
+function assetCanBeApproved(asset) {
+  if (!asset || asset.kind === "style_key") return false;
+  return assetHasGeneratedMedia(asset) && !assetIsReady(asset);
+}
+
+function assetNeedsAttention(asset) {
+  return assetHasQaFlag(asset) || assetNeedsRestyle(asset);
 }
 
 const MULTI_VIEW_SUFFIX_RE = /\s*\(([^)]{1,32})\)\s*$/;
@@ -4382,32 +4437,26 @@ function stage3EntryNeedsAttention(entry) {
 
 function stage3EntryIsReady(entry) {
   if (entry.type === "group") {
-    return entry.views.every((v) => v.qa_status === "pass" && Boolean(v.approved));
+    return entry.views.every(assetIsReady);
   }
-  return entry.asset.qa_status === "pass" && Boolean(entry.asset.approved);
+  return assetIsReady(entry.asset);
 }
 
 function buildStage3CastView() {
   const { project, assets, scenes } = state.workspace;
+  const canEdit = project.can_edit !== false;
   const styleCfg = state.workspace.style_config || project.style_config || {};
   const visual = styleCfg.visual || {};
   const allAssets = assets.filter((a) => a.kind !== "style_key");
   const sceneUsage = buildAssetSceneUsageMap(scenes);
 
-  const anyGenerated = allAssets.some((a) => Boolean(a.media_id));
-  const allGenerated =
-    allAssets.length > 0 &&
-    allAssets.every((a) => {
-      if (a.kind === "character") {
-        const cp = (a.character_profile && typeof a.character_profile === "object") ? a.character_profile : {};
-        return Boolean((cp.portrait_media_id || a.media_id) && cp.full_body_media_id);
-      }
-      return Boolean(a.media_id);
-    });
-  const readyCount = allAssets.filter((a) => a.qa_status === "pass" && Boolean(a.approved)).length;
-  const flaggedCount = allAssets.filter((a) => a.qa_status === "fail" || a.qa_status === "warn").length;
-  const restyleCount = allAssets.filter((a) => Boolean(a.media_id) && !a.approved && a.qa_status === "pending").length;
+  const anyGenerated = allAssets.some(assetHasGeneratedMedia);
+  const allGenerated = allAssets.length > 0 && allAssets.every(assetHasFullMedia);
+  const readyCount = allAssets.filter(assetIsReady).length;
+  const flaggedCount = allAssets.filter(assetHasQaFlag).length;
+  const restyleCount = allAssets.filter(assetNeedsRestyle).length;
   const attentionCount = allAssets.filter(assetNeedsAttention).length;
+  const approvableCount = allAssets.filter(assetCanBeApproved).length;
 
   const assetStatuses = allAssets.map((a) => getAssetMediaStatus(a));
   const runningAssetCount = assetStatuses.filter((s) => s.state === "running").length;
@@ -4458,10 +4507,33 @@ function buildStage3CastView() {
         type: "button",
         className: "btn btn-primary",
         text: "Continue →",
-        onClick: async () => {
-          await apiPost(`/api/projects/${project.id}/settings`, { status: "scenes" });
-          state.activeStage = "stage4";
-          await refreshWorkspace();
+        title:
+          approvableCount > 0 && canEdit
+            ? "Keep current Cast & Sets as-is, mark step done, and continue to Scenes"
+            : "Continue to Scenes",
+        onClick: async (e) => {
+          if (!canEdit) {
+            state.activeStage = "stage4";
+            renderAll();
+            return;
+          }
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          try {
+            const res = await apiPost(`/api/projects/${project.id}/assets/approve`, {
+              advance_to_scenes: true,
+            });
+            state.activeStage = "stage4";
+            await refreshWorkspace();
+            if (res && res.approved_count > 0) {
+              showToast(
+                `Kept ${res.approved_count} asset${res.approved_count === 1 ? "" : "s"} — Cast & Sets marked done.`
+              );
+            }
+          } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || "Could not complete Cast & Sets.", true);
+          }
         },
       })
     : el("button", {
@@ -4528,6 +4600,31 @@ function buildStage3CastView() {
     });
   }
 
+  const keepAllBtn =
+    approvableCount > 0 && canEdit && !isAssetBatchActive
+      ? el("button", {
+          type: "button",
+          className: "btn btn-teal btn-sm",
+          text: `✓ Keep All (${approvableCount})`,
+          title: "Approve all generated assets as-is without regenerating",
+          onClick: async (e) => {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            try {
+              const res = await apiPost(`/api/projects/${project.id}/assets/approve`, {
+                advance_to_scenes: false,
+              });
+              await refreshWorkspace();
+              const count = (res && res.approved_count) || approvableCount;
+              showToast(`Kept ${count} asset${count === 1 ? "" : "s"} — Cast & Sets ready.`);
+            } catch (err) {
+              btn.disabled = false;
+              showToast(err.message || "Could not approve assets.", true);
+            }
+          },
+        })
+      : null;
+
   const filterBar = el(
     "div",
     { className: "asset-toolbar" },
@@ -4556,7 +4653,7 @@ function buildStage3CastView() {
         );
       })
     ),
-    styleAnchorChip
+    el("div", { className: "asset-toolbar-right" }, keepAllBtn, styleAnchorChip)
   );
 
   // Build categorized sections
@@ -4729,6 +4826,7 @@ function buildStage3CastView() {
 }
 
 function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
+  const canEdit = !(state.workspace && state.workspace.project && state.workspace.project.can_edit === false);
   const qa = asset.qa_report || {};
   const qaStatus = asset.qa_status || "pending";
   const isCharacter = asset.kind === "character";
@@ -4737,6 +4835,8 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
   const portraitVer = isCharacter ? (cprof.portrait_version || asset.version || 1) : (asset.version || 1);
   const fullBodyMediaId = isCharacter ? (cprof.full_body_media_id || null) : null;
   const fullBodyVer = isCharacter ? (cprof.full_body_version || 1) : 1;
+  const fbQaStatus = isCharacter && fullBodyMediaId ? (cprof.full_body_qa_status || "pending") : "pass";
+  const fbQa = isCharacter && cprof.full_body_qa_report && typeof cprof.full_body_qa_report === "object" ? cprof.full_body_qa_report : {};
   const portraitPromptVal = isCharacter ? (cprof.portrait_prompt || asset.visual_prompt || "") : (asset.visual_prompt || "");
   const fullBodyPromptVal = isCharacter ? (cprof.full_body_prompt || "") : "";
   const actingStyleVal = isCharacter ? (cprof.acting_style || "") : "";
@@ -4757,11 +4857,11 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     ? "asset-card is-running"
     : isQueued
     ? "asset-card is-queued"
-    : assetStatus.state === "failed" || qaStatus === "fail"
+    : assetStatus.state === "failed" || qaStatus === "fail" || fbQaStatus === "fail"
     ? "asset-card qa-fail"
     : assetStatus.state === "action_needed"
     ? "asset-card is-action"
-    : qaStatus === "pass"
+    : assetIsReady(asset)
     ? "asset-card qa-pass"
     : "asset-card";
 
@@ -5100,7 +5200,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     }
   }
 
-  const needsRestyle = qaStatus === "pending" && Boolean(asset.media_id) && !asset.approved;
+  const needsRestyle = assetNeedsRestyle(asset);
   const bothCharImgs = isCharacter && Boolean(portraitMediaId && fullBodyMediaId);
   let badgeText = "";
   let badgeCls = "";
@@ -5116,10 +5216,10 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
   } else if (assetStatus.state === "failed") {
     badgeText = "! Failed";
     badgeCls = "badge badge-fail";
-  } else if (qaStatus === "fail") {
+  } else if (qaStatus === "fail" || fbQaStatus === "fail") {
     badgeText = "! Issue";
     badgeCls = "badge badge-fail";
-  } else if (qaStatus === "warn") {
+  } else if (qaStatus === "warn" || fbQaStatus === "warn") {
     badgeText = "! Review";
     badgeCls = "badge badge-warn";
   } else if (needsRestyle) {
@@ -5128,7 +5228,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
   } else if (isCharacter && portraitMediaId && !fullBodyMediaId) {
     badgeText = "1/2";
     badgeCls = "badge badge-action";
-  } else if (qaStatus === "pass") {
+  } else if (assetIsReady(asset)) {
     badgeText = "✓ Ready";
     badgeCls = "badge badge-pass";
   }
@@ -5325,22 +5425,94 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
               },
             })
           : null,
-        el("button", {
-          type: "button",
-          className: "btn btn-ghost btn-sm",
-          disabled: isBusy,
-          text: "✓ Keep Anyway",
-          onClick: async () => {
-            try {
-              await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, { approved: true });
-              await refreshWorkspace();
-              showToast(`Approved ${asset.name}.`);
-            } catch (err) {
-              showToast(err.message || `Could not approve ${asset.name}.`, true);
-            }
-          },
-        })
+        canEdit
+          ? el("button", {
+              type: "button",
+              className: "btn btn-ghost btn-sm",
+              disabled: isBusy,
+              text: "✓ Keep Anyway",
+              onClick: async () => {
+                try {
+                  await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, { approved: true });
+                  await refreshWorkspace();
+                  showToast(`Approved ${asset.name}.`);
+                } catch (err) {
+                  showToast(err.message || `Could not approve ${asset.name}.`, true);
+                }
+              },
+            })
+          : null
       )
+    );
+  } else if (isCharacter && (fbQaStatus === "fail" || fbQaStatus === "warn") && fbQa.summary) {
+    qaAlert = el(
+      "div",
+      { className: "qa-alert" },
+      el("div", { text: `[Full Body] ${fbQa.summary}` }),
+      el(
+        "div",
+        { className: "btn-row" },
+        fbQa.suggested_prompt_patch
+          ? el("button", {
+              type: "button",
+              className: "btn btn-primary btn-sm",
+              disabled: isBusy,
+              text: isGenerating ? "Fixing…" : isQueued ? "Queued…" : "Fix Full Body",
+              onClick: () =>
+                triggerGenerateCharacterPersona({
+                  mode: "full_body",
+                  full_body_prompt: fbQa.suggested_prompt_patch,
+                }),
+            })
+          : null,
+        canEdit
+          ? el("button", {
+              type: "button",
+              className: "btn btn-ghost btn-sm",
+              disabled: isBusy,
+              text: "✓ Keep Anyway",
+              onClick: async () => {
+                try {
+                  await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, { approved: true });
+                  await refreshWorkspace();
+                  showToast(`Approved ${asset.name}.`);
+                } catch (err) {
+                  showToast(err.message || `Could not approve ${asset.name}.`, true);
+                }
+              },
+            })
+          : null
+      )
+    );
+  } else if (assetCanBeApproved(asset)) {
+    qaAlert = el(
+      "div",
+      { className: "restyle-review-bar" },
+      el("span", {
+        className: "restyle-review-text",
+        text: needsRestyle ? "Style updated" : "Ready to review",
+      }),
+      canEdit
+        ? el("button", {
+            type: "button",
+            className: "btn btn-teal btn-xs",
+            disabled: isBusy,
+            text: "✓ Keep",
+            title: `Keep current ${asset.name} without regenerating`,
+            onClick: async (e) => {
+              const btn = e.currentTarget;
+              btn.disabled = true;
+              try {
+                await apiPost(`/api/projects/${projectId}/assets/${asset.id}/update`, { approved: true });
+                await refreshWorkspace();
+                showToast(`Kept ${asset.name}.`);
+              } catch (err) {
+                btn.disabled = false;
+                showToast(err.message || `Could not approve ${asset.name}.`, true);
+              }
+            },
+          })
+        : null
     );
   }
 
@@ -5646,6 +5818,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
 }
 
 function buildGroupedMultiViewAssetCard(projectId, groupEntry, sceneUsage) {
+  const canEdit = !(state.workspace && state.workspace.project && state.workspace.project.can_edit === false);
   const views = groupEntry.views || [];
   const groupName = groupEntry.groupName || (views[0] && views[0].name) || "Multi-View Asset";
   const viewStatuses = views.map((v) => getAssetMediaStatus(v));
@@ -5656,9 +5829,9 @@ function buildGroupedMultiViewAssetCard(projectId, groupEntry, sceneUsage) {
   const anyFailed = viewStatuses.some((s) => s.state === "failed");
   const anyQaFail = views.some((v) => v.qa_status === "fail");
   const anyQaWarn = views.some((v) => v.qa_status === "warn");
-  const anyRestyle = views.some((v) => v.qa_status === "pending" && Boolean(v.media_id) && !v.approved);
+  const anyRestyle = views.some(assetNeedsRestyle);
   const generatedCount = views.filter((v) => Boolean(v.media_id)).length;
-  const readyCount = views.filter((v) => v.qa_status === "pass" && Boolean(v.approved)).length;
+  const readyCount = views.filter(assetIsReady).length;
   const allReady = views.length > 0 && readyCount === views.length;
   const allGenerated = views.length > 0 && generatedCount === views.length;
 
@@ -5895,21 +6068,23 @@ function buildGroupedMultiViewAssetCard(projectId, groupEntry, sceneUsage) {
                   onClick: () => triggerSingleViewGenerate(view, { use_qa_patch: true }),
                 })
               : null,
-            el("button", {
-              type: "button",
-              className: "btn btn-ghost btn-sm",
-              disabled: vBusy,
-              text: "✓ Keep Anyway",
-              onClick: async () => {
-                try {
-                  await apiPost(`/api/projects/${projectId}/assets/${view.id}/update`, { approved: true });
-                  await refreshWorkspace();
-                  showToast(`Approved ${groupName} (${vLabel}).`);
-                } catch (err) {
-                  showToast(err.message || "Could not approve view.", true);
-                }
-              },
-            })
+            canEdit
+              ? el("button", {
+                  type: "button",
+                  className: "btn btn-ghost btn-sm",
+                  disabled: vBusy,
+                  text: "✓ Keep Anyway",
+                  onClick: async () => {
+                    try {
+                      await apiPost(`/api/projects/${projectId}/assets/${view.id}/update`, { approved: true });
+                      await refreshWorkspace();
+                      showToast(`Approved ${groupName} (${vLabel}).`);
+                    } catch (err) {
+                      showToast(err.message || "Could not approve view.", true);
+                    }
+                  },
+                })
+              : null
           )
         )
       );
@@ -5965,6 +6140,48 @@ function buildGroupedMultiViewAssetCard(projectId, groupEntry, sceneUsage) {
   });
 
   for (const inp of uploadInputs) thumbGrid.appendChild(inp);
+
+  const unalertedApprovableViews = views.filter(
+    (v) =>
+      assetCanBeApproved(v) &&
+      !((v.qa_status === "fail" || v.qa_status === "warn") && v.qa_report && v.qa_report.summary)
+  );
+  if (unalertedApprovableViews.length > 0) {
+    qaAlerts.push(
+      el(
+        "div",
+        { className: "restyle-review-bar" },
+        el("span", {
+          className: "restyle-review-text",
+          text: anyRestyle ? "Style updated" : "Ready to review",
+        }),
+        canEdit
+          ? el("button", {
+              type: "button",
+              className: "btn btn-teal btn-xs",
+              disabled: anyBusy,
+              text: unalertedApprovableViews.length > 1 ? "✓ Keep Views" : "✓ Keep",
+              title: `Keep current ${groupName} without regenerating`,
+              onClick: async (e) => {
+                const btn = e.currentTarget;
+                btn.disabled = true;
+                try {
+                  await apiPost(`/api/projects/${projectId}/assets/approve`, {
+                    asset_ids: unalertedApprovableViews.map((v) => v.id),
+                    advance_to_scenes: false,
+                  });
+                  await refreshWorkspace();
+                  showToast(`Kept ${groupName}.`);
+                } catch (err) {
+                  btn.disabled = false;
+                  showToast(err.message || `Could not approve ${groupName}.`, true);
+                }
+              },
+            })
+          : null
+      )
+    );
+  }
 
   const sortedScenes = Array.from(combinedSceneNums).sort((a, b) => a - b);
   const sceneLabel =

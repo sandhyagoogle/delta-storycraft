@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 
 from app.config import MAX_UPLOAD_BYTES
 from app.db import db
 from app.models import (
+    ApproveAssetsRequest,
     CreateAssetRequest,
     GenerateAllAssetsRequest,
     GenerateAssetGroupRequest,
@@ -22,6 +23,7 @@ from app.models import (
 )
 from app.security import (
     SessionRecord,
+    annotate_project_for_session,
     rate_limiter,
     require_authenticated_session,
     require_project_write,
@@ -85,6 +87,85 @@ async def add_asset(
         character_profile=char_profile,
     )
     return {"asset": asset}
+
+
+@router.post("/approve")
+async def approve_generated_assets(
+    project_id: str,
+    request: Request,
+    body: Optional[ApproveAssetsRequest] = None,
+    session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Approve existing generated Cast & Sets assets as-is (without regenerating) and optionally advance to Scenes."""
+    validate_uuid(project_id, "project_id")
+    rate_limiter.check(request.client.host if request.client else "local", "write", 60)
+    project = db.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    req = body or ApproveAssetsRequest()
+    candidates: list[dict[str, Any]] = []
+    if req.asset_ids is not None:
+        seen: set[str] = set()
+        for raw_id in req.asset_ids:
+            validate_uuid(raw_id, "asset_id")
+            if raw_id in seen:
+                continue
+            seen.add(raw_id)
+            row = db.get_asset(raw_id)
+            if not row or row["project_id"] != project_id or row["kind"] == "style_key":
+                raise HTTPException(status_code=404, detail="Asset not found in project.")
+            candidates.append(row)
+    else:
+        candidates = [a for a in db.list_assets(project_id) if a["kind"] != "style_key"]
+
+    approved_ids: list[str] = []
+    for asset in candidates:
+        profile: Optional[dict[str, Any]] = None
+        if asset["kind"] == "character":
+            profile = ensure_character_profile(asset, project)
+            has_media = bool(profile.get("portrait_media_id") or asset.get("media_id"))
+        else:
+            has_media = bool(asset.get("media_id"))
+        if not has_media:
+            continue
+
+        fb_needs_pass = bool(
+            profile is not None
+            and profile.get("full_body_media_id")
+            and profile.get("full_body_qa_status") != "pass"
+        )
+        needs_update = (
+            not bool(asset.get("approved"))
+            or asset.get("qa_status") != "pass"
+            or fb_needs_pass
+        )
+        if not needs_update:
+            continue
+
+        upd_kwargs: dict[str, Any] = {
+            "approved": 1,
+            "qa_status": "pass",
+        }
+        if profile is not None:
+            if profile.get("full_body_media_id"):
+                profile["full_body_qa_status"] = "pass"
+            upd_kwargs["character_profile_json"] = json.dumps(profile)
+        db.update_asset(asset["id"], **upd_kwargs)
+        approved_ids.append(asset["id"])
+
+    if req.advance_to_scenes and project.get("status") in ("intake", "blueprint", "style_key", "assets"):
+        project = db.update_project_fields(project_id, status="scenes") or project
+
+    if approved_ids:
+        for sc in db.list_scenes(project_id):
+            recompile_scene(project_id, sc["id"])
+
+    return {
+        "approved_count": len(approved_ids),
+        "approved_ids": approved_ids,
+        "project": annotate_project_for_session(project, session),
+    }
 
 
 @router.post("/{asset_id}/update")

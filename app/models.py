@@ -199,6 +199,11 @@ class GenerateAllAssetsRequest(BaseModel):
     image_quality: Literal["fast", "pro"] = "pro"
 
 
+class ApproveAssetsRequest(BaseModel):
+    asset_ids: Optional[list[str]] = Field(default=None, max_length=200)
+    advance_to_scenes: bool = False
+
+
 class CreateAssetRequest(BaseModel):
     kind: Literal["character", "prop", "location"]
     name: str = Field(..., min_length=1, max_length=120)

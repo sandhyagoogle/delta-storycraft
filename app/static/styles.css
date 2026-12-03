@@ -1760,6 +1760,13 @@ html, body {
   margin-bottom: 0;
 }
 
+.asset-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .style-anchor-chip {
   display: inline-flex;
   align-items: center;
@@ -2107,6 +2114,23 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.restyle-review-bar {
+  background: rgba(239, 182, 82, 0.1);
+  border: 1px solid rgba(239, 182, 82, 0.32);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.restyle-review-text {
+  font-size: 12px;
+  color: #f6cf7f;
+  font-weight: 500;
 }
 
 /* ==================== STAGE 4: MASTER-DETAIL SCENE DIRECTOR ==================== */

@@ -557,3 +557,166 @@ def test_concurrent_music_and_temporal_generation_never_clobbers(isolated_studio
             "Music media_id missing after concurrent generation!"
         )
 
+
+def test_approve_restyle_assets_on_continue_and_subset_approval(isolated_studio: Path):
+    """Verify assets marked for restyle can be kept without regenerating and Continue marks Step 3 done."""
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": "Deep-sea technicians repair a glowing fiber optic cable on the ocean floor.",
+                "skip_intake_questions": True,
+                "target_duration_sec": 30,
+            },
+        ).json()["project"]
+        pid = proj["id"]
+        assert client.post(f"/api/projects/{pid}/blueprint", headers=headers, json={"answers": {}}).status_code == 200
+
+        # Create a second project to verify cross-project asset_id isolation
+        other_proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={"premise": "A clockmaker builds an astrolabe.", "skip_intake_questions": True},
+        ).json()["project"]
+        assert (
+            client.post(f"/api/projects/{other_proj['id']}/blueprint", headers=headers, json={"answers": {}}).status_code
+            == 200
+        )
+        other_ws = client.get(f"/api/projects/{other_proj['id']}").json()
+        other_asset_id = next(a["id"] for a in other_ws["assets"] if a["kind"] != "style_key")
+
+        # Generate all initial cast & sets assets in mock mode
+        r_gen = client.post(f"/api/projects/{pid}/assets/generate-all", headers=headers, json={})
+        assert r_gen.status_code == 200
+        batch_job_id = r_gen.json()["job"]["id"]
+        _wait_for(
+            lambda: (
+                next((j for j in db_module.db.list_jobs(pid) if j["id"] == batch_job_id), {}).get("status")
+                == "completed"
+            )
+        )
+        assert all(
+            bool(a.get("media_id"))
+            for a in db_module.db.list_assets(pid)
+            if a["kind"] != "style_key"
+        )
+
+        # In mock mode, prop v1 intentionally fails Vision QA — verify approve-all can approve QA-flagged assets as-is
+        r_keep_qa = client.post(
+            f"/api/projects/{pid}/assets/approve",
+            headers=headers,
+            json={"advance_to_scenes": False},
+        )
+        assert r_keep_qa.status_code == 200
+        assert all(
+            a["approved"] is True and a["qa_status"] == "pass"
+            for a in db_module.db.list_assets(pid)
+            if a["kind"] != "style_key"
+        )
+
+        # Add one ungenerated prop (no media_id) to ensure approve-all never approves empty assets
+        ungenerated = client.post(
+            f"/api/projects/{pid}/assets",
+            headers=headers,
+            json={
+                "kind": "prop",
+                "name": "Spare Optical Splice Kit",
+                "description": "Compact waterproof splice case.",
+                "visual_prompt": "Compact waterproof fiber optic splice case on dark slate.",
+            },
+        ).json()["asset"]
+
+        # Changing Step 2 Visual Style prompt marks all generated Cast & Sets for restyle
+        r_vis = client.post(
+            f"/api/projects/{pid}/styles/update",
+            headers=headers,
+            json={"visual_prompt": "Bioluminescent deep-sea cyan rim light on matte basalt", "lock_styles": True},
+        )
+        assert r_vis.status_code == 200
+
+        ws_restyle = client.get(f"/api/projects/{pid}").json()
+        style_key_id = next(a["id"] for a in ws_restyle["assets"] if a["kind"] == "style_key")
+        generated_assets = [
+            a for a in ws_restyle["assets"] if a["kind"] != "style_key" and a["id"] != ungenerated["id"]
+        ]
+        assert len(generated_assets) >= 2
+        assert all(not a["approved"] and a["qa_status"] == "pending" for a in generated_assets)
+        char_assets = [a for a in generated_assets if a["kind"] == "character"]
+        for ch in char_assets:
+            assert ch["character_profile"]["full_body_qa_status"] == "pending"
+
+        # Security checks: missing CSRF -> 403; style_key -> 404; cross-project asset_id -> 404
+        assert client.post(f"/api/projects/{pid}/assets/approve", json={}).status_code == 403
+        assert (
+            client.post(
+                f"/api/projects/{pid}/assets/approve",
+                headers=headers,
+                json={"asset_ids": [style_key_id]},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                f"/api/projects/{pid}/assets/approve",
+                headers=headers,
+                json={"asset_ids": [other_asset_id]},
+            ).status_code
+            == 404
+        )
+
+        # Subset approval (e.g. keeping a single card or grouped views) approves only the requested asset
+        first_id = generated_assets[0]["id"]
+        r_one = client.post(
+            f"/api/projects/{pid}/assets/approve",
+            headers=headers,
+            json={"asset_ids": [first_id], "advance_to_scenes": False},
+        )
+        assert r_one.status_code == 200
+        one_data = r_one.json()
+        assert one_data["approved_count"] == 1
+        assert one_data["approved_ids"] == [first_id]
+        assert "owner_email" not in one_data["project"]
+        assert db_module.db.get_asset(first_id)["approved"] is True
+        assert db_module.db.get_asset(first_id)["qa_status"] == "pass"
+        assert db_module.db.get_asset(generated_assets[1]["id"])["approved"] is False
+
+        # Clicking Continue -> approves all remaining generated assets and advances status to "scenes"
+        db_module.db.update_project_fields(pid, status="assets")
+        r_cont = client.post(
+            f"/api/projects/{pid}/assets/approve",
+            headers=headers,
+            json={"advance_to_scenes": True},
+        )
+        assert r_cont.status_code == 200
+        cont_data = r_cont.json()
+        assert cont_data["approved_count"] == len(generated_assets) - 1
+        assert cont_data["project"]["status"] == "scenes"
+        assert "owner_email" not in cont_data["project"]
+
+        ws_after = client.get(f"/api/projects/{pid}").json()
+        by_id = {a["id"]: a for a in ws_after["assets"]}
+        for a in generated_assets:
+            assert by_id[a["id"]]["approved"] is True
+            assert by_id[a["id"]]["qa_status"] == "pass"
+            if a["kind"] == "character":
+                assert by_id[a["id"]]["character_profile"]["full_body_qa_status"] == "pass"
+        # Ungenerated asset must NOT be falsely approved
+        assert by_id[ungenerated["id"]]["approved"] is False
+        assert by_id[ungenerated["id"]]["qa_status"] == "pending"
+
+        # Calling Continue -> when film is already assembled must NOT downgrade status back to "scenes"
+        db_module.db.update_project_fields(pid, status="assembled")
+        r_asm = client.post(
+            f"/api/projects/{pid}/assets/approve",
+            headers=headers,
+            json={"advance_to_scenes": True},
+        )
+        assert r_asm.status_code == 200
+        assert r_asm.json()["approved_count"] == 0
+        assert r_asm.json()["project"]["status"] == "assembled"
+
+
