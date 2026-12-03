@@ -6,7 +6,8 @@ import io
 import json
 import logging
 import os
-from typing import Any, Literal, Optional
+import threading
+from typing import Any, Callable, Literal, Optional
 
 import av
 from fastapi import HTTPException
@@ -47,6 +48,19 @@ from app.services.skill_registry import (
 from app.services.storage import get_media_storage
 
 logger = logging.getLogger("storycraft.style_studio")
+
+_STYLE_CONFIG_LOCKS_GUARD = threading.Lock()
+_STYLE_CONFIG_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _project_style_lock(project_id: str) -> threading.Lock:
+    """Return a per-project re-entrant lock protecting style_config_json read-modify-write commits."""
+    with _STYLE_CONFIG_LOCKS_GUARD:
+        lock = _STYLE_CONFIG_LOCKS.get(project_id)
+        if lock is None:
+            lock = threading.Lock()
+            _STYLE_CONFIG_LOCKS[project_id] = lock
+        return lock
 
 DEFAULT_VISUAL_PROMPT = (
     "Handcrafted storybook visual style with rich tactile materials, warm key lighting, "
@@ -260,6 +274,7 @@ def _persist_style_config(
     cfg: dict[str, Any],
     *,
     advance_to_assets: bool = False,
+    guide_updates: Optional[dict[str, Any]] = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Persist style_config onto projects, sync style_guide fields, and keep style_key asset synchronized."""
     project = db.get_project(project_id)
@@ -274,6 +289,8 @@ def _persist_style_config(
     locked = bool(cfg.get("locked", False))
 
     guide = dict(project.get("style_guide") or {})
+    if guide_updates:
+        guide.update(guide_updates)
     if visual.get("prompt"):
         guide["style_key_prompt"] = visual["prompt"]
         if visual.get("source_type") == "prompt" or not guide.get("visual_style"):
@@ -328,6 +345,30 @@ def _persist_style_config(
     return updated_project, get_normalized_style_config(updated_project)
 
 
+def _update_style_config_atomic(
+    project_id: str,
+    mutator: Callable[[dict[str, Any], dict[str, Any]], Optional[dict[str, Any]]],
+    *,
+    advance_to_assets: bool = False,
+    style_asset: Optional[dict[str, Any]] = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Re-read the latest project & style_config under a per-project lock, apply a pillar-scoped
+    mutation, and persist atomically so concurrent Visual/Motion/Audio/Music jobs never clobber
+    each other's media or prompts."""
+    with _project_style_lock(project_id):
+        fresh_project = db.get_project(project_id)
+        if not fresh_project:
+            raise ValueError("Project not found.")
+        fresh_cfg = get_normalized_style_config(fresh_project, style_asset=style_asset)
+        guide_updates = mutator(fresh_cfg, fresh_project)
+        return _persist_style_config(
+            project_id,
+            fresh_cfg,
+            advance_to_assets=advance_to_assets,
+            guide_updates=guide_updates if isinstance(guide_updates, dict) else None,
+        )
+
+
 def sync_style_key_asset_to_config(
     project_id: str,
     style_asset: dict[str, Any],
@@ -335,29 +376,27 @@ def sync_style_key_asset_to_config(
     source_type: Optional[Literal["prompt", "image", "video"]] = None,
 ) -> dict[str, Any]:
     """Keep project.style_config synced whenever legacy /assets/{style_key_id}/* routes modify style_key."""
-    project = db.get_project(project_id)
-    if not project:
-        raise ValueError("Project not found.")
-    cfg = get_normalized_style_config(project, style_asset=style_asset)
-    visual = cfg["visual"]
-    prev_kf = visual.get("keyframe_media_id")
+    prev_kf_box: list[Optional[str]] = [None]
 
-    if source_type in ("prompt", "image", "video"):
-        visual["source_type"] = source_type
-    if style_asset.get("visual_prompt"):
-        visual["prompt"] = style_asset["visual_prompt"].strip()
-    if style_asset.get("media_id"):
-        visual["media_id"] = style_asset["media_id"]
-        visual["media_kind"] = "image"
-        visual["keyframe_media_id"] = style_asset["media_id"]
-    visual["version"] = int(style_asset.get("version") or visual.get("version") or 0)
-    visual["approved"] = bool(style_asset.get("approved"))
-    if visual["approved"]:
-        cfg["locked"] = True
-        cfg["temporal"]["approved"] = True
+    def _apply(cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+        visual = cfg["visual"]
+        prev_kf_box[0] = visual.get("keyframe_media_id")
+        if source_type in ("prompt", "image", "video"):
+            visual["source_type"] = source_type
+        if style_asset.get("visual_prompt"):
+            visual["prompt"] = style_asset["visual_prompt"].strip()
+        if style_asset.get("media_id"):
+            visual["media_id"] = style_asset["media_id"]
+            visual["media_kind"] = "image"
+            visual["keyframe_media_id"] = style_asset["media_id"]
+        visual["version"] = int(style_asset.get("version") or visual.get("version") or 0)
+        visual["approved"] = bool(style_asset.get("approved"))
+        if visual["approved"]:
+            cfg["locked"] = True
+            cfg["temporal"]["approved"] = True
 
-    _, normalized = _persist_style_config(project_id, cfg)
-    if style_asset.get("media_id") and style_asset["media_id"] != prev_kf:
+    _, normalized = _update_style_config_atomic(project_id, _apply, style_asset=style_asset)
+    if style_asset.get("media_id") and style_asset["media_id"] != prev_kf_box[0]:
         _mark_cast_assets_for_restyle(project_id)
     return normalized
 
@@ -385,111 +424,113 @@ def update_project_styles(
     """Update Visual, Temporal, Audio, and/or Music style prompts, voice, references, or lock styles."""
     from app.services.scene_studio import _invalidate_stale_final_cut, recompile_scene
 
-    project = db.get_project(project_id)
-    if not project:
-        raise ValueError("Project not found.")
-    cfg = get_normalized_style_config(project)
-    prev_visual_prompt = (cfg["visual"].get("prompt") or "").strip()
-    visual_changed = clear_visual_media or (
-        visual_prompt is not None
-        and bool(visual_prompt.strip())
-        and visual_prompt.strip() != prev_visual_prompt
-    )
+    state_flags = {"visual_changed": False, "music_mix_changed": False}
+    advance = lock_styles is True
 
-    if visual_prompt is not None and visual_prompt.strip():
-        cfg["visual"]["prompt"] = visual_prompt.strip()
-    if temporal_prompt is not None and temporal_prompt.strip():
-        cfg["temporal"]["prompt"] = temporal_prompt.strip()
-        cfg["temporal"]["compiled_prompt"] = compile_temporal_style_video_prompt(
-            cfg["temporal"]["prompt"],
-            duration_sec=int(cfg["temporal"].get("duration_sec") or 4),
-            has_visual_reference_image=bool(cfg["visual"].get("keyframe_media_id")),
-            visual_prompt=(cfg["visual"].get("prompt") or "") if cfg["visual"].get("source_type") == "prompt" else "",
-            audio_prompt=(cfg.get("audio") or {}).get("soundscape_hint") or (project.get("style_guide") or {}).get("audio_style") or "",
+    def _apply(cfg: dict[str, Any], project: dict[str, Any]) -> None:
+        prev_visual_prompt = (cfg["visual"].get("prompt") or "").strip()
+        state_flags["visual_changed"] = clear_visual_media or (
+            visual_prompt is not None
+            and bool(visual_prompt.strip())
+            and visual_prompt.strip() != prev_visual_prompt
         )
-    if audio_prompt is not None and audio_prompt.strip():
-        cfg["audio"]["prompt"] = audio_prompt.strip()
-    if narrator_voice is not None and narrator_voice.strip():
-        cfg["audio"]["voice"] = narrator_voice.strip()
-    if narration_mode in ("separate_tts", "native_omni"):
-        cfg["audio"]["narration_mode"] = narration_mode
 
-    if clear_visual_media:
-        cfg["visual"]["source_type"] = "prompt"
-        cfg["visual"]["media_id"] = None
-        cfg["visual"]["media_kind"] = None
-        cfg["visual"]["keyframe_media_id"] = None
-        cfg["visual"]["analysis"] = None
-        if cfg["temporal"].get("shared_with_visual"):
-            cfg["temporal"]["shared_with_visual"] = False
-        cfg["locked"] = False
-        cfg["visual"]["approved"] = False
-
-    if clear_temporal_media:
-        cfg["temporal"]["source_type"] = "prompt"
-        cfg["temporal"]["media_id"] = None
-        cfg["temporal"]["media_kind"] = None
-        cfg["temporal"]["use_video_reference"] = False
-        cfg["temporal"]["shared_with_visual"] = False
-        cfg["temporal"]["duration_sec"] = None
-        cfg["temporal"]["analysis"] = None
-
-    if clear_audio_media:
-        cfg["audio"]["source_type"] = "prompt"
-        cfg["audio"]["media_id"] = None
-        cfg["audio"]["duration_sec"] = None
-
-    music_mix_changed = False
-    if music_enabled is not None:
-        if bool(music_enabled) != bool(cfg["music"].get("enabled", True)):
-            music_mix_changed = True
-        cfg["music"]["enabled"] = bool(music_enabled)
-    if music_prompt is not None and music_prompt.strip():
-        cfg["music"]["prompt"] = music_prompt.strip()
-    if music_instrumental is not None:
-        cfg["music"]["instrumental"] = bool(music_instrumental)
-    if music_model_tier in ("pro", "clip"):
-        cfg["music"]["model_tier"] = music_model_tier
-    if music_use_style_key_ref is not None:
-        cfg["music"]["use_style_key_ref"] = bool(music_use_style_key_ref)
-    if clear_music_media:
-        cfg["music"]["source_type"] = "prompt"
-        cfg["music"]["media_id"] = None
-        cfg["music"]["duration_sec"] = None
-        cfg["music"]["lyrics_or_structure"] = ""
-        music_mix_changed = True
-
-    if music_mix_changed:
-        _invalidate_stale_final_cut(project_id)
-
-    if temporal_use_visual_video is True:
-        if cfg["visual"].get("source_type") != "video" or not cfg["visual"].get("media_id"):
-            raise HTTPException(
-                status_code=400,
-                detail="Upload a Visual Style reference video first before sharing it with Temporal Style.",
+        if visual_prompt is not None and visual_prompt.strip():
+            cfg["visual"]["prompt"] = visual_prompt.strip()
+        if temporal_prompt is not None and temporal_prompt.strip():
+            cfg["temporal"]["prompt"] = temporal_prompt.strip()
+            cfg["temporal"]["compiled_prompt"] = compile_temporal_style_video_prompt(
+                cfg["temporal"]["prompt"],
+                duration_sec=int(cfg["temporal"].get("duration_sec") or 4),
+                has_visual_reference_image=bool(cfg["visual"].get("keyframe_media_id")),
+                visual_prompt=(cfg["visual"].get("prompt") or "") if cfg["visual"].get("source_type") == "prompt" else "",
+                audio_prompt=(cfg.get("audio") or {}).get("soundscape_hint") or (project.get("style_guide") or {}).get("audio_style") or "",
             )
-        cfg["temporal"]["source_type"] = "video"
-        cfg["temporal"]["media_id"] = cfg["visual"]["media_id"]
-        cfg["temporal"]["media_kind"] = "video"
-        cfg["temporal"]["use_video_reference"] = True
-        cfg["temporal"]["shared_with_visual"] = True
-        cfg["temporal"]["version"] = int(cfg["temporal"].get("version") or 0) + 1
+        if audio_prompt is not None and audio_prompt.strip():
+            cfg["audio"]["prompt"] = audio_prompt.strip()
+        if narrator_voice is not None and narrator_voice.strip():
+            cfg["audio"]["voice"] = narrator_voice.strip()
+        if narration_mode in ("separate_tts", "native_omni"):
+            cfg["audio"]["narration_mode"] = narration_mode
 
-    advance = False
-    if lock_styles is True:
-        cfg["locked"] = True
-        cfg["visual"]["approved"] = True
-        cfg["temporal"]["approved"] = True
-        cfg["audio"]["approved"] = True
-        advance = True
-    elif lock_styles is False:
-        cfg["locked"] = False
-        cfg["visual"]["approved"] = False
-        cfg["temporal"]["approved"] = False
-        cfg["audio"]["approved"] = False
+        if clear_visual_media:
+            cfg["visual"]["source_type"] = "prompt"
+            cfg["visual"]["media_id"] = None
+            cfg["visual"]["media_kind"] = None
+            cfg["visual"]["keyframe_media_id"] = None
+            cfg["visual"]["analysis"] = None
+            if cfg["temporal"].get("shared_with_visual"):
+                cfg["temporal"]["shared_with_visual"] = False
+            cfg["locked"] = False
+            cfg["visual"]["approved"] = False
 
-    updated_project, normalized = _persist_style_config(project_id, cfg, advance_to_assets=advance)
-    if visual_changed:
+        if clear_temporal_media:
+            cfg["temporal"]["source_type"] = "prompt"
+            cfg["temporal"]["media_id"] = None
+            cfg["temporal"]["media_kind"] = None
+            cfg["temporal"]["use_video_reference"] = False
+            cfg["temporal"]["shared_with_visual"] = False
+            cfg["temporal"]["duration_sec"] = None
+            cfg["temporal"]["analysis"] = None
+
+        if clear_audio_media:
+            cfg["audio"]["source_type"] = "prompt"
+            cfg["audio"]["media_id"] = None
+            cfg["audio"]["duration_sec"] = None
+
+        music_mix_changed = False
+        if music_enabled is not None:
+            if bool(music_enabled) != bool(cfg["music"].get("enabled", True)):
+                music_mix_changed = True
+            cfg["music"]["enabled"] = bool(music_enabled)
+        if music_prompt is not None and music_prompt.strip():
+            cfg["music"]["prompt"] = music_prompt.strip()
+        if music_instrumental is not None:
+            cfg["music"]["instrumental"] = bool(music_instrumental)
+        if music_model_tier in ("pro", "clip"):
+            cfg["music"]["model_tier"] = music_model_tier
+        if music_use_style_key_ref is not None:
+            cfg["music"]["use_style_key_ref"] = bool(music_use_style_key_ref)
+        if clear_music_media:
+            cfg["music"]["source_type"] = "prompt"
+            cfg["music"]["media_id"] = None
+            cfg["music"]["duration_sec"] = None
+            cfg["music"]["lyrics_or_structure"] = ""
+            music_mix_changed = True
+        state_flags["music_mix_changed"] = music_mix_changed
+
+        if temporal_use_visual_video is True:
+            if cfg["visual"].get("source_type") != "video" or not cfg["visual"].get("media_id"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Upload a Visual Style reference video first before sharing it with Temporal Style.",
+                )
+            cfg["temporal"]["source_type"] = "video"
+            cfg["temporal"]["media_id"] = cfg["visual"]["media_id"]
+            cfg["temporal"]["media_kind"] = "video"
+            cfg["temporal"]["use_video_reference"] = True
+            cfg["temporal"]["shared_with_visual"] = True
+            cfg["temporal"]["version"] = int(cfg["temporal"].get("version") or 0) + 1
+
+        if lock_styles is True:
+            cfg["locked"] = True
+            cfg["visual"]["approved"] = True
+            cfg["temporal"]["approved"] = True
+            cfg["audio"]["approved"] = True
+        elif lock_styles is False:
+            cfg["locked"] = False
+            cfg["visual"]["approved"] = False
+            cfg["temporal"]["approved"] = False
+            cfg["audio"]["approved"] = False
+
+    updated_project, normalized = _update_style_config_atomic(
+        project_id,
+        _apply,
+        advance_to_assets=advance,
+    )
+    if state_flags["music_mix_changed"]:
+        _invalidate_stale_final_cut(project_id)
+    if state_flags["visual_changed"]:
         _mark_cast_assets_for_restyle(project_id)
 
     for sc in db.list_scenes(project_id):
@@ -682,20 +723,25 @@ def generate_visual_style_from_prompt(
     stored_name = get_media_storage().put_bytes(img_bytes, ext, mime_type=mime)
     media = db.create_media_file(project_id, stored_name, mime, len(img_bytes))
 
-    cfg["visual"]["source_type"] = "prompt"
-    cfg["visual"]["prompt"] = clean_prompt
-    cfg["visual"]["generated_from_prompt"] = clean_prompt
-    cfg["visual"]["media_id"] = media["id"]
-    cfg["visual"]["media_kind"] = "image"
-    cfg["visual"]["keyframe_media_id"] = media["id"]
-    cfg["visual"]["analysis"] = visual_analysis
-    cfg["visual"]["version"] = next_version
-    cfg["visual"]["approved"] = False
-    cfg["locked"] = False
-    if cfg["temporal"].get("shared_with_visual"):
-        cfg["temporal"]["shared_with_visual"] = False
+    final_version_box = [next_version]
 
-    updated_project, normalized = _persist_style_config(project_id, cfg)
+    def _apply_visual(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+        v = max(next_version, int(fresh_cfg["visual"].get("version") or 0) + 1)
+        final_version_box[0] = v
+        fresh_cfg["visual"]["source_type"] = "prompt"
+        fresh_cfg["visual"]["prompt"] = clean_prompt
+        fresh_cfg["visual"]["generated_from_prompt"] = clean_prompt
+        fresh_cfg["visual"]["media_id"] = media["id"]
+        fresh_cfg["visual"]["media_kind"] = "image"
+        fresh_cfg["visual"]["keyframe_media_id"] = media["id"]
+        fresh_cfg["visual"]["analysis"] = visual_analysis
+        fresh_cfg["visual"]["version"] = v
+        fresh_cfg["visual"]["approved"] = False
+        fresh_cfg["locked"] = False
+        if fresh_cfg["temporal"].get("shared_with_visual"):
+            fresh_cfg["temporal"]["shared_with_visual"] = False
+
+    updated_project, normalized = _update_style_config_atomic(project_id, _apply_visual)
     _mark_cast_assets_for_restyle(project_id)
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
@@ -703,7 +749,7 @@ def generate_visual_style_from_prompt(
     return {
         "project": updated_project,
         "style_config": normalized,
-        "message": f"Visual style generated (v{next_version}) — tweak prompt & regenerate anytime",
+        "message": f"Visual style generated (v{final_version_box[0]}) — tweak prompt & regenerate anytime",
     }
 
 
@@ -774,27 +820,32 @@ def generate_temporal_style_from_prompt(
     stored_name = storage.put_bytes(video_bytes, ext, mime_type=mime)
     media = db.create_media_file(project_id, stored_name, mime, len(video_bytes))
 
-    cfg["temporal"]["source_type"] = "prompt"
-    cfg["temporal"]["prompt"] = clean_prompt
-    cfg["temporal"]["compiled_prompt"] = motion_study_prompt
-    cfg["temporal"]["media_id"] = media["id"]
-    cfg["temporal"]["media_kind"] = "video"
-    cfg["temporal"]["use_video_reference"] = True
-    cfg["temporal"]["shared_with_visual"] = False
-    cfg["temporal"]["duration_sec"] = dur
-    cfg["temporal"]["analysis"] = None
-    cfg["temporal"]["version"] = next_version
-    cfg["temporal"]["approved"] = False
-    cfg["locked"] = False
+    final_version_box = [next_version]
 
-    updated_project, normalized = _persist_style_config(project_id, cfg)
+    def _apply_temporal(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+        v = max(next_version, int(fresh_cfg["temporal"].get("version") or 0) + 1)
+        final_version_box[0] = v
+        fresh_cfg["temporal"]["source_type"] = "prompt"
+        fresh_cfg["temporal"]["prompt"] = clean_prompt
+        fresh_cfg["temporal"]["compiled_prompt"] = motion_study_prompt
+        fresh_cfg["temporal"]["media_id"] = media["id"]
+        fresh_cfg["temporal"]["media_kind"] = "video"
+        fresh_cfg["temporal"]["use_video_reference"] = True
+        fresh_cfg["temporal"]["shared_with_visual"] = False
+        fresh_cfg["temporal"]["duration_sec"] = dur
+        fresh_cfg["temporal"]["analysis"] = None
+        fresh_cfg["temporal"]["version"] = v
+        fresh_cfg["temporal"]["approved"] = False
+        fresh_cfg["locked"] = False
+
+    updated_project, normalized = _update_style_config_atomic(project_id, _apply_temporal)
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
 
     return {
         "project": updated_project,
         "style_config": normalized,
-        "message": f"Temporal motion preview ready (v{next_version}) — tweak prompt & regenerate anytime",
+        "message": f"Temporal motion preview ready (v{final_version_box[0]}) — tweak prompt & regenerate anytime",
     }
 
 
@@ -838,23 +889,28 @@ def generate_audio_style_from_prompt(
     stored_name = get_media_storage().put_bytes(wav_bytes, ".wav", mime_type=mime)
     media = db.create_media_file(project_id, stored_name, mime, len(wav_bytes))
 
-    cfg["audio"]["source_type"] = "prompt"
-    cfg["audio"]["voice"] = voice
-    cfg["audio"]["prompt"] = clean_prompt
-    cfg["audio"]["media_id"] = media["id"]
-    cfg["audio"]["duration_sec"] = duration_sec
-    cfg["audio"]["version"] = next_version
-    cfg["audio"]["approved"] = False
-    cfg["locked"] = False
+    final_version_box = [next_version]
 
-    updated_project, normalized = _persist_style_config(project_id, cfg)
+    def _apply_audio(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+        v = max(next_version, int(fresh_cfg["audio"].get("version") or 0) + 1)
+        final_version_box[0] = v
+        fresh_cfg["audio"]["source_type"] = "prompt"
+        fresh_cfg["audio"]["voice"] = voice
+        fresh_cfg["audio"]["prompt"] = clean_prompt
+        fresh_cfg["audio"]["media_id"] = media["id"]
+        fresh_cfg["audio"]["duration_sec"] = duration_sec
+        fresh_cfg["audio"]["version"] = v
+        fresh_cfg["audio"]["approved"] = False
+        fresh_cfg["locked"] = False
+
+    updated_project, normalized = _update_style_config_atomic(project_id, _apply_audio)
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
 
     return {
         "project": updated_project,
         "style_config": normalized,
-        "message": f"Audio style preview ready ({voice}, v{next_version})",
+        "message": f"Audio style preview ready ({voice}, v{final_version_box[0]})",
     }
 
 
@@ -935,18 +991,23 @@ def generate_music_style_from_prompt(
     stored_name = get_media_storage().put_bytes(raw_bytes, ext, mime_type=mime)
     media = db.create_media_file(project_id, stored_name, mime, len(raw_bytes))
 
-    cfg["music"]["enabled"] = True
-    cfg["music"]["source_type"] = "prompt"
-    cfg["music"]["prompt"] = clean_prompt
-    cfg["music"]["instrumental"] = bool(instrumental)
-    cfg["music"]["model_tier"] = model_tier
-    cfg["music"]["use_style_key_ref"] = bool(use_style_key_ref)
-    cfg["music"]["media_id"] = media["id"]
-    cfg["music"]["duration_sec"] = duration_sec
-    cfg["music"]["lyrics_or_structure"] = (structure_note or "")[:1200]
-    cfg["music"]["version"] = next_version
+    final_version_box = [next_version]
 
-    updated_project, normalized = _persist_style_config(project_id, cfg)
+    def _apply_music(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+        v = max(next_version, int(fresh_cfg["music"].get("version") or 0) + 1)
+        final_version_box[0] = v
+        fresh_cfg["music"]["enabled"] = True
+        fresh_cfg["music"]["source_type"] = "prompt"
+        fresh_cfg["music"]["prompt"] = clean_prompt
+        fresh_cfg["music"]["instrumental"] = bool(instrumental)
+        fresh_cfg["music"]["model_tier"] = model_tier
+        fresh_cfg["music"]["use_style_key_ref"] = bool(use_style_key_ref)
+        fresh_cfg["music"]["media_id"] = media["id"]
+        fresh_cfg["music"]["duration_sec"] = duration_sec
+        fresh_cfg["music"]["lyrics_or_structure"] = (structure_note or "")[:1200]
+        fresh_cfg["music"]["version"] = v
+
+    updated_project, normalized = _update_style_config_atomic(project_id, _apply_music)
     _invalidate_stale_final_cut(project_id)
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
@@ -955,7 +1016,7 @@ def generate_music_style_from_prompt(
     return {
         "project": updated_project,
         "style_config": normalized,
-        "message": f"Lyria Film Score ready ({mode_lbl}, {duration_sec:.1f}s, v{next_version})",
+        "message": f"Lyria Film Score ready ({mode_lbl}, {duration_sec:.1f}s, v{final_version_box[0]})",
     }
 
 
@@ -984,15 +1045,17 @@ def upload_style_reference(
                 status_code=400,
                 detail="Music track uploads must be MP3, WAV, M4A, or OGG audio files.",
             )
-        cfg = get_normalized_style_config(project)
         stored_name, mime, byte_size, duration_sec = validate_and_store_music_upload(raw_bytes, safe_name)
         media = db.create_media_file(project_id, stored_name, mime, byte_size)
-        cfg["music"]["enabled"] = True
-        cfg["music"]["source_type"] = "upload"
-        cfg["music"]["media_id"] = media["id"]
-        cfg["music"]["duration_sec"] = duration_sec
-        cfg["music"]["version"] = int(cfg["music"].get("version") or 0) + 1
-        updated_project, normalized = _persist_style_config(project_id, cfg)
+
+        def _apply_music_upload(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+            fresh_cfg["music"]["enabled"] = True
+            fresh_cfg["music"]["source_type"] = "upload"
+            fresh_cfg["music"]["media_id"] = media["id"]
+            fresh_cfg["music"]["duration_sec"] = duration_sec
+            fresh_cfg["music"]["version"] = int(fresh_cfg["music"].get("version") or 0) + 1
+
+        updated_project, normalized = _update_style_config_atomic(project_id, _apply_music_upload)
         _invalidate_stale_final_cut(project_id)
         for sc in db.list_scenes(project_id):
             recompile_scene(project_id, sc["id"])
@@ -1008,16 +1071,18 @@ def upload_style_reference(
                 status_code=400,
                 detail="Audio Style uploads must be WAV, MP3, M4A, or OGG audio files.",
             )
-        cfg = get_normalized_style_config(project)
         stored_name, mime, byte_size, duration_sec = validate_and_store_audio_upload(raw_bytes, safe_name)
         media = db.create_media_file(project_id, stored_name, mime, byte_size)
-        cfg["audio"]["source_type"] = "audio"
-        cfg["audio"]["media_id"] = media["id"]
-        cfg["audio"]["duration_sec"] = duration_sec
-        cfg["audio"]["version"] = int(cfg["audio"].get("version") or 0) + 1
-        cfg["audio"]["approved"] = False
-        cfg["locked"] = False
-        updated_project, normalized = _persist_style_config(project_id, cfg)
+
+        def _apply_audio_upload(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+            fresh_cfg["audio"]["source_type"] = "audio"
+            fresh_cfg["audio"]["media_id"] = media["id"]
+            fresh_cfg["audio"]["duration_sec"] = duration_sec
+            fresh_cfg["audio"]["version"] = int(fresh_cfg["audio"].get("version") or 0) + 1
+            fresh_cfg["audio"]["approved"] = False
+            fresh_cfg["locked"] = False
+
+        updated_project, normalized = _update_style_config_atomic(project_id, _apply_audio_upload)
         for sc in db.list_scenes(project_id):
             recompile_scene(project_id, sc["id"])
         return {
@@ -1041,23 +1106,25 @@ def upload_style_reference(
             detail="Static images can only be used for Visual Style. Use a reference video (MP4/MOV/WebM) or prompt for Temporal Style.",
         )
 
-    cfg = get_normalized_style_config(project)
-
     if is_image_ext:
         stored_name, mime, byte_size, _ = validate_and_store_image_upload(raw_bytes, safe_name)
         media = db.create_media_file(project_id, stored_name, mime, byte_size)
         clean_img_bytes = get_media_storage().get_bytes(stored_name)
         vis_analysis = analyze_visual_style_reference(clean_img_bytes, mime)
-        cfg["visual"]["source_type"] = "image"
-        cfg["visual"]["media_id"] = media["id"]
-        cfg["visual"]["media_kind"] = "image"
-        cfg["visual"]["keyframe_media_id"] = media["id"]
-        cfg["visual"]["analysis"] = vis_analysis or None
-        cfg["visual"]["version"] = int(cfg["visual"].get("version") or 0) + 1
-        cfg["visual"]["approved"] = False
-        cfg["locked"] = False
-        if cfg["temporal"].get("shared_with_visual"):
-            cfg["temporal"]["shared_with_visual"] = False
+
+        def _apply_img_upload(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+            fresh_cfg["visual"]["source_type"] = "image"
+            fresh_cfg["visual"]["media_id"] = media["id"]
+            fresh_cfg["visual"]["media_kind"] = "image"
+            fresh_cfg["visual"]["keyframe_media_id"] = media["id"]
+            fresh_cfg["visual"]["analysis"] = vis_analysis or None
+            fresh_cfg["visual"]["version"] = int(fresh_cfg["visual"].get("version") or 0) + 1
+            fresh_cfg["visual"]["approved"] = False
+            fresh_cfg["locked"] = False
+            if fresh_cfg["temporal"].get("shared_with_visual"):
+                fresh_cfg["temporal"]["shared_with_visual"] = False
+
+        updated_project, normalized = _update_style_config_atomic(project_id, _apply_img_upload)
         message = "Uploaded & analyzed Visual Style reference image."
     else:
         (
@@ -1088,29 +1155,32 @@ def upload_style_reference(
             vid_bytes = storage.get_bytes(vid_name)
             tmp_analysis = analyze_temporal_style_reference(vid_bytes) or None
 
-        if target in ("visual", "both"):
-            cfg["visual"]["source_type"] = "video"
-            cfg["visual"]["media_id"] = vid_media["id"]
-            cfg["visual"]["media_kind"] = "video"
-            cfg["visual"]["keyframe_media_id"] = kf_media["id"] if kf_media else None
-            cfg["visual"]["analysis"] = vis_analysis
-            cfg["visual"]["version"] = int(cfg["visual"].get("version") or 0) + 1
-            cfg["visual"]["approved"] = False
+        def _apply_vid_upload(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
+            if target in ("visual", "both"):
+                fresh_cfg["visual"]["source_type"] = "video"
+                fresh_cfg["visual"]["media_id"] = vid_media["id"]
+                fresh_cfg["visual"]["media_kind"] = "video"
+                fresh_cfg["visual"]["keyframe_media_id"] = kf_media["id"] if kf_media else None
+                fresh_cfg["visual"]["analysis"] = vis_analysis
+                fresh_cfg["visual"]["version"] = int(fresh_cfg["visual"].get("version") or 0) + 1
+                fresh_cfg["visual"]["approved"] = False
 
-        if target in ("temporal", "both"):
-            cfg["temporal"]["source_type"] = "video"
-            cfg["temporal"]["media_id"] = vid_media["id"]
-            cfg["temporal"]["media_kind"] = "video"
-            cfg["temporal"]["use_video_reference"] = True
-            cfg["temporal"]["shared_with_visual"] = target == "both"
-            cfg["temporal"]["duration_sec"] = duration_sec
-            cfg["temporal"]["analysis"] = tmp_analysis
-            cfg["temporal"]["version"] = int(cfg["temporal"].get("version") or 0) + 1
-            cfg["temporal"]["approved"] = False
-        elif target == "visual" and cfg["temporal"].get("shared_with_visual"):
-            cfg["temporal"]["shared_with_visual"] = False
+            if target in ("temporal", "both"):
+                fresh_cfg["temporal"]["source_type"] = "video"
+                fresh_cfg["temporal"]["media_id"] = vid_media["id"]
+                fresh_cfg["temporal"]["media_kind"] = "video"
+                fresh_cfg["temporal"]["use_video_reference"] = True
+                fresh_cfg["temporal"]["shared_with_visual"] = target == "both"
+                fresh_cfg["temporal"]["duration_sec"] = duration_sec
+                fresh_cfg["temporal"]["analysis"] = tmp_analysis
+                fresh_cfg["temporal"]["version"] = int(fresh_cfg["temporal"].get("version") or 0) + 1
+                fresh_cfg["temporal"]["approved"] = False
+            elif target == "visual" and fresh_cfg["temporal"].get("shared_with_visual"):
+                fresh_cfg["temporal"]["shared_with_visual"] = False
 
-        cfg["locked"] = False
+            fresh_cfg["locked"] = False
+
+        updated_project, normalized = _update_style_config_atomic(project_id, _apply_vid_upload)
         if target == "both":
             message = f"Uploaded shared reference video ({duration_sec:.1f}s) for both Visual & Temporal styles."
         elif target == "visual":
@@ -1118,7 +1188,6 @@ def upload_style_reference(
         else:
             message = f"Uploaded Temporal Style reference video ({duration_sec:.1f}s)."
 
-    updated_project, normalized = _persist_style_config(project_id, cfg)
     if target in ("visual", "both"):
         _mark_cast_assets_for_restyle(project_id)
     for sc in db.list_scenes(project_id):
@@ -1388,98 +1457,105 @@ Execution Checklist:
             )
             suggestion = res.model_dump()
 
-    guide = dict(project.get("style_guide") or {})
-    visual_changed = False
+    apply_state = {
+        "visual_changed": False,
+        "voice": cfg["audio"].get("voice") or project.get("narrator_voice") or "Charon",
+    }
 
-    if target in ("all", "visual"):
-        new_visual_prompt = (suggestion.get("style_key_prompt") or suggestion.get("visual_style") or "").strip()
-        prev_visual_prompt = (cfg["visual"].get("prompt") or "").strip()
-        visual_changed = bool(new_visual_prompt) and new_visual_prompt != prev_visual_prompt
-        if new_visual_prompt:
-            cfg["visual"]["prompt"] = new_visual_prompt
-        if suggestion.get("visual_rationale"):
-            cfg["visual"]["suggestion_note"] = suggestion["visual_rationale"].strip()
-        cfg["visual"]["prompt_meta"] = {
-            "model": MODEL_PLANNER,
-            "skills_applied": get_style_suggestion_skill_ids("visual"),
-            "playbook": template_id,
-            "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
-            "feedback": clean_feedback,
-        }
-        cfg["visual"]["approved"] = False
-        for key in ("visual_style", "color_palette", "lighting"):
-            if suggestion.get(key):
-                guide[key] = suggestion[key]
+    def _apply_suggestions(fresh_cfg: dict[str, Any], fresh_project: dict[str, Any]) -> dict[str, Any]:
+        guide_updates: dict[str, Any] = {}
+        fresh_guide = dict(fresh_project.get("style_guide") or {})
 
-    if target in ("all", "temporal"):
-        if suggestion.get("temporal_style"):
-            clean_tmp = sanitize_continuous_temporal_style(suggestion["temporal_style"])
-            cfg["temporal"]["prompt"] = clean_tmp
-            suggestion["temporal_style"] = clean_tmp
-            # Pre-compile the 4-part motion study prompt so the UI info popup can inspect it right away
-            cfg["temporal"]["compiled_prompt"] = compile_temporal_style_video_prompt(
-                clean_tmp,
-                duration_sec=int(cfg["temporal"].get("duration_sec") or 4),
-                has_visual_reference_image=bool(cfg["visual"].get("keyframe_media_id")),
-                visual_prompt=(cfg["visual"].get("prompt") or "") if cfg["visual"].get("source_type") == "prompt" else "",
-                audio_prompt=(cfg.get("audio") or {}).get("soundscape_hint") or guide.get("audio_style") or "",
-            )
-        if suggestion.get("temporal_rationale"):
-            cfg["temporal"]["suggestion_note"] = suggestion["temporal_rationale"].strip()
-        cfg["temporal"]["prompt_meta"] = {
-            "model": MODEL_PLANNER,
-            "skills_applied": get_style_suggestion_skill_ids("temporal"),
-            "playbook": template_id,
-            "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
-            "feedback": clean_feedback,
-            "zero_cut_guard": True,
-        }
-        cfg["temporal"]["approved"] = False
+        if target in ("all", "visual"):
+            new_visual_prompt = (suggestion.get("style_key_prompt") or suggestion.get("visual_style") or "").strip()
+            prev_visual_prompt = (fresh_cfg["visual"].get("prompt") or "").strip()
+            apply_state["visual_changed"] = bool(new_visual_prompt) and new_visual_prompt != prev_visual_prompt
+            if new_visual_prompt:
+                fresh_cfg["visual"]["prompt"] = new_visual_prompt
+            if suggestion.get("visual_rationale"):
+                fresh_cfg["visual"]["suggestion_note"] = suggestion["visual_rationale"].strip()
+            fresh_cfg["visual"]["prompt_meta"] = {
+                "model": MODEL_PLANNER,
+                "skills_applied": get_style_suggestion_skill_ids("visual"),
+                "playbook": template_id,
+                "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
+                "feedback": clean_feedback,
+            }
+            fresh_cfg["visual"]["approved"] = False
+            for key in ("visual_style", "color_palette", "lighting"):
+                if suggestion.get(key):
+                    guide_updates[key] = suggestion[key]
 
-    voice = cfg["audio"].get("voice") or project.get("narrator_voice") or "Charon"
-    if target in ("all", "audio"):
-        cand_voice = suggestion.get("suggested_narrator_voice") or voice
-        voice = cand_voice if cand_voice in ALLOWED_NARRATOR_VOICES else "Charon"
-        cfg["audio"]["voice"] = voice
-        cfg["audio"]["suggested_voice"] = voice
-        if suggestion.get("narrator_tone"):
-            cfg["audio"]["prompt"] = suggestion["narrator_tone"].strip()
-        if suggestion.get("audio_style"):
-            cfg["audio"]["soundscape_hint"] = suggestion["audio_style"].strip()
-            guide["audio_style"] = suggestion["audio_style"].strip()
-        if suggestion.get("audio_rationale"):
-            cfg["audio"]["suggestion_note"] = suggestion["audio_rationale"].strip()
-        cfg["audio"]["prompt_meta"] = {
-            "model": MODEL_PLANNER,
-            "skills_applied": get_style_suggestion_skill_ids("audio"),
-            "playbook": template_id,
-            "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
-            "feedback": clean_feedback,
-        }
-        cfg["audio"]["approved"] = False
-        guide["voice_user_locked"] = False
+        if target in ("all", "temporal"):
+            if suggestion.get("temporal_style"):
+                clean_tmp = sanitize_continuous_temporal_style(suggestion["temporal_style"])
+                fresh_cfg["temporal"]["prompt"] = clean_tmp
+                suggestion["temporal_style"] = clean_tmp
+                fresh_cfg["temporal"]["compiled_prompt"] = compile_temporal_style_video_prompt(
+                    clean_tmp,
+                    duration_sec=int(fresh_cfg["temporal"].get("duration_sec") or 4),
+                    has_visual_reference_image=bool(fresh_cfg["visual"].get("keyframe_media_id")),
+                    visual_prompt=(fresh_cfg["visual"].get("prompt") or "") if fresh_cfg["visual"].get("source_type") == "prompt" else "",
+                    audio_prompt=(fresh_cfg.get("audio") or {}).get("soundscape_hint") or fresh_guide.get("audio_style") or "",
+                )
+            if suggestion.get("temporal_rationale"):
+                fresh_cfg["temporal"]["suggestion_note"] = suggestion["temporal_rationale"].strip()
+            fresh_cfg["temporal"]["prompt_meta"] = {
+                "model": MODEL_PLANNER,
+                "skills_applied": get_style_suggestion_skill_ids("temporal"),
+                "playbook": template_id,
+                "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
+                "feedback": clean_feedback,
+                "zero_cut_guard": True,
+            }
+            fresh_cfg["temporal"]["approved"] = False
 
-    if target in ("all", "music"):
-        music_p = (suggestion.get("music_score_prompt") or suggestion.get("audio_style") or "").strip()
-        if music_p:
-            cfg["music"]["prompt"] = music_p
-            guide["music_score_prompt"] = music_p
-        if suggestion.get("music_rationale"):
-            cfg["music"]["suggestion_note"] = suggestion["music_rationale"].strip()
-            guide["music_rationale"] = suggestion["music_rationale"].strip()
-        cfg["music"]["prompt_meta"] = {
-            "model": MODEL_PLANNER,
-            "skills_applied": get_style_suggestion_skill_ids("music"),
-            "playbook": template_id,
-            "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
-            "feedback": clean_feedback,
-        }
+        voice_val = fresh_cfg["audio"].get("voice") or fresh_project.get("narrator_voice") or "Charon"
+        if target in ("all", "audio"):
+            cand_voice = suggestion.get("suggested_narrator_voice") or voice_val
+            voice_val = cand_voice if cand_voice in ALLOWED_NARRATOR_VOICES else "Charon"
+            fresh_cfg["audio"]["voice"] = voice_val
+            fresh_cfg["audio"]["suggested_voice"] = voice_val
+            if suggestion.get("narrator_tone"):
+                fresh_cfg["audio"]["prompt"] = suggestion["narrator_tone"].strip()
+            if suggestion.get("audio_style"):
+                fresh_cfg["audio"]["soundscape_hint"] = suggestion["audio_style"].strip()
+                guide_updates["audio_style"] = suggestion["audio_style"].strip()
+            if suggestion.get("audio_rationale"):
+                fresh_cfg["audio"]["suggestion_note"] = suggestion["audio_rationale"].strip()
+            fresh_cfg["audio"]["prompt_meta"] = {
+                "model": MODEL_PLANNER,
+                "skills_applied": get_style_suggestion_skill_ids("audio"),
+                "playbook": template_id,
+                "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
+                "feedback": clean_feedback,
+            }
+            fresh_cfg["audio"]["approved"] = False
+            guide_updates["voice_user_locked"] = False
+        apply_state["voice"] = voice_val
 
-    cfg["locked"] = False
-    db.update_project_fields(project_id, style_guide_json=json.dumps(guide))
+        if target in ("all", "music"):
+            music_p = (suggestion.get("music_score_prompt") or suggestion.get("audio_style") or "").strip()
+            if music_p:
+                fresh_cfg["music"]["prompt"] = music_p
+                guide_updates["music_score_prompt"] = music_p
+            if suggestion.get("music_rationale"):
+                fresh_cfg["music"]["suggestion_note"] = suggestion["music_rationale"].strip()
+                guide_updates["music_rationale"] = suggestion["music_rationale"].strip()
+            fresh_cfg["music"]["prompt_meta"] = {
+                "model": MODEL_PLANNER,
+                "skills_applied": get_style_suggestion_skill_ids("music"),
+                "playbook": template_id,
+                "source": "steered" if clean_feedback else ("regenerated" if different_angle else "story_suggestion"),
+                "feedback": clean_feedback,
+            }
 
-    updated_project, normalized = _persist_style_config(project_id, cfg)
-    if visual_changed:
+        fresh_cfg["locked"] = False
+        return guide_updates
+
+    updated_project, normalized = _update_style_config_atomic(project_id, _apply_suggestions)
+    voice = apply_state["voice"]
+    if apply_state["visual_changed"]:
         _mark_cast_assets_for_restyle(project_id)
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])

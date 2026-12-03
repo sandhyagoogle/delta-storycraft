@@ -473,3 +473,87 @@ def test_cast_and_sets_strictly_follow_step2_visual_style(isolated_studio: Path,
         )
         assert r_sk.status_code == 200
         assert r_sk.json()["asset"]["kind"] == "style_key"
+
+
+def test_concurrent_music_and_temporal_generation_never_clobbers(isolated_studio, monkeypatch):
+    """Regression test: concurrent Music generation finishing after Motion generation must NEVER wipe temporal.media_id."""
+    import threading
+    import app.services.style_studio as style_mod
+
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+        proj = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "premise": "Orbital station suspense above a pale forgotten world.",
+                "skip_intake_questions": True,
+                "target_duration_sec": 30,
+            },
+        ).json()["project"]
+        pid = proj["id"]
+
+        music_started = threading.Event()
+        temporal_finished = threading.Event()
+        orig_render_music = style_mod.render_mock_music_wav
+
+        def _slow_music(prompt: str, duration_sec: float = 30.0):
+            # Signal that music has ALREADY read initial style_config (before temporal finished)
+            music_started.set()
+            assert temporal_finished.wait(timeout=10), "Temporal generation did not finish in time"
+            return orig_render_music(prompt, duration_sec=duration_sec)
+
+        monkeypatch.setattr(style_mod, "render_mock_music_wav", _slow_music)
+
+        music_res_box: dict = {}
+        temporal_res_box: dict = {}
+        errors: list[Exception] = []
+
+        def _run_music():
+            try:
+                music_res_box["res"] = style_mod.generate_music_style_from_prompt(
+                    pid,
+                    "Tense dark sci-fi synth pulse with brooding cello, 82 BPM",
+                    instrumental=True,
+                )
+            except Exception as exc:
+                errors.append(exc)
+
+        def _run_temporal():
+            try:
+                assert music_started.wait(timeout=10), "Music generation did not start in time"
+                temporal_res_box["res"] = style_mod.generate_temporal_style_from_prompt(
+                    pid,
+                    "Slow stately 35mm orbital push-in, steady locked cadence",
+                    duration_sec=4,
+                )
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                temporal_finished.set()
+
+        t_music = threading.Thread(target=_run_music)
+        t_temp = threading.Thread(target=_run_temporal)
+        t_music.start()
+        t_temp.start()
+        t_music.join(timeout=15)
+        t_temp.join(timeout=15)
+
+        assert not errors, f"Unexpected thread errors: {errors}"
+        temporal_mid = temporal_res_box["res"]["style_config"]["temporal"]["media_id"]
+        music_mid = music_res_box["res"]["style_config"]["music"]["media_id"]
+        assert temporal_mid, "Temporal video should have been created"
+        assert music_mid, "Music track should have been created"
+
+        # Re-read persisted project from DB after BOTH finished: NEITHER pillar may be wiped!
+        final_proj = db_module.db.get_project(pid)
+        final_cfg = style_mod.get_normalized_style_config(final_proj)
+        assert final_cfg["temporal"]["media_id"] == temporal_mid, (
+            "Music completion clobbered the Motion video media_id!"
+        )
+        assert final_cfg["temporal"]["media_kind"] == "video"
+        assert final_cfg["music"]["media_id"] == music_mid, (
+            "Music media_id missing after concurrent generation!"
+        )
+
