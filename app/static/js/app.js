@@ -5,10 +5,10 @@
  */
 
 import { apiGet, apiPost, apiUpload, clearClientAuth, setCsrfToken, setSessionRefreshHandler } from "./api.js?v=20261202h";
-import { createInfoTrigger } from "./craft_info.js?v=20261201c";
+import { createInfoTrigger } from "./craft_info.js?v=20261202a";
 import { clear, el } from "./dom.js?v=20261201b";
-import { closeModal, confirmDialog, openModal, showToast } from "./modals.js?v=20261201c";
-import { openVoiceStudioModal } from "./voice_studio.js?v=20261202a";
+import { closeModal, confirmDialog, openImageLightbox, openModal, showToast } from "./modals.js?v=20261202d";
+import { openVoiceStudioModal } from "./voice_studio.js?v=20261202b";
 
 const STAGES = [
   { id: "stage1", num: 1, label: "Story" },
@@ -2502,9 +2502,11 @@ function buildStage2StylesView() {
     }
   }
 
+  const visualHasImage = Boolean(visual.media_id && visual.media_kind !== "video");
   const visualFrameCls = [
     "style-preview-frame",
     visual.media_id ? "" : "style-preview-empty",
+    visualHasImage && !visualSt.isBusy ? "is-zoomable" : "",
     visualSt.state === "running"
       ? "media-state-running"
       : visualSt.state === "queued"
@@ -2518,7 +2520,23 @@ function buildStage2StylesView() {
 
   const visualFrame = el("div", {
     className: visualFrameCls,
-    onClick: visual.media_id || visualSt.isBusy ? null : () => visualFileInp.click(),
+    title: visualHasImage ? "Click to inspect full image" : "",
+    onClick: visualSt.isBusy
+      ? null
+      : visualHasImage
+      ? () =>
+          openImageLightbox([
+            {
+              src: `/api/media/${visual.media_id}?v=${visual.version || 1}`,
+              title: "Visual Style Key",
+              subtitle: `Master Style Key • v${visual.version || 1}`,
+              prompt: visual.prompt || "",
+              downloadUrl: `/api/media/${visual.media_id}?download=1`,
+            },
+          ])
+      : visual.media_id
+      ? null
+      : () => visualFileInp.click(),
   });
   if (visual.media_id && visual.media_kind === "video") {
     visualFrame.appendChild(
@@ -3541,13 +3559,17 @@ function assetNeedsAttention(asset) {
 }
 
 const MULTI_VIEW_SUFFIX_RE = /\s*\(([^)]{1,32})\)\s*$/;
+const UNPAREN_VIEW_SUFFIX_RE = /\s+(Exterior|Interior|Closed|Open|Front|Back|Rear|Wide|Detail|Cockpit|Cabin)$/i;
 const LEGACY_VIEW_LABEL_RE = /^(?:exterior|interior|closed|open|front|back|rear|wide|detail|cockpit|cabin|inside|outside|view\s*\d+)$/i;
 
 function extractViewLabelFromAsset(asset, fallbackIdx = 1) {
   const vg = (asset && asset.view_group && typeof asset.view_group === "object") ? asset.view_group : {};
   if (vg.view_label) return String(vg.view_label);
-  const m = MULTI_VIEW_SUFFIX_RE.exec(String((asset && asset.name) || "").trim());
+  const rawName = String((asset && asset.name) || "").trim();
+  const m = MULTI_VIEW_SUFFIX_RE.exec(rawName);
   if (m && m[1]) return m[1].trim();
+  const m2 = UNPAREN_VIEW_SUFFIX_RE.exec(rawName);
+  if (m2 && m2[1]) return m2[1].trim();
   return `View ${fallbackIdx}`;
 }
 
@@ -3558,7 +3580,7 @@ function groupStage3Assets(allAssets) {
   }
   const otherEntries = [];
 
-  // 1. Collect explicit view_group.group_id siblings + legacy "(Exterior)"/"(Interior)" sibling pairs
+  // 1. Collect explicit view_group.group_id siblings + legacy "(Exterior)"/"(Interior)" or "Exterior"/"Interior" sibling pairs
   const byGroupKey = new Map();
   const keyOrder = [];
   const legacyBuckets = new Map();
@@ -3574,14 +3596,21 @@ function groupStage3Assets(allAssets) {
       }
       byGroupKey.get(gKey).push(a);
     } else {
-      const m = MULTI_VIEW_SUFFIX_RE.exec(String(a.name || "").trim());
+      const rawName = String(a.name || "").trim();
+      let base = "";
+      const m = MULTI_VIEW_SUFFIX_RE.exec(rawName);
       if (m && LEGACY_VIEW_LABEL_RE.test(m[1].trim())) {
-        const base = String(a.name || "").replace(MULTI_VIEW_SUFFIX_RE, "").trim();
-        if (base) {
-          const lKey = `legacy:${base.toLowerCase()}`;
-          if (!legacyBuckets.has(lKey)) legacyBuckets.set(lKey, { base, items: [] });
-          legacyBuckets.get(lKey).items.push(a);
+        base = rawName.replace(MULTI_VIEW_SUFFIX_RE, "").trim();
+      } else {
+        const m2 = UNPAREN_VIEW_SUFFIX_RE.exec(rawName);
+        if (m2) {
+          base = rawName.replace(UNPAREN_VIEW_SUFFIX_RE, "").trim();
         }
+      }
+      if (base) {
+        const lKey = `legacy:${base.toLowerCase()}`;
+        if (!legacyBuckets.has(lKey)) legacyBuckets.set(lKey, { base, items: [] });
+        legacyBuckets.get(lKey).items.push(a);
       }
     }
   }
@@ -4150,12 +4179,52 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
     return el("span", { className: "asset-empty-label", text: `+ Upload ${slotName}` });
   }
 
+  const cardSceneMeta =
+    sceneNumbers.length === 1
+      ? `Scene ${sceneNumbers[0]}`
+      : sceneNumbers.length > 1
+      ? `Scenes ${sceneNumbers.join(", ")}`
+      : "";
+
+  function openCharacterLightbox(targetView) {
+    const slides = [];
+    let targetIdx = 0;
+    if (portraitMediaId) {
+      if (targetView === "portrait") targetIdx = slides.length;
+      slides.push({
+        src: `/api/media/${portraitMediaId}?v=${portraitVer}`,
+        title: `${asset.name} • Portrait`,
+        viewLabel: "Portrait",
+        subtitle: [cardSceneMeta, `v${portraitVer}`].filter(Boolean).join(" • "),
+        badge: qaStatus === "pass" ? "✓ Ready" : qaStatus === "fail" ? "! Issue" : qaStatus === "warn" ? "! Review" : "",
+        badgeClass: qaStatus === "pass" ? "badge badge-pass" : qaStatus === "fail" ? "badge badge-fail" : "badge badge-warn",
+        prompt: portraitPromptVal,
+        downloadUrl: `/api/media/${portraitMediaId}?download=1`,
+      });
+    }
+    if (fullBodyMediaId) {
+      if (targetView === "full_body") targetIdx = slides.length;
+      const fbQa = cprof.full_body_qa_status || qaStatus;
+      slides.push({
+        src: `/api/media/${fullBodyMediaId}?v=${fullBodyVer}`,
+        title: `${asset.name} • Full Body`,
+        viewLabel: "Full Body",
+        subtitle: [cardSceneMeta, `v${fullBodyVer}`].filter(Boolean).join(" • "),
+        badge: fbQa === "pass" ? "✓ Ready" : fbQa === "fail" ? "! Issue" : fbQa === "warn" ? "! Review" : "",
+        badgeClass: fbQa === "pass" ? "badge badge-pass" : fbQa === "fail" ? "badge badge-fail" : "badge badge-warn",
+        prompt: fullBodyPromptVal,
+        downloadUrl: `/api/media/${fullBodyMediaId}?download=1`,
+      });
+    }
+    if (slides.length) openImageLightbox(slides, targetIdx);
+  }
+
   let thumb;
   if (isCharacter) {
     const pBusy = assetStatus.portraitState === "running" || assetStatus.portraitState === "queued";
     const pSlotCls = [
       "char-view-slot",
-      portraitMediaId ? "" : "char-view-empty",
+      portraitMediaId ? (pBusy ? "" : "is-zoomable") : "char-view-empty",
       assetStatus.portraitState === "running"
         ? "media-state-running"
         : assetStatus.portraitState === "queued"
@@ -4166,7 +4235,12 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       .join(" ");
     const pSlot = el("div", {
       className: pSlotCls,
-      onClick: portraitMediaId || pBusy ? null : () => portraitUploadInp.click(),
+      title: portraitMediaId ? `Click to inspect ${asset.name} Portrait` : "",
+      onClick: pBusy
+        ? null
+        : portraitMediaId
+        ? () => openCharacterLightbox("portrait")
+        : () => portraitUploadInp.click(),
     });
     pSlot.appendChild(el("span", { className: "char-media-pill", text: "Portrait" }));
     if (portraitMediaId) {
@@ -4194,7 +4268,7 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       assetStatus.fullBodyState === "queued_after_portrait";
     const fbSlotCls = [
       "char-view-slot",
-      fullBodyMediaId ? "" : "char-view-empty",
+      fullBodyMediaId ? (fbBusy ? "" : "is-zoomable") : "char-view-empty",
       assetStatus.fullBodyState === "running"
         ? "media-state-running"
         : fbBusy
@@ -4205,7 +4279,12 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
       .join(" ");
     const fbSlot = el("div", {
       className: fbSlotCls,
-      onClick: fullBodyMediaId || fbBusy ? null : () => fullBodyUploadInp.click(),
+      title: fullBodyMediaId ? `Click to inspect ${asset.name} Full Body` : "",
+      onClick: fbBusy
+        ? null
+        : fullBodyMediaId
+        ? () => openCharacterLightbox("full_body")
+        : () => fullBodyUploadInp.click(),
     });
     fbSlot.appendChild(el("span", { className: "char-media-pill", text: "Full Body" }));
     if (fullBodyMediaId) {
@@ -4231,11 +4310,37 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
   } else {
     const thumbCls = [
       "asset-thumb",
+      asset.media_id && !isBusy ? "is-zoomable" : "",
       isGenerating ? "media-state-running" : isQueued ? "media-state-queued" : "",
     ]
       .filter(Boolean)
       .join(" ");
-    thumb = el("div", { className: thumbCls }, singleUploadInp);
+    thumb = el(
+      "div",
+      {
+        className: thumbCls,
+        title: asset.media_id ? `Click to inspect ${asset.name}` : "",
+        onClick:
+          asset.media_id && !isBusy
+            ? (e) => {
+                if (e && e.target === singleUploadInp) return;
+                openImageLightbox([
+                  {
+                    src: `/api/media/${asset.media_id}?v=${asset.version || 1}`,
+                    title: asset.name,
+                    subtitle: [cardSceneMeta, `v${asset.version || 1}`].filter(Boolean).join(" • "),
+                    badge: qaStatus === "pass" ? "✓ Ready" : qaStatus === "fail" ? "! Issue" : qaStatus === "warn" ? "! Review" : "",
+                    badgeClass:
+                      qaStatus === "pass" ? "badge badge-pass" : qaStatus === "fail" ? "badge badge-fail" : "badge badge-warn",
+                    prompt: asset.visual_prompt || asset.description || "",
+                    downloadUrl: `/api/media/${asset.media_id}?download=1`,
+                  },
+                ]);
+              }
+            : null,
+      },
+      singleUploadInp
+    );
     if (asset.media_id) {
       thumb.appendChild(
         el("img", {
@@ -4953,6 +5058,30 @@ function buildGroupedMultiViewAssetCard(projectId, groupEntry, sceneUsage) {
     }
   }
 
+  function openGroupViewLightbox(clickedViewId) {
+    const slides = [];
+    let startIdx = 0;
+    views.forEach((v, i) => {
+      if (!v.media_id) return;
+      if (v.id === clickedViewId) startIdx = slides.length;
+      const lbl = extractViewLabelFromAsset(v, i + 1);
+      const vSc = sceneUsage.get(v.id) || [];
+      const scText = vSc.length === 1 ? `Scene ${vSc[0]}` : vSc.length > 1 ? `Scenes ${vSc.join(", ")}` : "";
+      slides.push({
+        src: `/api/media/${v.media_id}?v=${v.version || 1}`,
+        title: `${groupName} • ${lbl}`,
+        viewLabel: lbl,
+        subtitle: [scText, `v${v.version || 1}`].filter(Boolean).join(" • "),
+        badge: v.qa_status === "pass" ? "✓ Ready" : v.qa_status === "fail" ? "! Issue" : v.qa_status === "warn" ? "! Review" : "",
+        badgeClass:
+          v.qa_status === "pass" ? "badge badge-pass" : v.qa_status === "fail" ? "badge badge-fail" : "badge badge-warn",
+        prompt: v.visual_prompt || v.description || "",
+        downloadUrl: `/api/media/${v.media_id}?download=1`,
+      });
+    });
+    if (slides.length) openImageLightbox(slides, startIdx);
+  }
+
   // Build side-by-side visual view slots (matches Cast Portrait + Full Body card style!)
   const gridCls = views.length >= 3 ? "multi-view-grid-3" : "char-dual-grid";
   const thumbGrid = el("div", { className: gridCls });
@@ -4989,14 +5118,19 @@ function buildGroupedMultiViewAssetCard(projectId, groupEntry, sceneUsage) {
 
     const slotCls = [
       "char-view-slot",
-      view.media_id ? "" : "char-view-empty",
+      view.media_id ? (vBusy ? "" : "is-zoomable") : "char-view-empty",
       vSt.state === "running" ? "media-state-running" : vSt.state === "queued" ? "media-state-queued" : "",
     ]
       .filter(Boolean)
       .join(" ");
     const slot = el("div", {
       className: slotCls,
-      onClick: view.media_id || vBusy ? null : () => upInp.click(),
+      title: view.media_id ? `Click to inspect ${groupName} (${vLabel})` : "",
+      onClick: vBusy
+        ? null
+        : view.media_id
+        ? () => openGroupViewLightbox(view.id)
+        : () => upInp.click(),
     });
     slot.appendChild(el("span", { className: "char-media-pill", text: vLabel }));
 

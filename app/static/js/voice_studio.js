@@ -5,7 +5,7 @@
 
 import { apiPost } from "./api.js?v=20261202h";
 import { clear, el } from "./dom.js?v=20261201b";
-import { closeModal, openModal, showToast } from "./modals.js?v=20261201c";
+import { closeModal, openModal, showToast } from "./modals.js?v=20261202d";
 
 /**
  * Open the 2-column 30-Voice Studio modal (inspired by Google Flow):

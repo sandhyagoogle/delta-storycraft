@@ -5,7 +5,7 @@
  */
 
 import { el } from "./dom.js?v=20261201b";
-import { openModal } from "./modals.js?v=20261201c";
+import { openModal } from "./modals.js?v=20261202d";
 
 function getSkillIndex(session) {
   const skills = (session && session.skills) || {};
