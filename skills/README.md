@@ -1,70 +1,68 @@
-# StoryCraft Skills Library (Gemini-Compatible)
+# StoryCraft Skills Library (Gemini-Native)
 
-All active StoryCraft skills live in a single uniform Markdown format with YAML frontmatter (`name`, `kind`, `stage`, `models`, `description`, `source`) tailored strictly to StoryCraft's Google Gemini stack (`gemini-4-hydrogen`, `gemini-3-pro-image`, `gemini-omni-1.2-flash`, `gemini-3.8-flash-tts`).
+All active StoryCraft skills live in a single uniform Markdown format with YAML frontmatter (`name`, `stage`, `models`, `description`, `source`) tailored to StoryCraft's Google Gemini & Lyria stack (`gemini-4-hydrogen`, `gemini-3-pro-image`, `gemini-omni-1.2-flash`, `gemini-3.8-flash-tts`, `lyria-3-pro-preview`), organized logically by **film production department** and **genre format**.
 
-## Core Craft Skills (`skills/core/` — 22 Active)
-Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py):
-1. `core/omni-cinematic-direction.md` — Scene planning & 4-part (`REFERENCES / SEQUENCE / EACH SHOT / SOUND`) Gemini Omni video compilation.
-2. `core/ai-actor-performance.md` — Physical micro-expression acting (*Suppression → Crack → Recovery*, unique proper names, single-area facial shifts).
-3. `core/camera-direction.md` — Shot size progression, camera safety rule, 180-degree geography, and camera stopping cues.
-4. `core/nano-banana-assets.md` — Nano Banana Pro (`gemini-3-pro-image`) asset craft: two-image Flow characters (Portrait → Portrait-locked Full Body), subject-free Style DNA anti-scene-bleed, isolated neutral-backdrop props, enclosed edge-to-edge sets, and automatic QA self-healing.
-5. `core/reference-analyzer.md` — Multimodal extraction of Visual Style DNA and Temporal Motion DNA on Step 2 uploads.
-6. `core/video-qa-continuity.md` — Axis-by-axis Vision/Clip QA and cross-scene continuity audits.
-7. `core/two-character-blocking.md` — Multi-character spatial blocking, exclusive visual markers, and identity isolation across shots.
-8. `core/complex-motion-choreography.md` — High-energy physical choreography (dance, combat, sports, stunts, creature locomotion), ground contact, matched tracking speed, and count locks.
-9. `core/storyboard-and-shot-planning.md` — Blueprint beat breakdown, 5-second hook cadence, multi-day wardrobe/time-of-day asset planning, and shot progression.
-10. `core/video-edit-and-swap.md` — Generative video editing, subject/wardrobe swap, motion transfer, and static plate-to-video direction.
-11. `core/virtual-multicam-directing.md` — Virtual multi-camera coverage (Master, OTS, Close-Up, Insert) with matched eyelines and axis lock.
-12. `core/music-lipsync-timing.md` — Musical beat grids, bar-aligned cut cadence, and timing alignment with StoryCraft's locked narrator voiceover.
-13. `core/causal-physics-world-lock.md` — Rigid world-lock for stationary props/sets during camera movement and strict `Cause -> Contact -> Effect` motion choreography.
-14. `core/story-style-inspiration.md` — Story-matched Visual & Temporal style direction honoring iconic literary/cinematic worlds (e.g., wizarding fantasy, Ghibli, noir, cloud architecture explainers).
-15. `core/narrator-voice-casting.md` — Story-matched Gemini 3.8 Flash TTS voice casting across all 30 official studio voices plus story-specific Step 2 audio & Step 3 character voice direction.
-16. `core/character-acting-physicality.md` — Per-character physical acting profiles (posture, gait, signature hand/eye mannerisms, emotional reaction tempo) that shape character movement in every Step 4 video prompt.
-17. `core/voice-dialogue-and-narration.md` — On-screen character dialogue voice references (`using @<Voice Name>: "..."`) with lip-sync & turn-taking, plus off-screen narrator voiceover overlay rules (never showing the narrator visually on screen).
-18. `core/rai-safe-prompt-craft.md` — Responsible AI prompt craft preventing celebrity likenesses, graphic gore, and avoidable safety rejections across Gemini image & video models.
-19. `core/trademark-original-adaptation.md` — Automatic adaptation of trademarked franchise characters into inspired original designs when image-provider IP filters trigger.
-20. `core/lyria-music-scoring.md` — Google Flow Lyria 3 Pro scoring & 3-bus audio pacing (mixing dialogue, narrator, and pure visual Music + Action beats).
-21. `core/spoken-dialogue-performance.md` — Spoken-for-the-ear dialogue & voiceover craft: breath units, subtext, staccato/legato contrast, physical vocal micro-expressions (quiver, breath catch, voice break), and empirically verified Gemini TTS angle-bracket tags (`<short pause>`, `<long pause>`, `<breath>`, `<sigh>`, `<gasp>`, `<chuckle>`, `<whispering>`).
-22. `core/script-authoring.md` — StoryCraft-native film script authoring & reformatting: auto-detected metadata headers (`PLAYBOOK`, `LOGLINE`, `AUDIENCE`, `ASPECT RATIO`, `MUSIC SCORE`), single-perspective asset rosters, strict 6s–12s scene pacing (1-to-1 up to 30 scenes), clean `AUDIO MODE` 3-bus separation, and spoken-for-the-ear craft.
+Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py).
 
-## Film Playbooks (`skills/playbooks/` — 11 Selectable)
+---
+
+## Core Craft Skills (`skills/core/` — 22 Active in 6 Departments)
+
+### 1. Story & Scripting (`core/01-story-and-script/`)
+1. **[Film Script Formatting & Import](core/01-story-and-script/film-script-format.md)** (`script-authoring`) — Standard header metadata, single-perspective rosters, 6s–12s scene pacing (1-to-1 up to 30 scenes), and 3-bus audio modes.
+2. **[Storyboard & Shot Progression](core/01-story-and-script/storyboard-shot-planning.md)** (`storyboard-and-shot-planning`) — Blueprint beat breakdown, 5-second hook cadence, wardrobe/time-of-day states, and Wide → Medium → Macro shot progression.
+3. **[Spoken Dialogue, Pauses & Emotion](core/01-story-and-script/spoken-dialogue-and-pauses.md)** (`spoken-dialogue-performance`) — Breath-unit writing, subtext, vocal micro-expressions, and Vertex-verified Gemini TTS angle-bracket tags (`<short pause>`, `<long pause>`, `<breath>`, `<sigh>`, `<gasp>`, `<chuckle>`, `<whispering>`).
+
+### 2. Look, Style & Assets (`core/02-visual-style-and-assets/`)
+4. **[Story-Matched Visual & Motion Style](core/02-visual-style-and-assets/story-matched-style-direction.md)** (`story-style-inspiration`) — Tailors Visual, Temporal, Audio, and Music direction to the story's era, genre, and cultural lineage.
+5. **[Reference Photo & Video Style DNA](core/02-visual-style-and-assets/reference-style-extraction.md)** (`reference-analyzer`) — Extracts transferable brushwork, palette, lighting, and camera cadence from uploads without copying source objects.
+6. **[Single-View Cast, Props & Sets](core/02-visual-style-and-assets/single-view-asset-design.md)** (`nano-banana-assets`) — Portrait → Portrait-locked Full Body characters, isolated dark-studio props, edge-to-edge sets, and proactive multi-view splitting.
+
+### 3. Acting & Character Blocking (`core/03-acting-and-blocking/`)
+7. **[Subtle Micro-Expression Acting](core/03-acting-and-blocking/micro-expression-acting.md)** (`ai-actor-performance`) — *Suppression → Crack → Recovery* physical acting shifting one facial area at a time instead of plastic emotion labels.
+8. **[Character Posture, Gait & Habits](core/03-acting-and-blocking/character-posture-and-habits.md)** (`character-acting-physicality`) — Persistent per-character posture, walk rhythm, and signature hand/eye mannerisms woven into every Step 4 clip.
+9. **[Two-Character Blocking & Identity Lock](core/03-acting-and-blocking/two-character-blocking.md)** (`two-character-blocking`) — Exclusive visual markers, proper names, and locked 180° screen-side geography so co-stars never swap outfits or merge.
+
+### 4. Directing, Camera & Physics (`core/04-camera-and-motion/`)
+10. **[4-Part Video Scene Directing](core/04-camera-and-motion/four-part-video-directing.md)** (`omni-cinematic-direction`) — Deterministic `REFERENCES / SEQUENCE / EACH SHOT / SOUND` compilation enforcing *One Shot = One Job* and physical verbs.
+11. **[Camera Movement & Lens Safety](core/04-camera-and-motion/camera-movement-and-safety.md)** (`camera-direction`) — Camera Safety Rule, reliable lens vocabulary, moving vs. stationary separation, and explicit camera stopping cues.
+12. **[Multi-Camera Angles & Eyelines](core/04-camera-and-motion/virtual-multicam-coverage.md)** (`virtual-multicam-directing`) — Matched Master → Over-the-Shoulder → Close-Up coverage with unbroken 180° eyelines.
+13. **[Grounded Physics & Stationary Props](core/04-camera-and-motion/grounded-physics-world-lock.md)** (`causal-physics-world-lock`) — Rigid world-lock keeping stationary props pinned during camera moves and enforcing strict `Cause → Contact → Effect`.
+14. **[Action, Stunt & Dance Choreography](core/04-camera-and-motion/action-and-stunt-choreography.md)** (`complex-motion-choreography`) — Anticipation → Execution → Follow-Through, explicit ground contact (zero moonwalking), and cloth/hair trails.
+15. **[Video Editing & Subject Swap](core/04-camera-and-motion/video-editing-and-subject-swap.md)** (`video-edit-and-swap`) — Clean 4-part subject replacement and plate-to-video motion transfer preserving untouched lighting and set geometry.
+
+### 5. Voice, Dialogue & Score (`core/05-voice-and-music/`)
+16. **[30-Voice Narrator & Cast Casting](core/05-voice-and-music/voice-casting-30-voices.md)** (`narrator-voice-casting`) — Story-matched casting across all 30 official Gemini 3.8 Flash TTS studio voices with clean `SpeechMetadata` direction.
+17. **[On-Screen @Voice & Off-Screen Narrator](core/05-voice-and-music/character-voices-and-narration.md)** (`voice-dialogue-and-narration`) — Locked `@Voice` character dialogue with clean turn-taking on Bus 1, cleanly separated from off-screen narrator Bus 2.
+18. **[Continuous Film Score & 3-Bus Mix](core/05-voice-and-music/continuous-film-score-and-mix.md)** (`lyria-music-scoring`) — One continuous Lyria 3 Pro film score mixed in Step 5 stereo 3-bus mastering across `dialogue`, `narration`, `music_action`, and `ambient_only` modes.
+19. **[Music Beat Sync & Lip-Sync Timing](core/05-voice-and-music/music-beat-and-lipsync-timing.md)** (`music-lipsync-timing`) — Bar-aligned visual cut cadence and 0.0s vocal lip-sync alignment.
+
+### 6. Continuity, Safety & IP (`core/06-quality-and-safety/`)
+20. **[6-Axis Visual QA & End-Frame Continuity](core/06-quality-and-safety/visual-qa-and-continuity.md)** (`video-qa-continuity`) — Step 3 Vision QA, Step 4 frame-sampled Clip QA, observed end-frame truth handoffs, and Step 5 cross-scene audits.
+21. **[Rejection-Free Safety Prompt Craft](core/06-quality-and-safety/safety-and-policy-craft.md)** (`rai-safe-prompt-craft`) — Original everyday non-celebrity faces, positive cinematic phrasing, and zero pink-elephant filter triggers.
+22. **[Trademark-to-Original Character Adaptation](core/06-quality-and-safety/original-ip-adaptation.md)** (`trademark-original-adaptation`) — Replaces trademarked franchise heroes/mascots with inspired, 100% original designs, palettes, and emblems.
+
+---
+
+## Genre Playbooks (`skills/playbooks/` — 11 Selectable in 4 Format Groups)
+
 Selectable in Step 1 (`Create Project` → Playbook selector) via [seed_rules.py](../app/seed_rules.py):
-1. `playbooks/craft-storybook.md` (`craft_storybook`) — Felt / paper-cutout / knit handmade storybooks.
-2. `playbooks/claymation-explainer.md` (`claymation_explainer`) — Misconception-first claymation & stop-motion explainers.
-3. `playbooks/vox-collage-doc.md` (`vox_collage_doc`) — Aged newsprint, halftone cut-outs, 12fps self-assembling Vox explainers.
-4. `playbooks/painted-oil-film.md` (`painted_oil_film`) — Moving oil-and-gouache 2D animated story films.
-5. `playbooks/microdrama-series.md` (`microdrama_series`) — High-tension serialized microdramas with micro-expression acting & strict continuity.
-6. `playbooks/beat-synced-brand-ad.md` (`beat_synced_brand_ad`) — Tactile sensory product & brand ads.
-7. `playbooks/faceless-2d-explainer.md` (`faceless_2d_explainer`) — Fact-checked flat 2D vector & infographic card explainers with 10s modular blocks and persistent anchors.
-8. `playbooks/comic-panel-storyboard.md` (`comic_panel_storyboard`) — Ink-and-halftone graphic-novel motion sequences with rolling artist continuity.
-9. `playbooks/anime-character-action.md` (`anime_character_action`) — Cel-shaded anime action sagas with 5-trait character DNA, mid-action hooks, and bridge-frame chaining.
-10. `playbooks/app-promo-remix.md` (`app_promo_remix`) — Beat-synced app/UI showcases and multi-format kinetic product promos.
-11. `playbooks/science-fiction.md` (`science_fiction`) — Speculative science fiction cinema with tactile engineering, monumental scale reveals, grounded physics, and atmospheric synth-orchestral pacing.
 
-## Source Provenance Map (`skills_original/` — All 39 Items Verified)
-Every filmmaking skill from `skills_original/` has been studied, de-duplicated, and converted to Gemini-native craft rules:
+### 1. Cinema & Drama (`playbooks/01-cinema-and-drama/`)
+1. **[Science Fiction Cinema](playbooks/01-cinema-and-drama/science-fiction-cinema.md)** (`science_fiction`) — Tactile futuristic engineering, monumental orbital/planetary scale, practical console light, and atmospheric sci-fi pacing.
+2. **[Serialized Microdrama & Thrillers](playbooks/01-cinema-and-drama/serialized-microdrama.md)** (`microdrama_series`) — 3-second hooks, suppressed micro-expression acting, tight eye-lines, and sharp cliffhangers.
 
-| Original Source (`skills_original/`) | StoryCraft Target Skill(s) |
-|---|---|
-| `ai-actor-emotion.md`, `can-ai-act-the-prompt-pack-9-models-7-scenes.zip` | `core/ai-actor-performance.md` |
-| `gemini-omni-cinematic-guide.md`, `seedance-master-director.zip`, `seedance2-director-fixed-1.zip`, `seedance25-director.zip` | `core/omni-cinematic-direction.md`, `core/camera-direction.md` |
-| `path-control-camera.md`, `seedance25-path-director.zip` | `core/camera-direction.md`, `core/complex-motion-choreography.md` |
-| `madame-storyboard-fashion.md` | `core/nano-banana-assets.md`, `core/storyboard-and-shot-planning.md` |
-| `image-to-json-gem.docx`, `video-analyzer-gemini.docx` | `core/reference-analyzer.md` |
-| `two-character-storyboard-seedance.docx`, `gem-trio-cinematic-look.docx` | `core/two-character-blocking.md`, `core/camera-direction.md` |
-| `seedance-complex-motion-control.docx` | `core/complex-motion-choreography.md`, `playbooks/anime-character-action.md` |
-| `storyboard-prompt-builder-skill.zip`, `cinema-studio-2-shot-planner.docx`, `cinema-studio-4-director-v3.zip`, `cinema-studio-4-director-gem-v3.md`, `story-prompt-generator-gem.docx` | `core/storyboard-and-shot-planning.md` |
-| `genjutsu-video-prompts.zip`, `i-gave-this-ai-a-trend-it-made-the-video-viral-genjutsu.docx`, `madmae-plate-to-video.zip` | `core/video-edit-and-swap.md` |
-| `universal-multicam-skill.zip` | `core/virtual-multicam-directing.md` |
-| `seedance-lipsync-music-section-instructions.md` | `core/music-lipsync-timing.md` |
-| `omni-storybook-director.zip` | `playbooks/craft-storybook.md`, `core/nano-banana-assets.md` |
-| `claymation-explainer-director.zip` | `playbooks/claymation-explainer.md` |
-| `vox-documentary-dual-engine-skill.zip` | `playbooks/vox-collage-doc.md` |
-| `painted-story-films-v2-madame-ai.zip` | `playbooks/painted-oil-film.md`, `core/video-qa-continuity.md` |
-| `microdrama-series.zip` | `playbooks/microdrama-series.md`, `core/video-qa-continuity.md` |
-| `beat-synced-brand-ad.zip` | `playbooks/beat-synced-brand-ad.md` |
-| `minimax-h3-explainer-skill.zip`, `explainer-card-director-5.zip` | `playbooks/faceless-2d-explainer.md` |
-| `ai-comic-director-gem.docx` | `playbooks/comic-panel-storyboard.md` |
-| `vidu-anime-actor.docx`, `seedance-saga-director.zip` | `playbooks/anime-character-action.md`, `playbooks/microdrama-series.md` |
-| `katana-madame-ai-improved.zip`, `madmae-starting-pack.zip` | `playbooks/app-promo-remix.md`, `core/complex-motion-choreography.md`, `core/music-lipsync-timing.md`, `core/storyboard-and-shot-planning.md` |
-| `madame-mcp-connect.zip`, `madame-ai-academy-multi-agent-orchestrator.zip` | *Non-craft platform infrastructure only (third-party MCP setup & Claude Code subagent wrapper; StoryCraft orchestrates Gemini natively in Python).* |
+### 2. Animation & Illustrated Films (`playbooks/02-animation-and-illustration/`)
+3. **[Handmade Felt & Paper Storybook](playbooks/02-animation-and-illustration/handmade-craft-storybook.md)** (`craft_storybook`) — Edge-to-edge full-frame stitched felt & cut-paper worlds with continuous 1.5s craft motion.
+4. **[Hand-Painted Moving Oil Film](playbooks/02-animation-and-illustration/painted-oil-film.md)** (`painted_oil_film`) — Thick gestural oil-and-gouache brushwork with living mist/light and quiet restraint.
+5. **[Anime Character Action Saga](playbooks/02-animation-and-illustration/anime-action-saga.md)** (`anime_character_action`) — Cel-shaded silhouettes, 5-trait character DNA locks, weighted sakuga physics, and bridge-frame chaining.
+6. **[Comic & Graphic-Novel Motion](playbooks/02-animation-and-illustration/comic-graphic-novel.md)** (`comic_panel_storyboard`) — Locked ink line weight, halftone shading, rolling artist continuity, and bold comic angles.
+
+### 3. Explainers & Documentaries (`playbooks/03-explainers-and-docs/`)
+7. **[Stop-Motion Claymation Explainer](playbooks/03-explainers-and-docs/claymation-explainer.md)** (`claymation_explainer`) — Misconception-first teaching arc, everyday-object analogies, and hand-sculpted clay transformations.
+8. **[Vox Paper-Collage Documentary](playbooks/03-explainers-and-docs/vox-paper-collage-doc.md)** (`vox_collage_doc`) — Aged newsprint, torn halftone cut-outs, hand-drawn ink arrows, and snappy 12fps self-assembling frames.
+9. **[Faceless 2D & Infographic Explainer](playbooks/03-explainers-and-docs/faceless-2d-card-explainer.md)** (`faceless_2d_explainer`) — Fact-checked 10s modular blocks, clean flat vector/ink craft with one accent color, and persistent anchor visuals.
+
+### 4. Brand & Product Promos (`playbooks/04-brand-and-product/`)
+10. **[Beat-Synced Product & Brand Ad](playbooks/04-brand-and-product/beat-synced-brand-ad.md)** (`beat_synced_brand_ad`) — Sensory macro hooks, rhythmic shot contrasts, and locked hero product proportions.
+11. **[App, UI & Kinetic Product Promo](playbooks/04-brand-and-product/app-and-ui-promo.md)** (`app_promo_remix`) — Razor-sharp flat-screen UI legibility, beat-grid drops, and before-to-after state proof.

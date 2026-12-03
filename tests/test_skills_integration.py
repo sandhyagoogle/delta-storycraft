@@ -81,8 +81,12 @@ def test_all_gemini_adapted_skills_and_playbooks_loaded():
     summary = list_active_skills()
     assert len(summary["core"]) == len(CORE_SKILLS) == 22
     assert len(summary["playbooks"]) == len(PLAYBOOK_SKILLS) == 11
-    assert all(s["loaded"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
-    assert all(p["loaded"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
+    assert len(summary["core_groups"]) == 6
+    assert len(summary["playbook_groups"]) == 4
+    assert sum(len(g["skills"]) for g in summary["core_groups"]) == 22
+    assert sum(len(g["skills"]) for g in summary["playbook_groups"]) == 11
+    assert all(s["loaded"] and s["group_id"] and s["group"] and s["description"] and s["models"] and s["source"] for s in summary["core"])
+    assert all(p["loaded"] and p["group_id"] and p["group"] and p["description"] and p["models"] and p["source"] for p in summary["playbooks"])
     assert all(s["file"].startswith("skills/core/") and s["file"].endswith(".md") for s in summary["core"])
     assert all(p["file"].startswith("skills/playbooks/") and p["file"].endswith(".md") for p in summary["playbooks"])
 

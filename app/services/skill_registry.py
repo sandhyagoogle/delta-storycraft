@@ -13,197 +13,341 @@ SKILLS_ROOT_DIR = BASE_DIR / "skills"
 CORE_SKILLS_DIR = SKILLS_ROOT_DIR / "core"
 PLAYBOOKS_DIR = SKILLS_ROOT_DIR / "playbooks"
 
-# Explicit allow-list of runtime core skill files (skills/_archive/ is NEVER loaded)
+# Logical filmmaking department groups for Core Craft Skills (ordered along the production pipeline)
+CORE_SKILL_GROUPS: list[dict[str, str]] = [
+    {
+        "id": "story_and_script",
+        "folder": "01-story-and-script",
+        "title": "Story & Scripting",
+        "description": "Script formatting, shot progression, and spoken-for-the-ear dialogue & pause craft.",
+    },
+    {
+        "id": "visual_style_and_assets",
+        "folder": "02-visual-style-and-assets",
+        "title": "Look, Style & Assets",
+        "description": "Story-matched visual/motion design, reference DNA extraction, and single-view Cast/Props/Sets.",
+    },
+    {
+        "id": "acting_and_blocking",
+        "folder": "03-acting-and-blocking",
+        "title": "Acting & Character Blocking",
+        "description": "Subtle micro-expressions, physical posture/habits, and two-character identity isolation.",
+    },
+    {
+        "id": "camera_and_motion",
+        "folder": "04-camera-and-motion",
+        "title": "Directing, Camera & Physics",
+        "description": "4-part video directing, lens safety, multicam coverage, grounded physics, stunts, and clean swaps.",
+    },
+    {
+        "id": "voice_and_music",
+        "folder": "05-voice-and-music",
+        "title": "Voice, Dialogue & Score",
+        "description": "30-voice studio casting, @Voice & narrator bus separation, continuous film scoring, and beat sync.",
+    },
+    {
+        "id": "quality_and_safety",
+        "folder": "06-quality-and-safety",
+        "title": "Continuity, Safety & IP",
+        "description": "6-axis visual & end-frame continuity QA, rejection-free safety craft, and original IP adaptation.",
+    },
+]
+
+# Logical format groups for Genre Playbooks
+PLAYBOOK_GROUPS: list[dict[str, str]] = [
+    {
+        "id": "cinema_and_drama",
+        "folder": "01-cinema-and-drama",
+        "title": "Cinema & Drama",
+        "description": "Live-action and narrative cinema grammars built for tension, scale, and emotional beats.",
+    },
+    {
+        "id": "animation_and_illustration",
+        "folder": "02-animation-and-illustration",
+        "title": "Animation & Illustrated Films",
+        "description": "Handcrafted felt, moving oil paintings, anime action sagas, and graphic-novel motion.",
+    },
+    {
+        "id": "explainers_and_docs",
+        "folder": "03-explainers-and-docs",
+        "title": "Explainers & Documentaries",
+        "description": "Misconception-first claymation, Vox 12fps paper collage, and clean 2D card explainers.",
+    },
+    {
+        "id": "brand_and_product",
+        "folder": "04-brand-and-product",
+        "title": "Brand & Product Promos",
+        "description": "Beat-synced commercial spots and razor-sharp app/UI launch remixes.",
+    },
+]
+
+# Explicit allow-list of runtime core skill files (ordered logically by department; internal IDs preserved for compatibility)
 CORE_SKILLS: dict[str, dict[str, str]] = {
-    "omni-cinematic-direction": {
-        "file": "omni-cinematic-direction.md",
-        "title": "Gemini Omni Cinematic Direction",
-        "stage": "Step 1 & Step 4 — Scene Planning & Video Prompt Compilation",
-        "source": "gemini-omni-cinematic-guide.md + Omni failure logs",
-    },
-    "ai-actor-performance": {
-        "file": "ai-actor-performance.md",
-        "title": "AI Actor Micro-Expression Direction",
-        "stage": "Step 1 & Step 4 — Character Acting & Emotional Beats",
-        "source": "ai-actor-emotion.md + can-ai-act-the-prompt-pack",
-    },
-    "camera-direction": {
-        "file": "camera-direction.md",
-        "title": "Camera Direction & Path Control",
-        "stage": "Step 1, Step 2 & Step 4 — Shot Planning & Camera Motion",
-        "source": "camera-direction + path-control-camera.md",
-    },
-    "nano-banana-assets": {
-        "file": "nano-banana-assets.md",
-        "title": "Nano Banana Pro Asset Craft",
-        "stage": "Step 3 — Cast, Props & Sets Image Generation",
-        "source": "nano-banana-pro.md + omni-storybook-director + madame-storyboard-fashion.md",
-    },
-    "reference-analyzer": {
-        "file": "reference-analyzer.md",
-        "title": "Multimodal Reference Style Analyzer",
-        "stage": "Step 2 — Visual & Temporal Reference Uploads",
-        "source": "image-to-json-gem.docx + video-analyzer-gemini.docx",
-    },
-    "video-qa-continuity": {
-        "file": "video-qa-continuity.md",
-        "title": "Axis QA & Cross-Scene Continuity",
-        "stage": "Step 3, Step 4 & Step 5 — Axis QA & Cross-Scene Continuity",
-        "source": "painted-story-films qa-loop + microdrama continuity",
-    },
-    "two-character-blocking": {
-        "file": "two-character-blocking.md",
-        "title": "Two-Character Blocking & Identity Isolation",
-        "stage": "Step 1 & Step 4 — Multi-Character Blocking & Spatial Clarity",
-        "source": "two-character-storyboard-seedance.docx + gem-trio-cinematic-look.docx",
-    },
-    "complex-motion-choreography": {
-        "file": "complex-motion-choreography.md",
-        "title": "Complex Motion & Kinetic Choreography",
-        "stage": "Step 1, Step 2 & Step 4 — Dynamic Physical & Kinetic Choreography",
-        "source": "seedance-complex-motion-control.docx + path-control-camera.md + physics-and-motion",
+    # --- 1. Story & Scripting ---
+    "script-authoring": {
+        "file": "01-story-and-script/film-script-format.md",
+        "group_id": "story_and_script",
+        "group": "Story & Scripting",
+        "title": "Film Script Formatting & Import",
+        "stage": "Pre-Production & Step 1 — Script Authoring, Reformatting & Upload Preparation",
+        "source": "StoryCraft 5-Stage Architecture + Live Script Parser & Spoken Dialogue Craft Standards",
     },
     "storyboard-and-shot-planning": {
-        "file": "storyboard-and-shot-planning.md",
-        "title": "Storyboard & Multi-Beat Shot Planning",
+        "file": "01-story-and-script/storyboard-shot-planning.md",
+        "group_id": "story_and_script",
+        "group": "Story & Scripting",
+        "title": "Storyboard & Shot Progression",
         "stage": "Step 1 — Blueprint Shot Planning & Continuity Sheet Design",
         "source": "storyboard-prompt-builder + cinema-studio-2/4 + madmae-starting-pack + story-prompt-generator",
     },
-    "video-edit-and-swap": {
-        "file": "video-edit-and-swap.md",
-        "title": "Video Edit, Subject Swap & Plate-to-Video",
-        "stage": "Step 2 & Step 4 — Generative Video Editing & Motion Transfer",
-        "source": "genjutsu-video-prompts + viral-genjutsu + madmae-plate-to-video",
+    "spoken-dialogue-performance": {
+        "file": "01-story-and-script/spoken-dialogue-and-pauses.md",
+        "group_id": "story_and_script",
+        "group": "Story & Scripting",
+        "title": "Spoken Dialogue, Pauses & Emotion",
+        "stage": "Step 1, Step 2 & Step 4 — Spoken Dialogue, Breath Units, Pauses & Vocal Micro-Expressions",
+        "source": "Screenwriting & Audio Drama Craft (Mamet, McKee, Documentary Breath Units) + Live Vertex AI Gemini 3.8 TTS Verification",
+    },
+    # --- 2. Look, Style & Assets ---
+    "story-style-inspiration": {
+        "file": "02-visual-style-and-assets/story-matched-style-direction.md",
+        "group_id": "visual_style_and_assets",
+        "group": "Look, Style & Assets",
+        "title": "Story-Matched Visual & Motion Style",
+        "stage": "Step 1 & Step 2 — Story-Matched Visual & Temporal Style Direction",
+        "source": "StoryCraft Director Craft — Story-to-Style Visual & Temporal Mapping",
+    },
+    "reference-analyzer": {
+        "file": "02-visual-style-and-assets/reference-style-extraction.md",
+        "group_id": "visual_style_and_assets",
+        "group": "Look, Style & Assets",
+        "title": "Reference Photo & Video Style DNA",
+        "stage": "Step 2 — Visual & Temporal Reference Uploads",
+        "source": "image-to-json-gem.docx + video-analyzer-gemini.docx",
+    },
+    "nano-banana-assets": {
+        "file": "02-visual-style-and-assets/single-view-asset-design.md",
+        "group_id": "visual_style_and_assets",
+        "group": "Look, Style & Assets",
+        "title": "Single-View Cast, Props & Sets",
+        "stage": "Step 3 — Cast, Props & Sets Image Generation",
+        "source": "nano-banana-pro.md + omni-storybook-director + madame-storyboard-fashion.md",
+    },
+    # --- 3. Acting & Character Blocking ---
+    "ai-actor-performance": {
+        "file": "03-acting-and-blocking/micro-expression-acting.md",
+        "group_id": "acting_and_blocking",
+        "group": "Acting & Character Blocking",
+        "title": "Subtle Micro-Expression Acting",
+        "stage": "Step 1 & Step 4 — Character Acting & Emotional Beats",
+        "source": "ai-actor-emotion.md + can-ai-act-the-prompt-pack",
+    },
+    "character-acting-physicality": {
+        "file": "03-acting-and-blocking/character-posture-and-habits.md",
+        "group_id": "acting_and_blocking",
+        "group": "Acting & Character Blocking",
+        "title": "Character Posture, Gait & Habits",
+        "stage": "Step 1, Step 3 & Step 4 — Character Acting, Physical Mannerisms & Movement Shaping",
+        "source": "StoryCraft Director Craft — Flow-Style Character Acting & Physicality Direction",
+    },
+    "two-character-blocking": {
+        "file": "03-acting-and-blocking/two-character-blocking.md",
+        "group_id": "acting_and_blocking",
+        "group": "Acting & Character Blocking",
+        "title": "Two-Character Blocking & Identity Lock",
+        "stage": "Step 1 & Step 4 — Multi-Character Blocking & Spatial Clarity",
+        "source": "two-character-storyboard-seedance.docx + gem-trio-cinematic-look.docx",
+    },
+    # --- 4. Directing, Camera & Physics ---
+    "omni-cinematic-direction": {
+        "file": "04-camera-and-motion/four-part-video-directing.md",
+        "group_id": "camera_and_motion",
+        "group": "Directing, Camera & Physics",
+        "title": "4-Part Video Scene Directing",
+        "stage": "Step 1 & Step 4 — Scene Planning & Video Prompt Compilation",
+        "source": "gemini-omni-cinematic-guide.md + Omni failure logs",
+    },
+    "camera-direction": {
+        "file": "04-camera-and-motion/camera-movement-and-safety.md",
+        "group_id": "camera_and_motion",
+        "group": "Directing, Camera & Physics",
+        "title": "Camera Movement & Lens Safety",
+        "stage": "Step 1, Step 2 & Step 4 — Shot Planning & Camera Motion",
+        "source": "camera-direction + path-control-camera.md",
     },
     "virtual-multicam-directing": {
-        "file": "virtual-multicam-directing.md",
-        "title": "Virtual Multi-Camera Directing",
+        "file": "04-camera-and-motion/virtual-multicam-coverage.md",
+        "group_id": "camera_and_motion",
+        "group": "Directing, Camera & Physics",
+        "title": "Multi-Camera Angles & Eyelines",
         "stage": "Step 1 & Step 4 — Virtual Multi-Camera Coverage & Matching Cuts",
         "source": "universal-multicam-skill.zip",
     },
+    "causal-physics-world-lock": {
+        "file": "04-camera-and-motion/grounded-physics-world-lock.md",
+        "group_id": "camera_and_motion",
+        "group": "Directing, Camera & Physics",
+        "title": "Grounded Physics & Stationary Props",
+        "stage": "Step 1 & Step 4 — Causal Physics & Stationary Prop World-Lock",
+        "source": "StoryCraft Omni 1.2 Flash production failure logs + physics-and-motion craft",
+    },
+    "complex-motion-choreography": {
+        "file": "04-camera-and-motion/action-and-stunt-choreography.md",
+        "group_id": "camera_and_motion",
+        "group": "Directing, Camera & Physics",
+        "title": "Action, Stunt & Dance Choreography",
+        "stage": "Step 1, Step 2 & Step 4 — Dynamic Physical & Kinetic Choreography",
+        "source": "seedance-complex-motion-control.docx + path-control-camera.md + physics-and-motion",
+    },
+    "video-edit-and-swap": {
+        "file": "04-camera-and-motion/video-editing-and-subject-swap.md",
+        "group_id": "camera_and_motion",
+        "group": "Directing, Camera & Physics",
+        "title": "Video Editing & Subject Swap",
+        "stage": "Step 2 & Step 4 — Generative Video Editing & Motion Transfer",
+        "source": "genjutsu-video-prompts + viral-genjutsu + madmae-plate-to-video",
+    },
+    # --- 5. Voice, Dialogue & Score ---
+    "narrator-voice-casting": {
+        "file": "05-voice-and-music/voice-casting-30-voices.md",
+        "group_id": "voice_and_music",
+        "group": "Voice, Dialogue & Score",
+        "title": "30-Voice Narrator & Cast Casting",
+        "stage": "Step 1, Step 2 & Step 3 — Story-Matched Narrator & Character Voice Casting",
+        "source": "StoryCraft Director Craft — Full 30-Voice Gemini 3.8 Flash TTS Casting Guide",
+    },
+    "voice-dialogue-and-narration": {
+        "file": "05-voice-and-music/character-voices-and-narration.md",
+        "group_id": "voice_and_music",
+        "group": "Voice, Dialogue & Score",
+        "title": "On-Screen @Voice & Off-Screen Narrator",
+        "stage": "Step 1, Step 3 & Step 4 — Character @Voice Dialogue & Off-Screen Narrator Overlay",
+        "source": "StoryCraft Director Craft — Flow-Style @Voice Dialogue & Off-Screen Narration Direction",
+    },
+    "lyria-music-scoring": {
+        "file": "05-voice-and-music/continuous-film-score-and-mix.md",
+        "group_id": "voice_and_music",
+        "group": "Voice, Dialogue & Score",
+        "title": "Continuous Film Score & 3-Bus Mix",
+        "stage": "Step 1, Step 2, Step 4 & Step 5 — Google Flow Lyria Music & Action/Dialogue Pacing",
+        "source": "StoryCraft 3-Bus Multi-Stem Audio Architecture + Google Flow Lyria 3 Standards",
+    },
     "music-lipsync-timing": {
-        "file": "music-lipsync-timing.md",
+        "file": "05-voice-and-music/music-beat-and-lipsync-timing.md",
+        "group_id": "voice_and_music",
+        "group": "Voice, Dialogue & Score",
         "title": "Music Beat Sync & Lip-Sync Timing",
         "stage": "Step 1, Step 4 & Step 5 — Rhythm, Tempo & Performance Timing",
         "source": "seedance-lipsync-music-section-instructions.md + katana-madame-ai-improved.zip",
     },
-    "causal-physics-world-lock": {
-        "file": "causal-physics-world-lock.md",
-        "title": "Causal Motion Physics & Rigid World-Lock",
-        "stage": "Step 1 & Step 4 — Causal Physics & Stationary Prop World-Lock",
-        "source": "StoryCraft Omni 1.2 Flash production failure logs + physics-and-motion craft",
-    },
-    "story-style-inspiration": {
-        "file": "story-style-inspiration.md",
-        "title": "Story-Matched Visual & Temporal Style Direction",
-        "stage": "Step 1 & Step 2 — Story-Matched Visual & Temporal Style Direction",
-        "source": "StoryCraft Director Craft — Story-to-Style Visual & Temporal Mapping",
-    },
-    "narrator-voice-casting": {
-        "file": "narrator-voice-casting.md",
-        "title": "Story-Matched Narrator & Character Voice Casting",
-        "stage": "Step 1, Step 2 & Step 3 — Story-Matched Narrator & Character Voice Casting",
-        "source": "StoryCraft Director Craft — Full 30-Voice Gemini 3.8 Flash TTS Casting Guide",
-    },
-    "character-acting-physicality": {
-        "file": "character-acting-physicality.md",
-        "title": "Character Acting & Physicality Direction",
-        "stage": "Step 1, Step 3 & Step 4 — Character Acting, Physical Mannerisms & Movement Shaping",
-        "source": "StoryCraft Director Craft — Flow-Style Character Acting & Physicality Direction",
-    },
-    "voice-dialogue-and-narration": {
-        "file": "voice-dialogue-and-narration.md",
-        "title": "Character Dialogue Voice References & Off-Screen Narration",
-        "stage": "Step 1, Step 3 & Step 4 — Character @Voice Dialogue & Off-Screen Narrator Overlay",
-        "source": "StoryCraft Director Craft — Flow-Style @Voice Dialogue & Off-Screen Narration Direction",
+    # --- 6. Continuity, Safety & IP ---
+    "video-qa-continuity": {
+        "file": "06-quality-and-safety/visual-qa-and-continuity.md",
+        "group_id": "quality_and_safety",
+        "group": "Continuity, Safety & IP",
+        "title": "6-Axis Visual QA & End-Frame Continuity",
+        "stage": "Step 3, Step 4 & Step 5 — Axis QA & Cross-Scene Continuity",
+        "source": "painted-story-films qa-loop + microdrama continuity",
     },
     "rai-safe-prompt-craft": {
-        "file": "rai-safe-prompt-craft.md",
-        "title": "Responsible AI Prompt Craft & Rejection Prevention",
+        "file": "06-quality-and-safety/safety-and-policy-craft.md",
+        "group_id": "quality_and_safety",
+        "group": "Continuity, Safety & IP",
+        "title": "Rejection-Free Safety Prompt Craft",
         "stage": "Step 1, Step 2, Step 3 & Step 4 — Prominent-Individual, Safety & API Error Prevention",
         "source": "StoryCraft Production RAI Failure Logs (Vertex AI gemini-omni-1.2-flash & gemini-3-pro-image)",
     },
     "trademark-original-adaptation": {
-        "file": "trademark-original-adaptation.md",
-        "title": "Trademark-to-Original Character & IP Adaptation",
+        "file": "06-quality-and-safety/original-ip-adaptation.md",
+        "group_id": "quality_and_safety",
+        "group": "Continuity, Safety & IP",
+        "title": "Trademark-to-Original Character Adaptation",
         "stage": "Step 1, Step 3 & Step 4 — Automatic Replacement of Trademarked Characters with Original Designs",
         "source": "StoryCraft Production IP/RAI Failure Logs (Vertex AI IMAGE_PROHIBITED_CONTENT third-party content provider blocks)",
-    },
-    "lyria-music-scoring": {
-        "file": "lyria-music-scoring.md",
-        "title": "Lyria Music Scoring & 3-Bus Multi-Track Pacing",
-        "stage": "Step 1, Step 2, Step 4 & Step 5 — Google Flow Lyria Music & Action/Dialogue Pacing",
-        "source": "StoryCraft 3-Bus Multi-Stem Audio Architecture + Google Flow Lyria 3 Standards",
-    },
-    "spoken-dialogue-performance": {
-        "file": "spoken-dialogue-performance.md",
-        "title": "Spoken Dialogue & Emotional Voiceover Craft",
-        "stage": "Step 1, Step 2 & Step 4 — Spoken Dialogue, Breath Units, Pauses & Vocal Micro-Expressions",
-        "source": "Screenwriting & Audio Drama Craft (Mamet, McKee, Documentary Breath Units) + Live Vertex AI Gemini 3.8 TTS Verification",
-    },
-    "script-authoring": {
-        "file": "script-authoring.md",
-        "title": "StoryCraft Film Script Authoring & Formatting",
-        "stage": "Pre-Production & Step 1 — Script Authoring, Reformatting & Upload Preparation",
-        "source": "StoryCraft 5-Stage Architecture + Live Script Parser & Spoken Dialogue Craft Standards",
     },
 }
 
 PLAYBOOK_SKILLS: dict[str, dict[str, str]] = {
-    "craft_storybook": {
-        "file": "craft-storybook.md",
-        "title": "Craft Storybook (Felt / Paper)",
-        "source": "omni-storybook-director",
-    },
-    "claymation_explainer": {
-        "file": "claymation-explainer.md",
-        "title": "Claymation Explainer",
-        "source": "claymation-explainer-director",
-    },
-    "vox_collage_doc": {
-        "file": "vox-collage-doc.md",
-        "title": "Vox Paper-Collage Doc",
-        "source": "vox-documentary-dual-engine (Part A)",
-    },
-    "painted_oil_film": {
-        "file": "painted-oil-film.md",
-        "title": "Painted Moving-Oil Film",
-        "source": "painted-story-films-v2",
+    # --- 1. Cinema & Drama ---
+    "science_fiction": {
+        "file": "01-cinema-and-drama/science-fiction-cinema.md",
+        "group_id": "cinema_and_drama",
+        "group": "Cinema & Drama",
+        "title": "Science Fiction Cinema",
+        "source": "StoryCraft Science Fiction Cinema Standards",
     },
     "microdrama_series": {
-        "file": "microdrama-series.md",
-        "title": "Serialized Microdrama",
+        "file": "01-cinema-and-drama/serialized-microdrama.md",
+        "group_id": "cinema_and_drama",
+        "group": "Cinema & Drama",
+        "title": "Serialized Microdrama & Thrillers",
         "source": "microdrama-series + ai-actor + saga-director",
     },
-    "beat_synced_brand_ad": {
-        "file": "beat-synced-brand-ad.md",
-        "title": "Beat-Synced Brand Ad",
-        "source": "beat-synced-brand-ad",
+    # --- 2. Animation & Illustrated Films ---
+    "craft_storybook": {
+        "file": "02-animation-and-illustration/handmade-craft-storybook.md",
+        "group_id": "animation_and_illustration",
+        "group": "Animation & Illustrated Films",
+        "title": "Handmade Felt & Paper Storybook",
+        "source": "omni-storybook-director",
     },
-    "faceless_2d_explainer": {
-        "file": "faceless-2d-explainer.md",
-        "title": "Faceless 2D & Card Explainer",
-        "source": "minimax-h3-explainer + explainer-card-director-5",
+    "painted_oil_film": {
+        "file": "02-animation-and-illustration/painted-oil-film.md",
+        "group_id": "animation_and_illustration",
+        "group": "Animation & Illustrated Films",
+        "title": "Hand-Painted Moving Oil Film",
+        "source": "painted-story-films-v2",
+    },
+    "anime_character_action": {
+        "file": "02-animation-and-illustration/anime-action-saga.md",
+        "group_id": "animation_and_illustration",
+        "group": "Animation & Illustrated Films",
+        "title": "Anime Character Action Saga",
+        "source": "vidu-anime-actor + seedance-saga-director + complex-motion",
     },
     "comic_panel_storyboard": {
-        "file": "comic-panel-storyboard.md",
+        "file": "02-animation-and-illustration/comic-graphic-novel.md",
+        "group_id": "animation_and_illustration",
+        "group": "Animation & Illustrated Films",
         "title": "Comic & Graphic-Novel Motion",
         "source": "ai-comic-director-gem + storyboard-prompt-builder",
     },
-    "anime_character_action": {
-        "file": "anime-character-action.md",
-        "title": "Anime Character Action & Saga",
-        "source": "vidu-anime-actor + seedance-saga-director + complex-motion",
+    # --- 3. Explainers & Documentaries ---
+    "claymation_explainer": {
+        "file": "03-explainers-and-docs/claymation-explainer.md",
+        "group_id": "explainers_and_docs",
+        "group": "Explainers & Documentaries",
+        "title": "Stop-Motion Claymation Explainer",
+        "source": "claymation-explainer-director",
+    },
+    "vox_collage_doc": {
+        "file": "03-explainers-and-docs/vox-paper-collage-doc.md",
+        "group_id": "explainers_and_docs",
+        "group": "Explainers & Documentaries",
+        "title": "Vox Paper-Collage Documentary",
+        "source": "vox-documentary-dual-engine (Part A)",
+    },
+    "faceless_2d_explainer": {
+        "file": "03-explainers-and-docs/faceless-2d-card-explainer.md",
+        "group_id": "explainers_and_docs",
+        "group": "Explainers & Documentaries",
+        "title": "Faceless 2D & Infographic Explainer",
+        "source": "minimax-h3-explainer + explainer-card-director-5",
+    },
+    # --- 4. Brand & Product Promos ---
+    "beat_synced_brand_ad": {
+        "file": "04-brand-and-product/beat-synced-brand-ad.md",
+        "group_id": "brand_and_product",
+        "group": "Brand & Product Promos",
+        "title": "Beat-Synced Product & Brand Ad",
+        "source": "beat-synced-brand-ad",
     },
     "app_promo_remix": {
-        "file": "app-promo-remix.md",
-        "title": "App, UI & Kinetic Promo Remix",
+        "file": "04-brand-and-product/app-and-ui-promo.md",
+        "group_id": "brand_and_product",
+        "group": "Brand & Product Promos",
+        "title": "App, UI & Kinetic Product Promo",
         "source": "katana-madame-ai-improved + madmae-starting-pack (Ads Studio)",
-    },
-    "science_fiction": {
-        "file": "science-fiction.md",
-        "title": "Science Fiction",
-        "source": "StoryCraft Science Fiction Cinema Standards",
     },
 }
 
@@ -556,14 +700,16 @@ def get_style_suggestion_skill_context(template_id: str = "", target: str = "all
     return "\n\n".join(b for b in blocks if b)
 
 
-def list_active_skills() -> dict[str, list[dict[str, Any]]]:
-    """Return metadata (including parsed frontmatter descriptions) for all active Gemini-compatible skills."""
+def list_active_skills() -> dict[str, Any]:
+    """Return flat and logically grouped metadata for all active Gemini-compatible skills."""
     core = []
     for sid, meta in CORE_SKILLS.items():
         fm, body = _load_parsed_skill(CORE_SKILLS_DIR, meta["file"])
         core.append(
             {
                 "id": sid,
+                "group_id": meta["group_id"],
+                "group": meta["group"],
                 "file": f"skills/core/{meta['file']}",
                 "title": meta["title"],
                 "stage": fm.get("stage") or meta["stage"],
@@ -579,6 +725,8 @@ def list_active_skills() -> dict[str, list[dict[str, Any]]]:
         playbooks.append(
             {
                 "id": pid,
+                "group_id": meta["group_id"],
+                "group": meta["group"],
                 "file": f"skills/playbooks/{meta['file']}",
                 "title": meta["title"],
                 "stage": fm.get("stage") or "Step 1 & Step 4",
@@ -588,4 +736,23 @@ def list_active_skills() -> dict[str, list[dict[str, Any]]]:
                 "loaded": bool(body),
             }
         )
-    return {"core": core, "playbooks": playbooks}
+    core_groups = [
+        {
+            **grp,
+            "skills": [s for s in core if s["group_id"] == grp["id"]],
+        }
+        for grp in CORE_SKILL_GROUPS
+    ]
+    playbook_groups = [
+        {
+            **grp,
+            "skills": [p for p in playbooks if p["group_id"] == grp["id"]],
+        }
+        for grp in PLAYBOOK_GROUPS
+    ]
+    return {
+        "core": core,
+        "playbooks": playbooks,
+        "core_groups": core_groups,
+        "playbook_groups": playbook_groups,
+    }

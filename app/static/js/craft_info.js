@@ -93,7 +93,8 @@ export function openCraftInfoModal(spec, session) {
     const sk = coreMap.get(sid);
     if (sk) {
       resolvedSkills.push({
-        kind: "Core Skill",
+        kind: sk.group || "Core Skill",
+        isPlaybook: false,
         title: sk.title || sid,
         file: sk.file || `skills/core/${sid}.md`,
         description: sk.description || sk.stage || "",
@@ -105,14 +106,16 @@ export function openCraftInfoModal(spec, session) {
     const tpl = getPlaybookTemplateMeta(session, playbookId);
     if (pb) {
       resolvedSkills.push({
-        kind: "Story Playbook",
+        kind: pb.group ? `Playbook • ${pb.group}` : "Story Playbook",
+        isPlaybook: true,
         title: pb.title || (tpl && tpl.name) || playbookId,
         file: pb.file || `skills/playbooks/${playbookId}.md`,
         description: pb.description || (tpl && tpl.rhythm) || "",
       });
     } else if (tpl) {
       resolvedSkills.push({
-        kind: "Pacing Playbook",
+        kind: tpl.group ? `Playbook • ${tpl.group}` : "Pacing Playbook",
+        isPlaybook: true,
         title: tpl.name,
         file: `playbook:${tpl.id}`,
         description: tpl.rhythm || "",
@@ -141,7 +144,7 @@ export function openCraftInfoModal(spec, session) {
                 { className: "craft-info-skill-top" },
                 el("strong", { className: "craft-info-skill-name", text: sk.title }),
                 el("span", {
-                  className: sk.kind === "Core Skill" ? "badge badge-muted" : "badge badge-teal",
+                  className: sk.isPlaybook ? "badge badge-teal" : "badge badge-muted",
                   text: sk.kind,
                 })
               ),

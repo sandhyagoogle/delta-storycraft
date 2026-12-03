@@ -5,7 +5,7 @@
  */
 
 import { apiGet, apiPost, apiUpload, clearClientAuth, setCsrfToken, setSessionRefreshHandler } from "./api.js?v=20261202h";
-import { createInfoTrigger } from "./craft_info.js?v=20261202a";
+import { createInfoTrigger } from "./craft_info.js?v=20261202b";
 import { clear, el } from "./dom.js?v=20261201b";
 import { closeModal, confirmDialog, openImageLightbox, openModal, showToast } from "./modals.js?v=20261202d";
 import { openVoiceStudioModal } from "./voice_studio.js?v=20261202b";
@@ -1371,10 +1371,28 @@ function buildNewFilmHeroView() {
   );
 
   const templates = (state.session && state.session.pacing_templates) || [];
+  const tplGroupOrder = [];
+  const tplByGroup = new Map();
+  for (const t of templates) {
+    const g = t.group || "Playbooks";
+    if (!tplByGroup.has(g)) {
+      tplByGroup.set(g, []);
+      tplGroupOrder.push(g);
+    }
+    tplByGroup.get(g).push(t);
+  }
   const tplSel = el(
     "select",
     { className: "pill-select" },
-    ...templates.map((t) => el("option", { value: t.id, text: t.name }))
+    ...(tplGroupOrder.length > 1
+      ? tplGroupOrder.map((gName) =>
+          el(
+            "optgroup",
+            { label: gName },
+            ...tplByGroup.get(gName).map((t) => el("option", { value: t.id, text: t.name }))
+          )
+        )
+      : templates.map((t) => el("option", { value: t.id, text: t.name })))
   );
 
   // Progressive disclosure for optional settings

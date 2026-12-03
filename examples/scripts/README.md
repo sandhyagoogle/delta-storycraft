@@ -1,6 +1,6 @@
 # StoryCraft Example Film Scripts
 
-Ready-to-upload example scripts formatted for **StoryCraft's 5-stage Gemini production pipeline** (see [skills/core/script-authoring.md](../../skills/core/script-authoring.md)).
+Ready-to-upload example scripts formatted for **StoryCraft's 5-stage Gemini production pipeline** (see [film-script-format.md](../../skills/core/01-story-and-script/film-script-format.md)).
 
 Upload any `.txt` file below directly on StoryCraft's **Create Project** screen (`Upload Script`) — StoryCraft will automatically detect its **Playbook**, **exact scene count (all 13 scenes, never compressed)**, **recommended duration**, **audience**, **title**, and **voice casting**.
 
