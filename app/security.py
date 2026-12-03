@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import secrets
+import tempfile
 import threading
 import time
 import uuid
@@ -534,26 +535,26 @@ def validate_and_store_video_upload(
     mid_frame.save(kf_buf, format="PNG", optimize=True)
     keyframe_bytes = kf_buf.getvalue()
 
-    # Re-encode clean silent H.264 MP4 (no original audio stream, no container metadata)
-    out_buf = io.BytesIO()
+    # Re-encode clean silent progressive +faststart H.264 MP4 (no original audio stream, no container metadata)
     try:
-        with av.open(out_buf, mode="w", format="mp4", options={"movflags": "frag_keyframe+empty_moov"}) as out:
-            enc = out.add_stream("libx264", rate=target_fps)
-            enc.width = out_w
-            enc.height = out_h
-            enc.pix_fmt = "yuv420p"
-            enc.options = {"preset": "veryfast", "crf": "24"}
-            for idx, frame_img in enumerate(sampled_frames):
-                vf = av.VideoFrame.from_image(frame_img)
-                vf.pts = idx
-                for pkt in enc.encode(vf):
+        with tempfile.TemporaryDirectory(prefix="storycraft_vid_upload_") as tmp_dir:
+            out_path = Path(tmp_dir) / "clean.mp4"
+            with av.open(str(out_path), mode="w", format="mp4", options={"movflags": "+faststart"}) as out:
+                enc = out.add_stream("libx264", rate=target_fps)
+                enc.width = out_w
+                enc.height = out_h
+                enc.pix_fmt = "yuv420p"
+                enc.options = {"preset": "veryfast", "crf": "24", "g": str(target_fps * 2)}
+                for idx, frame_img in enumerate(sampled_frames):
+                    vf = av.VideoFrame.from_image(frame_img)
+                    vf.pts = idx
+                    for pkt in enc.encode(vf):
+                        out.mux(pkt)
+                for pkt in enc.encode(None):
                     out.mux(pkt)
-            for pkt in enc.encode(None):
-                out.mux(pkt)
+            clean_mp4 = out_path.read_bytes()
     except Exception:
         raise HTTPException(status_code=400, detail="Failed to normalize uploaded reference video.")
-
-    clean_mp4 = out_buf.getvalue()
     duration_sec = round(max(0.5, len(sampled_frames) / float(target_fps)), 2)
 
     if media_root is not None:

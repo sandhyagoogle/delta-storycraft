@@ -7,6 +7,7 @@ import io
 import logging
 import math
 import re
+import tempfile
 import wave
 import zipfile
 from pathlib import Path
@@ -924,6 +925,38 @@ def _write_stereo_audio_samples_to_stream(
         container.mux(packet)
 
 
+def _remux_interleaved_faststart_mp4(video_path: Path, audio_path: Path, output_path: Path) -> None:
+    """Zero-copy interleave H.264 video and AAC audio in DTS order into a progressive +faststart MP4.
+
+    Writing a non-fragmented MP4 with `movflags=+faststart` places the complete `moov` seek index at the
+    start of the file and interleaves audio/video chunks so HTML5 `<video>` scrubbing is instant over HTTP Range.
+    """
+    with (
+        av.open(str(video_path)) as vin,
+        av.open(str(audio_path)) as ain,
+        av.open(str(output_path), mode="w", format="mp4", options={"movflags": "+faststart"}) as fout,
+    ):
+        v_in = vin.streams.video[0]
+        a_in = ain.streams.audio[0]
+        v_out = fout.add_stream_from_template(v_in)
+        a_out = fout.add_stream_from_template(a_in)
+
+        v_iter = (p for p in vin.demux(v_in) if p.dts is not None)
+        a_iter = (p for p in ain.demux(a_in) if p.dts is not None)
+        vp = next(v_iter, None)
+        ap = next(a_iter, None)
+
+        while vp is not None or ap is not None:
+            if ap is None or (vp is not None and float(vp.dts * v_in.time_base) <= float(ap.dts * a_in.time_base)):
+                vp.stream = v_out
+                fout.mux(vp)
+                vp = next(v_iter, None)
+            else:
+                ap.stream = a_out
+                fout.mux(ap)
+                ap = next(a_iter, None)
+
+
 def render_mock_scene_mp4(
     still_png_bytes: bytes,
     duration_sec: int = 8,
@@ -944,41 +977,42 @@ def render_mock_scene_mp4(
     base_large = base_img.resize((overscan_w, overscan_h), Image.Resampling.LANCZOS)
 
     total_frames = max(TARGET_FPS * 2, int(duration_sec) * TARGET_FPS)
-    buf = io.BytesIO()
-    with av.open(buf, mode="w", format="mp4", options={"movflags": "frag_keyframe+empty_moov"}) as out:
-        vstream = out.add_stream("libx264", rate=TARGET_FPS)
-        vstream.width = out_w
-        vstream.height = out_h
-        vstream.pix_fmt = "yuv420p"
-        vstream.options = {"preset": "ultrafast", "crf": "26"}
+    with tempfile.TemporaryDirectory(prefix="storycraft_mock_scene_") as tmp_dir:
+        v_path = Path(tmp_dir) / "video.mp4"
+        a_path = Path(tmp_dir) / "audio.mp4"
+        out_path = Path(tmp_dir) / "scene.mp4"
 
-        astream = out.add_stream("aac", rate=AUDIO_SAMPLE_RATE)
-        astream.layout = "stereo"
+        with av.open(str(v_path), mode="w", format="mp4") as vout:
+            vstream = vout.add_stream("libx264", rate=TARGET_FPS)
+            vstream.width = out_w
+            vstream.height = out_h
+            vstream.pix_fmt = "yuv420p"
+            vstream.options = {"preset": "ultrafast", "crf": "26", "g": str(TARGET_FPS * 2)}
 
-        font = ImageFont.load_default(size=22)
-        for idx in range(total_frames):
-            t = idx / max(1, total_frames - 1)
-            # Subtle smooth zoom-in crop
-            scale = 1.0 + 0.06 * t
-            crop_w = int(overscan_w / scale)
-            crop_h = int(overscan_h / scale)
-            left = (overscan_w - crop_w) // 2
-            top = (overscan_h - crop_h) // 2
-            frame_img = base_large.crop((left, top, left + crop_w, top + crop_h)).resize(
-                (out_w, out_h), Image.Resampling.BILINEAR
-            )
-            if on_screen_text and 0.12 <= t <= 0.72:
-                draw = ImageDraw.Draw(frame_img)
-                draw.rounded_rectangle([24, 20, min(out_w - 24, 24 + len(on_screen_text) * 14 + 34), 60], radius=8, fill=(18, 22, 34))
-                draw.text((38, 28), on_screen_text[:34], fill=(247, 236, 214), font=font)
+            font = ImageFont.load_default(size=22)
+            for idx in range(total_frames):
+                t = idx / max(1, total_frames - 1)
+                # Subtle smooth zoom-in crop
+                scale = 1.0 + 0.06 * t
+                crop_w = int(overscan_w / scale)
+                crop_h = int(overscan_h / scale)
+                left = (overscan_w - crop_w) // 2
+                top = (overscan_h - crop_h) // 2
+                frame_img = base_large.crop((left, top, left + crop_w, top + crop_h)).resize(
+                    (out_w, out_h), Image.Resampling.BILINEAR
+                )
+                if on_screen_text and 0.12 <= t <= 0.72:
+                    draw = ImageDraw.Draw(frame_img)
+                    draw.rounded_rectangle([24, 20, min(out_w - 24, 24 + len(on_screen_text) * 14 + 34), 60], radius=8, fill=(18, 22, 34))
+                    draw.text((38, 28), on_screen_text[:34], fill=(247, 236, 214), font=font)
 
-            vf = av.VideoFrame.from_image(frame_img)
-            vf.pts = idx
-            for pkt in vstream.encode(vf):
-                out.mux(pkt)
+                vf = av.VideoFrame.from_image(frame_img)
+                vf.pts = idx
+                for pkt in vstream.encode(vf):
+                    vout.mux(pkt)
 
-        for pkt in vstream.encode(None):
-            out.mux(pkt)
+            for pkt in vstream.encode(None):
+                vout.mux(pkt)
 
         # Gentle subtle ambient pad (represents Omni Flash ambient bed before final TTS ducking)
         total_audio_samples = int(duration_sec * AUDIO_SAMPLE_RATE)
@@ -993,9 +1027,13 @@ def render_mock_scene_mp4(
             for i in range(min(total_audio_samples, len(tts_samples))):
                 ambient[i] = max(-0.95, min(0.95, ambient[i] * 0.35 + tts_samples[i]))
 
-        _write_audio_samples_to_stream(out, astream, ambient)
+        with av.open(str(a_path), mode="w", format="mp4") as aout:
+            astream = aout.add_stream("aac", rate=AUDIO_SAMPLE_RATE)
+            astream.layout = "stereo"
+            _write_audio_samples_to_stream(aout, astream, ambient)
 
-    return buf.getvalue(), "video/mp4", ".mp4"
+        _remux_interleaved_faststart_mp4(v_path, a_path, out_path)
+        return out_path.read_bytes(), "video/mp4", ".mp4"
 
 
 def render_mock_temporal_style_mp4(
@@ -1042,69 +1080,70 @@ def render_mock_temporal_style_mp4(
         mode_label = "SLOW CINEMATIC DOLLY"
 
     total_frames = max(TARGET_FPS * 3, min(TARGET_FPS * 6, int(duration_sec) * TARGET_FPS))
-    buf = io.BytesIO()
     font_sm = ImageFont.load_default(size=14)
     font_md = ImageFont.load_default(size=18)
 
-    with av.open(buf, mode="w", format="mp4", options={"movflags": "frag_keyframe+empty_moov"}) as out:
-        vstream = out.add_stream("libx264", rate=TARGET_FPS)
-        vstream.width = out_w
-        vstream.height = out_h
-        vstream.pix_fmt = "yuv420p"
-        vstream.options = {"preset": "ultrafast", "crf": "25"}
+    with tempfile.TemporaryDirectory(prefix="storycraft_mock_temp_") as tmp_dir:
+        out_path = Path(tmp_dir) / "temporal.mp4"
+        with av.open(str(out_path), mode="w", format="mp4", options={"movflags": "+faststart"}) as out:
+            vstream = out.add_stream("libx264", rate=TARGET_FPS)
+            vstream.width = out_w
+            vstream.height = out_h
+            vstream.pix_fmt = "yuv420p"
+            vstream.options = {"preset": "ultrafast", "crf": "25", "g": str(TARGET_FPS * 2)}
 
-        for idx in range(total_frames):
-            # Quantize time for stop-motion feel so regenerated cadence is visually obvious
-            eff_idx = (idx // 3) * 3 if motion_mode == "stop_motion" else idx
-            t = eff_idx / max(1, total_frames - 1)
+            for idx in range(total_frames):
+                # Quantize time for stop-motion feel so regenerated cadence is visually obvious
+                eff_idx = (idx // 3) * 3 if motion_mode == "stop_motion" else idx
+                t = eff_idx / max(1, total_frames - 1)
 
-            if motion_mode == "handheld":
-                scale = 1.04 + 0.08 * t
-                dx = int(math.sin(t * math.pi * 6.0) * 18)
-                dy = int(math.cos(t * math.pi * 5.0) * 10)
-            elif motion_mode == "pan":
-                scale = 1.06
-                dx = int((t - 0.5) * 64)
-                dy = 0
-            elif motion_mode == "stop_motion":
-                scale = 1.02 + 0.09 * t
-                dx = int(math.sin(t * math.pi * 4.0) * 10)
-                dy = int(math.cos(t * math.pi * 3.0) * 6)
-            else:
-                scale = 1.0 + 0.11 * t
-                dx = 0
-                dy = 0
+                if motion_mode == "handheld":
+                    scale = 1.04 + 0.08 * t
+                    dx = int(math.sin(t * math.pi * 6.0) * 18)
+                    dy = int(math.cos(t * math.pi * 5.0) * 10)
+                elif motion_mode == "pan":
+                    scale = 1.06
+                    dx = int((t - 0.5) * 64)
+                    dy = 0
+                elif motion_mode == "stop_motion":
+                    scale = 1.02 + 0.09 * t
+                    dx = int(math.sin(t * math.pi * 4.0) * 10)
+                    dy = int(math.cos(t * math.pi * 3.0) * 6)
+                else:
+                    scale = 1.0 + 0.11 * t
+                    dx = 0
+                    dy = 0
 
-            crop_w = int(overscan_w / scale)
-            crop_h = int(overscan_h / scale)
-            left = max(0, min(overscan_w - crop_w, (overscan_w - crop_w) // 2 + dx))
-            top = max(0, min(overscan_h - crop_h, (overscan_h - crop_h) // 2 + dy))
+                crop_w = int(overscan_w / scale)
+                crop_h = int(overscan_h / scale)
+                left = max(0, min(overscan_w - crop_w, (overscan_w - crop_w) // 2 + dx))
+                top = max(0, min(overscan_h - crop_h, (overscan_h - crop_h) // 2 + dy))
 
-            frame_img = base_large.crop((left, top, left + crop_w, top + crop_h)).resize(
-                (out_w, out_h), Image.Resampling.BILINEAR
-            )
-            draw = ImageDraw.Draw(frame_img)
-            # Subtle cinema motion indicator bar at bottom so pacing/cadence is immediately legible
-            draw.rounded_rectangle([16, 14, min(out_w - 16, 330), 44], radius=8, fill=(13, 16, 23))
-            draw.text((26, 21), f"TEMPORAL PREVIEW v{version} • {mode_label}"[:44], fill=(232, 184, 102), font=font_sm)
+                frame_img = base_large.crop((left, top, left + crop_w, top + crop_h)).resize(
+                    (out_w, out_h), Image.Resampling.BILINEAR
+                )
+                draw = ImageDraw.Draw(frame_img)
+                # Subtle cinema motion indicator bar at bottom so pacing/cadence is immediately legible
+                draw.rounded_rectangle([16, 14, min(out_w - 16, 330), 44], radius=8, fill=(13, 16, 23))
+                draw.text((26, 21), f"TEMPORAL PREVIEW v{version} • {mode_label}"[:44], fill=(232, 184, 102), font=font_sm)
 
-            bar_y = out_h - 44
-            draw.rounded_rectangle([16, bar_y, out_w - 16, out_h - 14], radius=8, fill=(13, 16, 23))
-            snippet = (temporal_prompt or "Smooth cinematic pacing").strip()[:54]
-            draw.text((26, bar_y + 6), snippet, fill=(240, 238, 232), font=font_md)
-            # Moving playhead dot illustrating temporal rhythm
-            dot_x = int(26 + (out_w - 60) * t)
-            draw.ellipse([dot_x - 4, bar_y - 6, dot_x + 4, bar_y + 2], fill=(62, 198, 178))
+                bar_y = out_h - 44
+                draw.rounded_rectangle([16, bar_y, out_w - 16, out_h - 14], radius=8, fill=(13, 16, 23))
+                snippet = (temporal_prompt or "Smooth cinematic pacing").strip()[:54]
+                draw.text((26, bar_y + 6), snippet, fill=(240, 238, 232), font=font_md)
+                # Moving playhead dot illustrating temporal rhythm
+                dot_x = int(26 + (out_w - 60) * t)
+                draw.ellipse([dot_x - 4, bar_y - 6, dot_x + 4, bar_y + 2], fill=(62, 198, 178))
 
-            vf = av.VideoFrame.from_image(frame_img)
-            vf.pts = idx
-            for pkt in vstream.encode(vf):
+                vf = av.VideoFrame.from_image(frame_img)
+                vf.pts = idx
+                for pkt in vstream.encode(vf):
+                    out.mux(pkt)
+
+            for pkt in vstream.encode(None):
                 out.mux(pkt)
 
-        for pkt in vstream.encode(None):
-            out.mux(pkt)
-
-    return buf.getvalue(), "video/mp4", ".mp4"
+        return out_path.read_bytes(), "video/mp4", ".mp4"
 
 
 def _decode_clip_frames(mp4_path: Path, out_w: int, out_h: int, target_count: int) -> list[Image.Image]:
@@ -1250,154 +1289,160 @@ def assemble_project_film(
     film_score_stereo = _load_project_film_score_stereo(project, storage)
     has_any_music = False
 
-    # Stream-encode video frames scene-by-scene into H.264 while building aligned True Stereo 3-bus timelines
-    out_buf = io.BytesIO()
+    # Stream-encode video frames scene-by-scene into H.264 while building aligned True Stereo 3-bus timelines,
+    # then zero-copy interleave video + audio into a progressive +faststart MP4 with a front-loaded moov seek table.
     bus1_stereo: StereoSamples = ([], [])
     bus2_stereo: StereoSamples = ([], [])
     bus3_stereo: StereoSamples = ([], [])
     tail_frames: list[Image.Image] = []
     encoded_frame_count = 0
 
-    with av.open(out_buf, mode="w", format="mp4", options={"movflags": "frag_keyframe+empty_moov"}) as out:
-        vstream = out.add_stream("libx264", rate=TARGET_FPS)
-        vstream.width = out_w
-        vstream.height = out_h
-        vstream.pix_fmt = "yuv420p"
-        vstream.options = {"preset": "veryfast", "crf": "22"}
+    with tempfile.TemporaryDirectory(prefix="storycraft_assemble_") as tmp_dir:
+        v_tmp_path = Path(tmp_dir) / "video_only.mp4"
+        a_tmp_path = Path(tmp_dir) / "audio_only.mp4"
+        final_tmp_path = Path(tmp_dir) / "final_faststart.mp4"
 
-        astream = out.add_stream("aac", rate=AUDIO_SAMPLE_RATE)
-        astream.layout = "stereo"
-        astream.bit_rate = MASTER_AUDIO_BITRATE
+        with av.open(str(v_tmp_path), mode="w", format="mp4") as vout:
+            vstream = vout.add_stream("libx264", rate=TARGET_FPS)
+            vstream.width = out_w
+            vstream.height = out_h
+            vstream.pix_fmt = "yuv420p"
+            vstream.options = {"preset": "veryfast", "crf": "22", "g": str(TARGET_FPS * 2)}
 
-        def _encode_video_frame(img: Image.Image) -> None:
-            nonlocal encoded_frame_count
-            vf = av.VideoFrame.from_image(img)
-            vf.pts = encoded_frame_count
-            encoded_frame_count += 1
-            for pkt in vstream.encode(vf):
-                out.mux(pkt)
+            def _encode_video_frame(img: Image.Image) -> None:
+                nonlocal encoded_frame_count
+                vf = av.VideoFrame.from_image(img)
+                vf.pts = encoded_frame_count
+                encoded_frame_count += 1
+                for pkt in vstream.encode(vf):
+                    vout.mux(pkt)
 
-        for s_idx, sc in enumerate(scenes):
-            v_media = db.get_media_file(sc["video_media_id"])
-            if not v_media:
-                continue
-            dur_sec = int(sc.get("duration_sec") or 8)
-            target_frame_count = max(TARGET_FPS, dur_sec * TARGET_FPS)
-            with storage.local_copy(v_media["stored_filename"]) as v_path:
-                clip_frames = _decode_clip_frames(v_path, out_w, out_h, target_frame_count)
-                if not clip_frames:
+            for s_idx, sc in enumerate(scenes):
+                v_media = db.get_media_file(sc["video_media_id"])
+                if not v_media:
                     continue
-                ambient_stereo = _decode_audio_stereo_float(v_path, AUDIO_SAMPLE_RATE)
+                dur_sec = int(sc.get("duration_sec") or 8)
+                target_frame_count = max(TARGET_FPS, dur_sec * TARGET_FPS)
+                with storage.local_copy(v_media["stored_filename"]) as v_path:
+                    clip_frames = _decode_clip_frames(v_path, out_w, out_h, target_frame_count)
+                    if not clip_frames:
+                        continue
+                    ambient_stereo = _decode_audio_stereo_float(v_path, AUDIO_SAMPLE_RATE)
 
-            has_ambient = bool(ambient_stereo[0])
-            compiled_p = str(sc.get("compiled_prompt") or "")
-            is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
-            has_native_omni_narration = (
-                not is_mock_clip
-                and has_ambient
-                and "Off-screen narrator voiceover overlay" in compiled_p
-            )
-            has_native_char_dialogue = (
-                not is_mock_clip
-                and has_ambient
-                and "Character voice references:" in compiled_p
-            )
-            eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
+                has_ambient = bool(ambient_stereo[0])
+                compiled_p = str(sc.get("compiled_prompt") or "")
+                is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
+                has_native_omni_narration = (
+                    not is_mock_clip
+                    and has_ambient
+                    and "Off-screen narrator voiceover overlay" in compiled_p
+                )
+                has_native_char_dialogue = (
+                    not is_mock_clip
+                    and has_ambient
+                    and "Character voice references:" in compiled_p
+                )
+                eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
 
-            tts: list[float] = []
-            if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
-                t_media = db.get_media_file(sc["tts_media_id"])
-                if t_media and storage.exists(t_media["stored_filename"]):
-                    with storage.local_copy(t_media["stored_filename"]) as t_path:
-                        tts = _calibrate_loudness_mono(_read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE))
+                tts: list[float] = []
+                if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
+                    t_media = db.get_media_file(sc["tts_media_id"])
+                    if t_media and storage.exists(t_media["stored_filename"]):
+                        with storage.local_copy(t_media["stored_filename"]) as t_path:
+                            tts = _calibrate_loudness_mono(_read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE))
 
-            tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
-            clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+                tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
+                clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
 
-            # Zero mid-word truncation safety net for narrated scenes
-            if tts:
-                needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
-                if needed_samples > clip_sample_count:
-                    max_pad_frames = int(4.5 * TARGET_FPS)
-                    extra_frames = min(
-                        max_pad_frames,
-                        math.ceil(((needed_samples - clip_sample_count) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
-                    )
-                    if extra_frames > 0 and clip_frames:
-                        clip_frames.extend([clip_frames[-1]] * extra_frames)
-                        clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+                # Zero mid-word truncation safety net for narrated scenes
+                if tts:
+                    needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
+                    if needed_samples > clip_sample_count:
+                        max_pad_frames = int(4.5 * TARGET_FPS)
+                        extra_frames = min(
+                            max_pad_frames,
+                            math.ceil(((needed_samples - clip_sample_count) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
+                        )
+                        if extra_frames > 0 and clip_frames:
+                            clip_frames.extend([clip_frames[-1]] * extra_frames)
+                            clip_sample_count = int(round((len(clip_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
 
-            will_xfade = bool(tail_frames and xfade_frames > 0 and len(clip_frames) > xfade_frames)
-            planned_overlap = min(xfade_samples, len(bus1_stereo[0]), clip_sample_count) if will_xfade else 0
-            timeline_cursor = max(0, len(bus3_stereo[0]) - planned_overlap)
+                will_xfade = bool(tail_frames and xfade_frames > 0 and len(clip_frames) > xfade_frames)
+                planned_overlap = min(xfade_samples, len(bus1_stereo[0]), clip_sample_count) if will_xfade else 0
+                timeline_cursor = max(0, len(bus3_stereo[0]) - planned_overlap)
 
-            scene_cue_stereo = _load_scene_cue_stereo(sc, storage) if sc.get("music_source") == "scene_cue" else ([], [])
-            b1, b2, b3, _eff_mode, active_m_src = _mix_scene_three_buses_stereo(
-                sc,
-                clip_sample_count=clip_sample_count,
-                ambient_stereo=ambient_stereo,
-                tts=tts,
-                tts_offset=tts_offset,
-                has_native_omni_narration=has_native_omni_narration,
-                has_native_char_dialogue=has_native_char_dialogue,
-                film_score_stereo=film_score_stereo,
-                scene_cue_stereo=scene_cue_stereo,
-                timeline_sample_cursor=timeline_cursor,
-                ambient_duck_db=ambient_duck_db,
-                music_gain_db=music_gain_db,
-                music_duck_db=music_duck_db,
-            )
-            if active_m_src != "none":
-                has_any_music = True
+                scene_cue_stereo = _load_scene_cue_stereo(sc, storage) if sc.get("music_source") == "scene_cue" else ([], [])
+                b1, b2, b3, _eff_mode, active_m_src = _mix_scene_three_buses_stereo(
+                    sc,
+                    clip_sample_count=clip_sample_count,
+                    ambient_stereo=ambient_stereo,
+                    tts=tts,
+                    tts_offset=tts_offset,
+                    has_native_omni_narration=has_native_omni_narration,
+                    has_native_char_dialogue=has_native_char_dialogue,
+                    film_score_stereo=film_score_stereo,
+                    scene_cue_stereo=scene_cue_stereo,
+                    timeline_sample_cursor=timeline_cursor,
+                    ambient_duck_db=ambient_duck_db,
+                    music_gain_db=music_gain_db,
+                    music_duck_db=music_duck_db,
+                )
+                if active_m_src != "none":
+                    has_any_music = True
 
-            # Stream-encode video with smooth crossfade overlap using only tail_frames
-            if will_xfade:
-                blend_len = min(len(tail_frames), xfade_frames)
-                for k in range(blend_len):
-                    alpha = (k + 1) / float(blend_len + 1)
-                    _encode_video_frame(Image.blend(tail_frames[k], clip_frames[k], alpha))
-                body_frames = clip_frames[blend_len:]
-                _overlap_append_stereo_bus(bus1_stereo, b1, planned_overlap)
-                _overlap_append_stereo_bus(bus2_stereo, b2, planned_overlap)
-                _overlap_append_stereo_bus(bus3_stereo, b3, planned_overlap)
-            else:
-                for tf in tail_frames:
-                    _encode_video_frame(tf)
-                body_frames = clip_frames
-                bus1_stereo[0].extend(b1[0])
-                bus1_stereo[1].extend(b1[1])
-                bus2_stereo[0].extend(b2[0])
-                bus2_stereo[1].extend(b2[1])
-                bus3_stereo[0].extend(b3[0])
-                bus3_stereo[1].extend(b3[1])
+                # Stream-encode video with smooth crossfade overlap using only tail_frames
+                if will_xfade:
+                    blend_len = min(len(tail_frames), xfade_frames)
+                    for k in range(blend_len):
+                        alpha = (k + 1) / float(blend_len + 1)
+                        _encode_video_frame(Image.blend(tail_frames[k], clip_frames[k], alpha))
+                    body_frames = clip_frames[blend_len:]
+                    _overlap_append_stereo_bus(bus1_stereo, b1, planned_overlap)
+                    _overlap_append_stereo_bus(bus2_stereo, b2, planned_overlap)
+                    _overlap_append_stereo_bus(bus3_stereo, b3, planned_overlap)
+                else:
+                    for tf in tail_frames:
+                        _encode_video_frame(tf)
+                    body_frames = clip_frames
+                    bus1_stereo[0].extend(b1[0])
+                    bus1_stereo[1].extend(b1[1])
+                    bus2_stereo[0].extend(b2[0])
+                    bus2_stereo[1].extend(b2[1])
+                    bus3_stereo[0].extend(b3[0])
+                    bus3_stereo[1].extend(b3[1])
 
-            tail_frames = []
-            if xfade_frames > 0 and s_idx < len(scenes) - 1 and len(body_frames) > xfade_frames:
-                for img in body_frames[:-xfade_frames]:
-                    _encode_video_frame(img)
-                tail_frames = list(body_frames[-xfade_frames:])
-            else:
-                for img in body_frames:
-                    _encode_video_frame(img)
-            clip_frames.clear()
-            body_frames = []
+                tail_frames = []
+                if xfade_frames > 0 and s_idx < len(scenes) - 1 and len(body_frames) > xfade_frames:
+                    for img in body_frames[:-xfade_frames]:
+                        _encode_video_frame(img)
+                    tail_frames = list(body_frames[-xfade_frames:])
+                else:
+                    for img in body_frames:
+                        _encode_video_frame(img)
+                clip_frames.clear()
+                body_frames = []
 
-        for tf in tail_frames:
-            _encode_video_frame(tf)
-        tail_frames.clear()
+            for tf in tail_frames:
+                _encode_video_frame(tf)
+            tail_frames.clear()
 
-        if encoded_frame_count == 0:
-            raise ValueError("Failed to decode frames from rendered scene videos.")
+            if encoded_frame_count == 0:
+                raise ValueError("Failed to decode frames from rendered scene videos.")
 
-        for pkt in vstream.encode(None):
-            out.mux(pkt)
+            for pkt in vstream.encode(None):
+                vout.mux(pkt)
 
         if has_any_music:
             _apply_stereo_music_outro_fade(bus3_stereo, fade_sec=1.2)
         final_audio_stereo = _sum_three_stereo_buses_master(bus1_stereo, bus2_stereo, bus3_stereo)
-        _write_stereo_audio_samples_to_stream(out, astream, final_audio_stereo)
+        with av.open(str(a_tmp_path), mode="w", format="mp4") as aout:
+            astream = aout.add_stream("aac", rate=AUDIO_SAMPLE_RATE)
+            astream.layout = "stereo"
+            astream.bit_rate = MASTER_AUDIO_BITRATE
+            _write_stereo_audio_samples_to_stream(aout, astream, final_audio_stereo)
 
-    mp4_bytes = out_buf.getvalue()
+        _remux_interleaved_faststart_mp4(v_tmp_path, a_tmp_path, final_tmp_path)
+        mp4_bytes = final_tmp_path.read_bytes()
     stored_mp4 = storage.put_bytes(mp4_bytes, ".mp4", mime_type="video/mp4")
     mp4_media = db.create_media_file(project_id, stored_mp4, "video/mp4", len(mp4_bytes))
 
@@ -1457,14 +1502,14 @@ def build_project_audio_stems_zip_bytes(
     manifest_lines: list[str] = [
         f"StoryCraft Multi-Stem Audio Export — {project.get('title', 'Untitled Film')}",
         f"Format: True Stereo (2ch), {AUDIO_SAMPLE_RATE} Hz, 16-bit PCM WAV (all stems start identically at 00:00:00.000)",
-        "Audio Models: Bus 1 = Gemini Omni 1.2 Flash | Bus 2 = Gemini 3.8 Flash TTS | Bus 3 = Google Flow Lyria 3 Pro",
+        "Audio Models: Bus 1 = Gemini Omni 1.2 Flash | Bus 2 = Gemini 3.8 Flash TTS | Bus 3 = Vertex AI Lyria 3 Pro",
         f"Mix Settings: ambient_duck_db={ambient_duck_db:+.1f} dB, music_gain_db={music_gain_db:+.1f} dB, "
         f"music_duck_db={music_duck_db:+.1f} dB, crossfade={crossfade_sec:.2f}s",
         "",
         "Included Stems:",
         "  - 01_dialogue_and_foley.wav : True Stereo on-screen character dialogue & spatial video foley (Bus 1)",
         "  - 02_narrator_voiceover.wav : Loudness-calibrated center-channel studio narrator voiceover (Bus 2)",
-        "  - 03_music_score.wav        : True Stereo Google Flow Lyria 3 Pro film score & cues with speech ducking (Bus 3)",
+        "  - 03_music_score.wav        : True Stereo Lyria 3 Pro film score & cues with speech ducking (Bus 3)",
         "  - 04_full_master_mix.wav    : Combined stereo-linked soft-limited master mix matching Final MP4 (256 kbps AAC)",
         "",
         "Scene Timeline Breakdown:",

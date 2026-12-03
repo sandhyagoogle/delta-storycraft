@@ -1,15 +1,15 @@
 ---
 name: lyria-music-scoring
 kind: core
-stage: "Step 1, Step 2, Step 4 & Step 5 — Google Flow Lyria Music Scoring & 3-Bus Stem Mixing"
+stage: "Step 1, Step 2, Step 4 & Step 5 — Lyria 3 Music Scoring & 3-Bus Stem Mixing"
 models:
   - lyria-3-pro-preview
   - lyria-3-clip-preview
   - lyria-002
   - gemini-4-hydrogen
   - gemini-omni-1.2-flash
-description: "Use when scoring films with Google Flow's Lyria 3 music models (lyria-3-pro-preview, lyria-3-clip-preview, lyria-002), pacing scenes between spoken dialogue/narration and pure music-plus-action visual beats, and keeping Omni diegetic audio cleanly separated from external music stems."
-source: "StoryCraft 3-Bus Multi-Stem Audio Architecture + Google Flow Lyria 3 Scoring Standards"
+description: "Use when scoring films with Vertex AI Lyria 3 music models (lyria-3-pro-preview, lyria-3-clip-preview, lyria-002), pacing scenes between spoken dialogue/narration and pure music-plus-action visual beats, and keeping Omni diegetic audio cleanly separated from external music stems."
+source: "StoryCraft 3-Bus Multi-Stem Audio Architecture + Vertex AI Lyria 3 Scoring Standards"
 ---
 
 # Lyria Music Scoring & Multi-Track Film Pacing
@@ -32,7 +32,7 @@ Great short films alternate between spoken beats and breathing room driven by pi
 StoryCraft stores three independent audio stems and mixes them dynamically in Step 5:
 1. **Bus 1 (Video Native Audio — Gemini Omni)**: On-screen lip-synced character dialogue + physical diegetic foley (footsteps, rain, impacts, props).
 2. **Bus 2 (Narrator Voiceover — Gemini 3.8 TTS)**: Separate locked-voice WAV track.
-3. **Bus 3 (Music Score — Google Flow Lyria)**: Separate continuous Film Score (`lyria-3-pro-preview`) and/or per-scene override cue (`lyria-3-clip-preview` / `lyria-3-pro-preview`).
+3. **Bus 3 (Music Score — Lyria 3)**: Separate continuous Film Score (`lyria-3-pro-preview`) and/or per-scene override cue (`lyria-3-clip-preview` / `lyria-3-pro-preview`).
 - **Anti-Clash Rule**: Whenever Bus 3 Lyria music is active for a scene, instruct Gemini Omni's `SOUND` block to render **diegetic foley and scripted on-screen dialogue ONLY — ZERO background musical score**, so the video audio never fights the studio Lyria track.
 
 ### 3. Lyria Prompt Craft (Story-Matched Musical Direction)

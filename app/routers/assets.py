@@ -686,7 +686,7 @@ async def update_character_voice_profile(
     request: Request,
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
-    """Attach or customize a Flow-style Voice Profile (from all 30 Gemini TTS voices) on a Character asset."""
+    """Attach or customize a Voice Profile (from all 30 Gemini TTS voices) on a Character asset."""
     validate_uuid(project_id, "project_id")
     validate_uuid(asset_id, "asset_id")
     if body.voice_preview_media_id:
@@ -721,7 +721,7 @@ async def trigger_generate_character_persona(
     body: Optional[GenerateCharacterRequest] = None,
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
-    """Generate a Flow-style Living Character Persona: Portrait + 3s Omni Character Reference Video + Voice Preview."""
+    """Generate a Living Character Persona: Portrait + 3s Omni Character Reference Video + Voice Preview."""
     validate_uuid(project_id, "project_id")
     validate_uuid(asset_id, "asset_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 20)

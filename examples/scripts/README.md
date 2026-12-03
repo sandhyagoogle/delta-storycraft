@@ -13,4 +13,4 @@ Upload any `.txt` file below directly on StoryCraft's **Create Project** screen 
 | [05_scifi.txt](05_scifi.txt) | `science_fiction` | 13 | Hard sci-fi orbital first-contact short (*Signal From Kepler-442*) |
 | [06_documentary.txt](06_documentary.txt) | `historical_mini_doc` | 13 | Observational mini-doc combining poetic narration, real interviews, and dawn portraits |
 | [07_thriller.txt](07_thriller.txt) | `microdrama_series` | 13 | Claustrophobic midnight elevator psychological suspense (*Floor 14*) |
-| [08_romeo_and_juliet.txt](08_romeo_and_juliet.txt) | `microdrama_series` | 13 | 13-scene Renaissance period tragedy with locked `@Voice` dialogue and Friar narration |
+| [08_romeo_and_juliet.txt](08_romeo_and_juliet.txt) | `microdrama_series` | 13 | 13-scene Renaissance period tragedy with on-screen character dialogue and Friar narration |

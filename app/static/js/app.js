@@ -2369,7 +2369,7 @@ function buildStage2StylesView() {
   const musicPromptInp = el("textarea", {
     className: "style-prompt-input",
     value: music.prompt || "",
-    placeholder: `Google Flow Lyria score prompt for "${storyTitleLabel}" (genre, instruments, BPM, emotional arc)...`,
+    placeholder: `Lyria 3 score prompt for "${storyTitleLabel}" (genre, instruments, BPM, emotional arc)...`,
   });
 
   const visualPromptTools = buildPromptRegenTools({
@@ -2537,7 +2537,7 @@ function buildStage2StylesView() {
         title: "Lyria Music Score Prompt • 3-Bus Architecture",
         stageLabel: "Step 2 of 5 • Continuous Film Score",
         summary:
-          "Generates a standalone continuous film score via Google Flow Lyria stored as Bus 3 (separate from video dialogue and narrator voiceover). Auto-ducks smoothly under speech and swells on Music + Action scenes.",
+          "Generates a standalone continuous film score via Vertex AI Lyria 3 stored as Bus 3 (separate from video dialogue and narrator voiceover). Auto-ducks smoothly under speech and swells on Music + Action scenes.",
         models: [
           { role: "Score Prompt Composer", model: meta.model || m.planner, detail: "Writes concrete genre, instrumentation, tempo/BPM, and dynamic arc cues." },
           { role: "Music Generator", model: m.music, detail: "Synthesizes full-length (lyria-3-pro-preview) or 30s clip cues, optionally conditioned on your Visual Style Key." },
@@ -3059,7 +3059,7 @@ function buildStage2StylesView() {
     type: "button",
     className: "btn btn-ghost btn-xs",
     text: `Browse ${voices.length} Voices`,
-    title: "Open Flow-style 30-Voice Studio to search, preview, and customize narrator performance",
+    title: "Open 30-Voice Studio to search, preview, and customize narrator performance",
     onClick: () => {
       const scenesList = (state.workspace && state.workspace.scenes) || [];
       const sampleLine =
@@ -3240,7 +3240,7 @@ function buildStage2StylesView() {
             stageLabel: "Step 2 of 5 • Off-Screen Narrator (Bus 2)",
             summary:
               audio.suggestion_note
-                ? `Voice cast: ${audio.suggestion_note} — locked Separate Studio TTS for off-screen narration (Bus 2), native Gemini Omni for on-screen @Voice character dialogue (Bus 1).`
+                ? `Voice cast: ${audio.suggestion_note} — locked Separate Studio TTS for off-screen narration (Bus 2), native Gemini Omni for on-screen character dialogue (Bus 1).`
                 : "Casts the studio off-screen narrator across 30 Gemini voices with SpeechMetadata emotion control (auto-fallback to gemini-2.5-pro-tts). On-screen characters speak via Gemini Omni.",
             models: [
               { role: "Voice Casting & Delivery Direction", model: m.planner, detail: "Selects from all 30 Gemini TTS voices." },
@@ -3294,7 +3294,7 @@ function buildStage2StylesView() {
     audioOptionsDrawer
   );
 
-  // ---- 4. Music Score Card (Google Flow Lyria) ----
+  // ---- 4. Music Score Card (Lyria 3) ----
   const musicEnabled = music.enabled !== false;
   const musicInstrumental = music.instrumental !== false;
   const musicTier = music.model_tier === "clip" ? "clip" : "pro";
@@ -3505,12 +3505,12 @@ function buildStage2StylesView() {
         infoIcon(() => {
           const m = activeModels();
           return {
-            title: "Google Flow Lyria Music • 3-Bus Multi-Stem Audio",
+            title: "Lyria 3 Music Score • 3-Bus Multi-Stem Audio",
             stageLabel: "Step 2 of 5 • Continuous Film Score",
             summary:
               music.suggestion_note
                 ? `Score match: ${music.suggestion_note} — stored as Bus 3 (separate from dialogue & narrator) so you can mix & match scenes without re-rendering video.`
-                : "Composes an independent musical score stem via Google Flow Lyria 3 (lyria-3-pro-preview / lyria-3-clip-preview) stored separately from video dialogue (Bus 1) and narrator voiceover (Bus 2).",
+                : "Composes an independent musical score stem via Vertex AI Lyria 3 (lyria-3-pro-preview / lyria-3-clip-preview) stored separately from video dialogue (Bus 1) and narrator voiceover (Bus 2).",
             models: [
               { role: "Full-Length Film Score", model: m.music, detail: "Generates cohesive full-length 44.1 kHz MP3 score." },
               { role: "Fast 30s Cue Preview", model: "lyria-3-clip-preview", detail: "Quick 30s musical cue ideal for fast iteration or per-scene overrides." },
@@ -4103,7 +4103,7 @@ function buildStage3CastView() {
                 "Generates consistent, single-perspective reference images for every character, prop, and location—anchored to your Step 2 Style Key and audited by Vision QA before Step 4 video rendering.",
               models: [
                 { role: "Asset & Portrait Renderer", model: m.image, detail: "Generates clean single-view Cast, Prop, and Set images conditioned on your Step 2 Visual Style." },
-                { role: "Character Voice (30 Voices)", model: m.tts, detail: "Synthesizes optional character voice auditions for @Voice dialogue scenes." },
+                { role: "Character Voice (30 Voices)", model: m.tts, detail: "Synthesizes optional character voice auditions and acoustic voice profiles for dialogue scenes." },
                 { role: "Optional 3s Motion Reel", model: m.video, detail: "Renders an optional 3s living character reference clip from Portrait & Full Body." },
                 { role: "Automated Vision QA & View Split", model: m.vision_qa, detail: "Inspects each rendered asset for style lock, stray figures, text leaks, and multi-perspective cutaways." },
               ],
@@ -4804,10 +4804,10 @@ function buildCleanAssetCard(projectId, asset, sceneNumbers = []) {
               return {
                 title: isCharacter ? `${asset.name} • 2-Image Character Persona` : `${asset.name} • Asset Generation & QA`,
                 stageLabel: isCharacter
-                  ? "Step 3 of 5 • Flow-Style 2-Image Character (Portrait → Full Body + Voice)"
+                  ? "Step 3 of 5 • 2-Image Character Pipeline (Portrait → Full Body + Voice)"
                   : `Step 3 of 5 • ${asset.kind.toUpperCase()} Reference`,
                 summary: isCharacter
-                  ? "Follows the Google Flow 2-image Character pipeline on Nano Banana Pro: Image 1 (Portrait) locks exact face, hair, and Step 2 medium on a clean studio backdrop, then Image 2 (Full Body) anchors directly to Image 1 (Portrait) + subject-free Visual DNA so face, wardrobe, and clean backdrop stay 100% locked with zero scene bleed."
+                  ? "Follows StoryCraft's 2-image Character pipeline on Nano Banana Pro: Image 1 (Portrait) locks exact face, hair, and Step 2 medium on a clean studio backdrop, then Image 2 (Full Body) anchors directly to Image 1 (Portrait) + subject-free Visual DNA so face, wardrobe, and clean backdrop stay 100% locked with zero scene bleed."
                   : "Rendered by Nano Banana Pro (gemini-3-pro-image) using your Step 2 Master Style Key + subject-free Visual Style DNA (anti-scene-bleed) with view-aware Vision QA and automatic 1-retry self-healing.",
                 models: isCharacter
                   ? [
@@ -6329,6 +6329,11 @@ function buildStage4ScenesDirectorView() {
       sceneVideoEl.addEventListener("ended", () => {
         syncAudioEl.pause();
       });
+      sceneVideoEl.addEventListener("seeking", () => {
+        if (state.previewSceneMusicEnabled) {
+          syncAudioTime();
+        }
+      });
       sceneVideoEl.addEventListener("seeked", () => {
         if (state.previewSceneMusicEnabled) {
           syncAudioTime();
@@ -6789,7 +6794,7 @@ function buildStage4ScenesDirectorView() {
   );
 
   const narrationPrimaryText = isMusicActionMode
-    ? "♪ Music + Action Overlay — Characters stay silent while Google Flow Lyria music takes foreground over subtle foley."
+    ? "♪ Music + Action Overlay — Characters stay silent while Lyria 3 music takes foreground over subtle foley."
     : isAmbientOnlyMode
     ? "◌ Ambient Only — Pure diegetic foley & visual breathing room (no speech, no music)."
     : hasSceneNarration
@@ -7344,7 +7349,7 @@ function buildStage4ScenesDirectorView() {
               title: "Off-Screen Narrator Overlay • Models & Skills",
               stageLabel: "Step 4 of 5 • Disembodied Narrator Voiceover",
               summary:
-                "Compiled directly into the video prompt as an off-screen narrator voiceover overlay referencing @Narrator <Voice> (never showing a narrator visually on screen), while also supporting Audio-First TTS duration sizing.",
+                "Delivered via locked Separate Studio TTS (Bus 2) by default, or optionally compiled as a plain-English off-screen narrator voiceover overlay inside Omni (never showing a narrator visually on screen), while also supporting Audio-First TTS duration sizing.",
               models: [
                 { role: "Script Writer", model: m.planner, detail: "Drafted or adapted spoken narration sized to the playbook's words-per-10s cadence." },
                 { role: "Video Voiceover & TTS Sizer", model: m.video, detail: "Layers off-screen narration over visuals without putting a narrator in frame; TTS measures clip timing." },
@@ -7372,12 +7377,12 @@ function buildStage4ScenesDirectorView() {
             const m = activeModels();
             return {
               title: "Generated Shot Plan & Character Dialogue • Models & Skills",
-              stageLabel: "Step 4 of 5 • Sequence, Acting & @Voice Dialogue",
+              stageLabel: "Step 4 of 5 • Sequence, Acting & Spoken Dialogue",
               summary:
-                "Authored using StoryCraft's filmmaking craft skills—enforcing physical verbs, Character Acting, rigid world-lock, Cause → Contact → Effect motion, and inline character dialogue using Step 3 @<Voice Name> references.",
+                "Authored using StoryCraft's filmmaking craft skills—enforcing physical verbs, Character Acting, rigid world-lock, Cause → Contact → Effect motion, and natural-language character dialogue backed by Step 3 acoustic voice profiles.",
               models: [
-                { role: "Shot Plan Director", model: m.planner, detail: "Drafts SEQUENCE + numbered Start frame / Action / @Voice Dialogue / Ends on beats." },
-                { role: "Prompt Compiler & Video Model", model: m.video, detail: "Expands @<Voice Name> tags with acoustic profiles and renders lip-synced multi-speaker shots." },
+                { role: "Shot Plan Director", model: m.planner, detail: "Drafts SEQUENCE + numbered Start frame / Action / Dialogue / Ends on beats." },
+                { role: "Prompt Compiler & Video Model", model: m.video, detail: "Binds each speaker's plain-English acoustic voice profile into REFERENCES and renders lip-synced multi-speaker shots." },
               ],
               skillIds: [
                 "omni-cinematic-direction",
@@ -7390,8 +7395,8 @@ function buildStage4ScenesDirectorView() {
               ],
               playbookId: project.pacing_template,
               steps: [
-                "Use the + @Voice chips below to direct characters speaking in their cast voice: `<Name> speaks steadily using @<Voice Name>: \"...\"`.",
-                "Automatically binds each speaking character's @<Voice Name> acoustic profile into REFERENCES and enforces clean multi-speaker turn-taking & lip-sync.",
+                "Use the `+ <Character> speaks` chips below to add natural lip-synced dialogue lines: `<Name> looks up naturally and says warmly: \"...\"`.",
+                "Automatically binds each speaking character's plain-English acoustic voice profile into REFERENCES and enforces clean multi-speaker turn-taking & lip-sync.",
                 "Keeps all untouched resting props rigidly world-locked during camera moves and obeys every camera stopping cue.",
               ],
             };
@@ -7413,7 +7418,7 @@ function buildStage4ScenesDirectorView() {
               title: "Generated Sound Timeline Prompt • Models & Skills",
               stageLabel: "Step 4 of 5 • Diegetic SFX, Music & Voice Mix",
               summary:
-                "Describes chronological diegetic foley, ambience, intentional silence pauses, and subtle score for Gemini Omni—gently ducked beneath character @Voice dialogue and off-screen narration overlays.",
+                "Describes chronological diegetic foley, ambience, intentional silence pauses, and subtle score for Gemini Omni—gently ducked beneath on-screen character dialogue and off-screen narration overlays.",
               models: [
                 { role: "Soundscape Writer", model: m.planner, detail: "Aligns ordered foley & ambient cues to visual beats." },
                 { role: "Video Audio Generator", model: m.video, detail: "Synthesizes synced ambient SFX/music bed alongside spoken character voices and off-screen narration." },
@@ -7593,9 +7598,9 @@ function buildStage4ScenesDirectorView() {
             skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "character-acting-physicality", "causal-physics-world-lock", "rai-safe-prompt-craft", "ai-actor-performance"],
             playbookId: project.pacing_template,
             steps: [
-              "REFERENCES: Binds Slot 1 to Master Style Key, Slots 2–6 to locations/characters (Portrait + Full Body)/props, plus @<Voice Name> character voice locks and @Narrator off-screen voiceover lock.",
+              "REFERENCES: Binds Slot 1 to Master Style Key, Slots 2–6 to locations/characters (Portrait + Full Body)/props, plus plain-English character acoustic voice locks and off-screen narration direction.",
               "SEQUENCE: Injects Temporal Style, Story Playbook motion cadence, previous-scene continuity handoff, and Rigid World-Lock physics.",
-              "EACH SHOT: Injects each linked character's Step 3 Acting Style, preserves inline `@<Voice Name>` character dialogue lines, and appends off-screen narrator voiceover overlay (never shown visually in frame).",
+              "EACH SHOT: Injects each linked character's Step 3 Acting Style, preserves natural-language character dialogue lines, and appends off-screen narrator voiceover overlay when Native Omni VO is enabled (never shown visually in frame).",
               "SOUND: Directs lip-synced turn-taking & off-screen narration overlay cleanly over ducked diegetic SFX/music (or appends 'No spoken dialogue. No voiceover narration.' on speech-free scenes) plus active Failure Rulebook guardrails.",
             ],
           };
@@ -8072,7 +8077,11 @@ function buildStage5FinalFilmView() {
   );
   if (project.final_video_media_id) {
     screeningFrame.appendChild(
-      el("video", { src: `/api/media/${project.final_video_media_id}`, controls: "true" })
+      el("video", {
+        src: `/api/media/${project.final_video_media_id}`,
+        controls: "true",
+        preload: "metadata",
+      })
     );
     if (assembleSt.isBusy) {
       screeningFrame.appendChild(
@@ -8144,7 +8153,7 @@ function buildStage5FinalFilmView() {
           title: "3-Bus Multi-Stem Mastering & Audio Ducking",
           stageLabel: "Step 5 of 5 • Mix Controls",
           summary:
-            "Fine-tune how StoryCraft balances Bus 1 (Video Dialogue & Foley), Bus 2 (Locked Narrator Voiceover), and Bus 3 (Google Flow Lyria Music Score & Scene Cues), plus transitions and .srt captions.",
+            "Fine-tune how StoryCraft balances Bus 1 (Video Dialogue & Foley), Bus 2 (Locked Narrator Voiceover), and Bus 3 (Lyria 3 Music Score & Scene Cues), plus transitions and .srt captions.",
           models: [
             { role: "Mastering Engine", model: "PyAV 3-Bus H.264 + AAC", detail: "In-process lossless-timestamp video stitching, speech-gated ducking, soft peak limiting, and 48 kHz WAV stem export." },
           ],

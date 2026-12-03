@@ -1280,7 +1280,7 @@ class AudioStylePromptSuggestion(BaseModel):
 
 class MusicStylePromptSuggestion(BaseModel):
     music_score_prompt: str = Field(
-        description="Concrete Google Flow Lyria music score prompt naming genre, instrumentation, tempo/BPM, and emotional arc."
+        description="Concrete Lyria 3 music score prompt naming genre, instrumentation, tempo/BPM, and emotional arc."
     )
     music_rationale: str = Field(
         description="One concise sentence explaining why this musical palette elevates this story's talking and action scenes."
@@ -1420,7 +1420,7 @@ Cast strictly from all 30 official Gemini studio voices in the skill roster abov
             )
             suggestion = res.model_dump()
         elif target == "music":
-            prompt = f"""You are StoryCraft's Film Composer crafting a Google Flow Lyria 3 Pro musical score direction for this film.
+            prompt = f"""You are StoryCraft's Film Composer crafting a Vertex AI Lyria 3 Pro musical score direction for this film.
 
 Current visual style: {cfg['visual'].get('prompt', '')}
 Current rejected/prior music prompt (move away if requesting a fresh angle): {cfg['music'].get('prompt', '')}

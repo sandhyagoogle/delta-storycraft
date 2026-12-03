@@ -29,6 +29,6 @@ Never return a vague `"looks good"` verdict. Audit every generated image and ren
 - Record Scene N's `observed_end_state` (positions, held props, wardrobe, lighting) and hand it off to Scene N+1's `SEQUENCE` block.
 - Before final assembly in Step 5, audit every adjacent junction (`Scene N END frame → Scene N+1 START frame`) for wardrobe/prop state, lighting/weather progression, and spatial geography, flagging unmotivated jumps with a concrete `bridge_suggestion`, target scene (`to_scene` by default), and optional project-level continuity rule.
 - **Closed-Loop Feedback Application (Never Leave Audits Read-Only)**:
-  - Apply every flagged junction's `bridge_suggestion` and `from_observed_end_state` directly into the target scene's `SEQUENCE` + `Shot 1 Start frame` (or closing `Ends on` when patching `from_scene`), preserving all spoken `@<Voice Name>` dialogue and PG-13 safety.
+  - Apply every flagged junction's `bridge_suggestion` and `from_observed_end_state` directly into the target scene's `SEQUENCE` + `Shot 1 Start frame` (or closing `Ends on` when patching `from_scene`), preserving all spoken on-screen character dialogue and PG-13 safety.
   - Lock recurring project-wide continuity constraints (lighting/time-of-day, wardrobe, held props) as project-scoped Guardrail Rules so future takes never regress.
   - Re-render patched scenes in ascending timeline order so Scene N's newly rendered end state cascades into Scene N+1, then automatically re-run the Continuity Audit to confirm flagged junctions flip to `PASS`.

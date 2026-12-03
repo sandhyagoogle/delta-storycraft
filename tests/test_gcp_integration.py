@@ -20,17 +20,29 @@ class _FakeBlob:
     def __init__(self, store: dict[str, tuple[bytes, str]], name: str):
         self._store = store
         self.name = name
+        self.size = None
 
     def upload_from_string(self, data: bytes, content_type: str = "application/octet-stream", timeout=None):
         self._store[self.name] = (data, content_type)
+        self.size = len(data)
 
     def exists(self) -> bool:
         return self.name in self._store
 
-    def download_as_bytes(self, timeout=None) -> bytes:
+    def reload(self, timeout=None) -> None:
         if self.name not in self._store:
             raise FileNotFoundError(self.name)
-        return self._store[self.name][0]
+        self.size = len(self._store[self.name][0])
+
+    def download_as_bytes(self, start=None, end=None, timeout=None) -> bytes:
+        if self.name not in self._store:
+            raise FileNotFoundError(self.name)
+        raw = self._store[self.name][0]
+        if start is None and end is None:
+            return raw
+        s = 0 if start is None else int(start)
+        e = len(raw) - 1 if end is None else min(int(end), len(raw) - 1)
+        return raw[s : e + 1]
 
     def delete(self) -> None:
         self._store.pop(self.name, None)
@@ -217,3 +229,165 @@ def test_vertex_image_tts_and_video_routing(monkeypatch: pytest.MonkeyPatch):
     assert iid == "int_123"
     vid_call = next(c for c in calls if c[0] == "interactions.create")
     assert "delivery" not in vid_call[2]
+
+
+def test_gcs_media_http_range_seeking_and_head(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    """GCS-backed /api/media/{id} must advertise Accept-Ranges and serve RFC 9110 206 Partial Content for scrubbing."""
+    import app.routers.media as media_router
+    from app.db import db
+
+    db_path = tmp_path / "range_test.db"
+    monkeypatch.setattr(db, "db_path", db_path)
+    db.init()
+
+    fake_client = _FakeGCSClient()
+    fake_storage = GCSMediaStorage("test-storycraft-media", project_id="test-proj", client=fake_client)
+    monkeypatch.setattr(media_router, "get_media_storage", lambda: fake_storage)
+    monkeypatch.setattr(media_router, "MEDIA_RANGE_CHUNK_BYTES", 4096)
+
+    # Create deterministic 12 KB payload so byte ranges are verifiable to the exact byte
+    payload = bytes(i % 251 for i in range(12_000))
+    stored = fake_storage.put_bytes(payload, ".mp4", mime_type="video/mp4")
+    proj = db.create_project(
+        "Range Seek Film",
+        "Prompt",
+        "General audiences",
+        10,
+        "16:9",
+        "720p",
+        "cinema_dramatic",
+        "Charon",
+        "Warm documentary tone",
+        [],
+    )
+    media_rec = db.create_media_file(proj["id"], stored, "video/mp4", len(payload))
+    mid = media_rec["id"]
+
+    with TestClient(app) as client:
+        assert client.get("/api/auth/session").status_code == 200
+
+        # 1. HEAD returns Accept-Ranges + exact Content-Length with empty body
+        r_head = client.head(f"/api/media/{mid}")
+        assert r_head.status_code == 200
+        assert r_head.headers["accept-ranges"] == "bytes"
+        assert r_head.headers["content-length"] == str(len(payload))
+        assert r_head.content == b""
+
+        # 2. Explicit Range: bytes=0-1023 -> 206 Partial Content with exact 1024 bytes
+        r_slice = client.get(f"/api/media/{mid}", headers={"Range": "bytes=0-1023"})
+        assert r_slice.status_code == 206
+        assert r_slice.headers["accept-ranges"] == "bytes"
+        assert r_slice.headers["content-range"] == f"bytes 0-1023/{len(payload)}"
+        assert r_slice.headers["content-length"] == "1024"
+        assert r_slice.content == payload[:1024]
+
+        # 3. Open-ended Range: bytes=0- (Chrome initial <video> probe) -> capped chunk + accurate total
+        r_open = client.get(f"/api/media/{mid}", headers={"Range": "bytes=0-"})
+        assert r_open.status_code == 206
+        assert r_open.headers["content-range"] == f"bytes 0-4095/{len(payload)}"
+        assert r_open.content == payload[:4096]
+
+        # 4. Mid-file seek Range: bytes=5000- -> returns next chunk starting at 5000
+        r_mid = client.get(f"/api/media/{mid}", headers={"Range": "bytes=5000-"})
+        assert r_mid.status_code == 206
+        assert r_mid.headers["content-range"] == f"bytes 5000-9095/{len(payload)}"
+        assert r_mid.content == payload[5000:9096]
+
+        # 5. Suffix Range: bytes=-256 (tail probe) -> last 256 bytes
+        r_tail = client.get(f"/api/media/{mid}", headers={"Range": "bytes=-256"})
+        assert r_tail.status_code == 206
+        assert r_tail.headers["content-range"] == f"bytes {len(payload) - 256}-{len(payload) - 1}/{len(payload)}"
+        assert r_tail.content == payload[-256:]
+
+        # 6. Out-of-bounds Range -> 416 Range Not Satisfiable
+        r_oob = client.get(f"/api/media/{mid}", headers={"Range": "bytes=999999-"})
+        assert r_oob.status_code == 416
+        assert r_oob.headers["content-range"] == f"bytes */{len(payload)}"
+
+        # 7. Plain GET (no Range) -> 200 OK full payload with Accept-Ranges advertised
+        r_full = client.get(f"/api/media/{mid}")
+        assert r_full.status_code == 200
+        assert r_full.headers["accept-ranges"] == "bytes"
+        assert r_full.content == payload
+
+
+def _parse_top_level_mp4_atoms(data: bytes) -> list[str]:
+    import struct
+
+    atoms: list[str] = []
+    pos = 0
+    while pos + 8 <= len(data):
+        size, typ = struct.unpack(">I4s", data[pos : pos + 8])
+        if size == 1 and pos + 16 <= len(data):
+            size = struct.unpack(">Q", data[pos + 8 : pos + 16])[0]
+        elif size == 0:
+            size = len(data) - pos
+        if size < 8:
+            break
+        atoms.append(typ.decode("latin1"))
+        pos += size
+    return atoms
+
+
+def test_assembled_and_mock_mp4_are_progressive_faststart_seekable(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    """Both mock clips and Step 5 assembled films must be non-fragmented progressive +faststart MP4s (moov before mdat)."""
+    import io
+    import av
+    from app.db import db
+    from app.services import assembler
+    from app.services.storage import LocalMediaStorage
+
+    db_path = tmp_path / "mp4_seek.db"
+    media_dir = tmp_path / "media"
+    monkeypatch.setattr(db, "db_path", db_path)
+    db.init()
+    local_store = LocalMediaStorage(root=media_dir)
+    monkeypatch.setattr(assembler, "get_media_storage", lambda: local_store)
+
+    # 1. Mock scene MP4 must have moov before mdat and zero fragmented moof boxes
+    from PIL import Image
+
+    still_buf = io.BytesIO()
+    Image.new("RGB", (640, 360), (24, 36, 58)).save(still_buf, format="PNG")
+    mock_bytes, mime, ext = assembler.render_mock_scene_mp4(still_buf.getvalue(), duration_sec=3)
+    assert mime == "video/mp4" and ext == ".mp4"
+    mock_atoms = _parse_top_level_mp4_atoms(mock_bytes)
+    assert "ftyp" in mock_atoms and "moov" in mock_atoms and "mdat" in mock_atoms
+    assert mock_atoms.index("moov") < mock_atoms.index("mdat")
+    assert "moof" not in mock_atoms
+
+    # 2. Assembled 2-scene final film must ALSO be interleaved progressive +faststart (moov before mdat, zero moof)
+    proj = db.create_project(
+        "Faststart Film",
+        "Prompt",
+        "General audiences",
+        6,
+        "16:9",
+        "720p",
+        "cinema_dramatic",
+        "Charon",
+        "Warm documentary tone",
+        [],
+    )
+    s1 = db.create_scene(proj["id"], 1, "Scene 1", "Beat 1", "", "", "Action 1", "Sound 1", [], duration_sec=3)
+    s2 = db.create_scene(proj["id"], 2, "Scene 2", "Beat 2", "", "", "Action 2", "Sound 2", [], duration_sec=3)
+    for sc in (s1, s2):
+        fn = local_store.put_bytes(mock_bytes, ".mp4", mime_type="video/mp4")
+        mf = db.create_media_file(proj["id"], fn, "video/mp4", len(mock_bytes))
+        db.update_scene(sc["id"], video_media_id=mf["id"], status="rendered")
+
+    res = assembler.assemble_project_film(proj["id"], crossfade_sec=0.25, include_subtitles=False)
+    final_rec = db.get_media_file(res["final_video_media_id"])
+    assert final_rec is not None
+    final_bytes = local_store.get_bytes(final_rec["stored_filename"])
+    final_atoms = _parse_top_level_mp4_atoms(final_bytes)
+    assert final_atoms[0] == "ftyp"
+    assert "moov" in final_atoms and "mdat" in final_atoms
+    assert final_atoms.index("moov") < final_atoms.index("mdat")
+    assert "moof" not in final_atoms
+
+    with av.open(io.BytesIO(final_bytes)) as container:
+        assert len(container.streams.video) == 1
+        assert len(container.streams.audio) == 1
+        assert container.streams.audio[0].channels == 2
+        assert (container.duration or 0) / float(av.time_base) >= 5.0

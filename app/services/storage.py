@@ -137,6 +137,22 @@ class LocalMediaStorage:
             raise FileNotFoundError("Media file missing from local storage.")
         return path.read_bytes()
 
+    def get_size(self, stored_filename: str) -> int:
+        path = resolve_safe_media_path(stored_filename, media_root=self.root)
+        if not path.exists():
+            raise FileNotFoundError("Media file missing from local storage.")
+        return int(path.stat().st_size)
+
+    def get_byte_range(self, stored_filename: str, start: int, end: int) -> bytes:
+        if start < 0 or end < start:
+            raise ValueError("Invalid byte range.")
+        path = resolve_safe_media_path(stored_filename, media_root=self.root)
+        if not path.exists():
+            raise FileNotFoundError("Media file missing from local storage.")
+        with path.open("rb") as fh:
+            fh.seek(start)
+            return fh.read(end - start + 1)
+
     def exists(self, stored_filename: str) -> bool:
         path = resolve_safe_media_path(stored_filename, media_root=self.root)
         return path.exists()
@@ -196,6 +212,28 @@ class GCSMediaStorage:
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
         try:
             return blob.download_as_bytes(timeout=GCS_MEDIA_TIMEOUT_SEC)
+        except Exception as exc:
+            if self._is_not_found(exc):
+                raise FileNotFoundError("Media object missing from GCS bucket.") from exc
+            raise
+
+    def get_size(self, stored_filename: str) -> int:
+        blob = self._get_bucket().blob(self._blob_name(stored_filename))
+        try:
+            blob.reload(timeout=GCS_MEDIA_TIMEOUT_SEC)
+        except Exception as exc:
+            if self._is_not_found(exc):
+                raise FileNotFoundError("Media object missing from GCS bucket.") from exc
+            raise
+        return int(blob.size or 0)
+
+    def get_byte_range(self, stored_filename: str, start: int, end: int) -> bytes:
+        if start < 0 or end < start:
+            raise ValueError("Invalid byte range.")
+        blob = self._get_bucket().blob(self._blob_name(stored_filename))
+        try:
+            # GCS download_as_bytes uses inclusive start & end offsets, matching RFC 9110 Range headers.
+            return blob.download_as_bytes(start=start, end=end, timeout=GCS_MEDIA_TIMEOUT_SEC)
         except Exception as exc:
             if self._is_not_found(exc):
                 raise FileNotFoundError("Media object missing from GCS bucket.") from exc

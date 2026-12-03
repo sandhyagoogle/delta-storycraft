@@ -1761,7 +1761,7 @@ def save_character_voice(
     voice_preview_media_id: str | None = None,
     use_video_reference: bool | None = None,
 ) -> dict[str, Any]:
-    """Attach or update a Flow-style custom Voice Profile directly on a Step 3 Character Persona."""
+    """Attach or update a custom Voice Profile directly on a Step 3 Character Persona."""
     from app.services.scene_studio import recompile_scene
 
     if base_voice not in ALLOWED_NARRATOR_VOICES:
@@ -2440,7 +2440,7 @@ def generate_character_persona(
     preloaded_style: tuple[dict[str, Any], tuple[bytes, str] | None] | None = None,
     on_step_ready: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
-    """Flow-style 2-Image Character Pipeline: Portrait -> Full Body (using Portrait as ref), plus optional 3s Reel & Voice."""
+    """2-Image Character Pipeline: Portrait -> Full Body (using Portrait as ref), plus optional 3s Reel & Voice."""
     from app.services.scene_studio import recompile_scene
 
     project = db.get_project(project_id)
@@ -2450,7 +2450,7 @@ def generate_character_persona(
     if not asset or asset["project_id"] != project_id:
         raise ValueError("Asset not found.")
     if asset["kind"] != "character":
-        raise ValueError("Flow-style Character generation applies to Character assets.")
+        raise ValueError("2-Image Character generation applies to Character assets.")
 
     effective_portrait_prompt = portrait_prompt or prompt_override
     qa_report: dict[str, Any] = asset.get("qa_report") or {"status": asset.get("qa_status", "pass")}

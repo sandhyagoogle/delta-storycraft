@@ -61,8 +61,22 @@ def extract_character_dialogue_lines(raw_action: str) -> list[str]:
     return lines
 
 
+_LEGACY_USING_AT_VOICE_RE = re.compile(
+    r"\s*\busing\s+@[^:\n\"“]{1,64}(?=\s*[:\"“])",
+    re.IGNORECASE,
+)
+
+
+def _strip_legacy_at_voice_tokens(text: str) -> str:
+    """Normalize legacy `using @<Voice Name>:` tokens into clean natural-language speech cues for Gemini Omni."""
+    if not text or "@" not in text:
+        return text
+    cleaned = _LEGACY_USING_AT_VOICE_RE.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", cleaned)
+
+
 def _scene_has_character_dialogue(raw_action: str, voice_tags: Optional[list[str]] = None) -> bool:
-    """Detect whether a scene's shot plan contains on-screen character dialogue or @Voice references."""
+    """Detect whether a scene's shot plan contains on-screen character dialogue."""
     if not raw_action:
         return False
     low = raw_action.lower()
@@ -636,7 +650,7 @@ def compile_character_reel_video_prompt(
     has_style_reference_image: bool = False,
     has_portrait_image: bool = False,
 ) -> str:
-    """Compile a strict 4-part, zero-jump-cut 3s-5s Flow-style Living Character Reference Video prompt for Gemini Omni."""
+    """Compile a strict 4-part, zero-jump-cut 3s-5s Living Character Reference Video prompt for Gemini Omni."""
     dur = max(3, min(5, int(duration_sec or 3)))
     name = sanitize_prompt_text(asset.get("name") or "Character")
     desc = sanitize_prompt_text(asset.get("description") or asset.get("visual_prompt") or "")[:300]
@@ -867,7 +881,7 @@ def compile_scene_prompt(
             + ". Use all provided images strictly as style, spatial, character, and prop references rather than literal starting frames."
         )
 
-    # Natural-language video reference binding (Visual Style, Temporal Style, and Flow-style Character Reference Videos)
+    # Natural-language video reference binding (Visual Style, Temporal Style, and Character Reference Videos)
     max_ref_vids = MAX_OMNI_REFERENCE_VIDEOS_LONG if duration > 10 else MAX_OMNI_REFERENCE_VIDEOS_SHORT
     video_ref_entries: list[tuple[str, str]] = []
     vis_is_video = vis_setup.get("media_kind") == "video" or vis_setup.get("source_type") == "video"
@@ -923,7 +937,7 @@ def compile_scene_prompt(
             )
         )
 
-    # Attach Flow-style Character Reference Videos (3s living character personas) within Omni's ref-video slot cap
+    # Attach Character Reference Videos (3s living character personas) within Omni's ref-video slot cap
     seen_vid_ids = {vid for vid, _ in video_ref_entries}
     for asset in unique_scene_assets:
         if asset.get("kind") != "character":
@@ -959,10 +973,11 @@ def compile_scene_prompt(
         ref_section.append("- Video reference binding: Use " + "; ".join(video_binding_clauses) + ".")
 
     # Hybrid Audio Architecture:
-    # - On-screen character dialogue (@<Voice Name>) ALWAYS lives inside Omni's video prompt for lip-sync & breath timing.
+    # - On-screen character dialogue ALWAYS lives inside Omni's video prompt for lip-sync & breath timing,
+    #   using plain-English acoustic voice profiles in REFERENCES (never Flow UI `@Voice` tags).
     # - Off-screen narrator voiceover defaults to "separate_tts" (locked Gemini 3.8 Flash TTS with per-scene emotion control
     #   mixed cleanly over ducked Omni SFX in Step 5), or optionally "native_omni" if the user toggles native Omni VO.
-    raw_action = sanitize_rai_visual_hazards(scene.get("action_prompt") or scene.get("beat_summary") or "")
+    raw_action_orig = sanitize_rai_visual_hazards(scene.get("action_prompt") or scene.get("beat_summary") or "")
     warnings.extend(lint_scene_rai_risks(project, scene, unique_scene_assets))
     narration_text = sanitize_prompt_text(scene.get("narration_text") or "")
     audio_setup = style_setup.get("audio") if isinstance(style_setup.get("audio"), dict) else {}
@@ -983,7 +998,8 @@ def compile_scene_prompt(
             v_desc = _describe_voice_acoustics(base_v, str(cprof.get("performance_style") or ""))
             char_voice_entries.append((sanitize_prompt_text(asset.get("name") or "Character"), v_name, v_desc))
 
-    has_char_dialogue = _scene_has_character_dialogue(raw_action, [vn for _, vn, _ in char_voice_entries])
+    has_char_dialogue = _scene_has_character_dialogue(raw_action_orig, [vn for _, vn, _ in char_voice_entries])
+    raw_action = _strip_legacy_at_voice_tokens(raw_action_orig)
     effective_audio_mode = resolve_scene_audio_mode(scene, has_char_dialogue=has_char_dialogue)
     if effective_audio_mode in ("music_action", "ambient_only"):
         has_char_dialogue = False
@@ -1003,10 +1019,6 @@ def compile_scene_prompt(
                 f"tighten to ~{narration_fit['max_recommended_words']} words."
             )
 
-    uses_at_voice_syntax = bool(
-        re.search(r"\busing\s+@\S+", raw_action, re.IGNORECASE)
-        or any(f"@{vn.lower()}" in raw_action.lower() for _, vn, _ in char_voice_entries)
-    )
     embed_narration_in_omni = (
         bool(narration_text)
         and narration_mode == "native_omni"
@@ -1024,12 +1036,8 @@ def compile_scene_prompt(
         )
 
     if has_char_dialogue and char_voice_entries:
-        if uses_at_voice_syntax:
-            v_clauses = [f"@{v_name} for {c_name} ({v_desc})" for c_name, v_name, v_desc in char_voice_entries]
-            ref_section.append("- Character voice references: Use " + "; ".join(v_clauses) + ".")
-        else:
-            v_clauses = [f"{c_name} speaks with a {v_desc} voice" for c_name, _v_name, v_desc in char_voice_entries]
-            ref_section.append("- Character voice references: " + "; ".join(v_clauses) + ".")
+        v_clauses = [f"{c_name} speaks with a {v_desc} voice" for c_name, _v_name, v_desc in char_voice_entries]
+        ref_section.append("- Character voice references: " + "; ".join(v_clauses) + ".")
 
     narrator_voice = (
         str(audio_setup.get("voice") or project.get("narrator_voice") or style_guide.get("suggested_narrator_voice") or "Charon").strip()
@@ -1041,8 +1049,8 @@ def compile_scene_prompt(
     narrator_acoustics = _describe_voice_acoustics(narrator_voice, narrator_delivery)
     if embed_narration_in_omni:
         ref_section.append(
-            f"- Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Use @Narrator {narrator_voice} "
-            f"({narrator_acoustics}) strictly as a disembodied voiceover overlay layered over the visuals; "
+            f"- Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Speak strictly as a disembodied "
+            f"voiceover overlay in a {narrator_acoustics} voice; "
             "NEVER depict a narrator, storyteller host, talking head, or extra figure in the video frame."
         )
 
@@ -1125,8 +1133,8 @@ def compile_scene_prompt(
         omni_narr_text = strip_vocal_markup_tags(narration_text)
         shot_section.append(
             "- Off-screen narrator voiceover overlay (VOICE ONLY — narrator NEVER appears on screen; keep on-screen "
-            f'characters\' mouths closed unless speaking their own explicit dialogue): Spoken over the visuals using '
-            f'@Narrator {narrator_voice} ({narrator_acoustics}): "{omni_narr_text}"'
+            f'characters\' mouths closed unless speaking their own explicit dialogue): Spoken over the visuals in a '
+            f'{narrator_acoustics} voice: "{omni_narr_text}"'
         )
 
     on_screen = sanitize_prompt_text(scene.get("on_screen_text") or "")
@@ -1185,20 +1193,14 @@ def compile_scene_prompt(
     elif has_char_dialogue or embed_narration_in_omni:
         voice_mix_parts: list[str] = []
         if has_char_dialogue:
-            if uses_at_voice_syntax:
-                voice_mix_parts.append(
-                    "On-screen character dialogue uses each speaker's locked @<Voice Name> acoustic profile with crisp lip-sync, "
-                    "clean turn-taking (brief pause between speakers, silent reactive listener), and zero voice swapping."
-                )
-            else:
-                voice_mix_parts.append(
-                    "Every speaking character delivers their quoted lines aloud on screen with crisp, natural lip-sync, "
-                    "matching jaw/breath articulation, distinct vocal timbre, clean turn-taking (brief pause between speakers, "
-                    "silent reactive listener), and natural room acoustics."
-                )
+            voice_mix_parts.append(
+                "Every speaking character delivers their quoted lines aloud on screen matching their acoustic voice profile "
+                "with crisp, natural lip-sync, jaw/breath articulation, distinct vocal timbre, clean turn-taking "
+                "(brief pause between speakers, silent reactive listener), zero voice swapping, and natural room acoustics."
+            )
         if embed_narration_in_omni:
             voice_mix_parts.append(
-                f"Off-screen narration overlay speaks cleanly in @Narrator {narrator_voice} ({narrator_acoustics}) "
+                f"Off-screen narration overlay speaks cleanly in a {narrator_acoustics} voice "
                 "strictly as disembodied voiceover (never showing a narrator visually)."
             )
         elif narration_text:

@@ -7,7 +7,7 @@ models:
   - gemini-3.8-flash-tts
   - gemini-2.5-pro-tts
   - gemini-omni-1.2-flash
-description: "Use whenever writing or refining Step 1/Step 4 off-screen narration, per-scene vocal delivery directions, or on-screen @Voice character dialogue so every spoken line sounds emotionally human—using breath units, subtext, strategic silence, vocal quiver/breaks, and empirically verified Gemini TTS angle-bracket vocal tags (<short pause>, <breath>, <sigh>, <gasp>, <whispering>) instead of flat literary prose."
+description: "Use whenever writing or refining Step 1/Step 4 off-screen narration, per-scene vocal delivery directions, or on-screen character dialogue so every spoken line sounds emotionally human—using breath units, subtext, strategic silence, vocal quiver/breaks, and empirically verified Gemini TTS angle-bracket vocal tags (<short pause>, <breath>, <sigh>, <gasp>, <whispering>) instead of flat literary prose."
 source: "Deep Screenwriting & Audio Drama Research (Mamet, McKee, Documentary Breath-Unit Craft, Audio Drama Micro-Expressions) + Live Vertex AI Empirical Verification (gemini-3.8-flash-tts & gemini-2.5-pro-tts)"
 ---
 
@@ -15,7 +15,7 @@ source: "Deep Screenwriting & Audio Drama Research (Mamet, McKee, Documentary Br
 
 ## When to Use
 Use this skill whenever authoring or rewriting:
-- Step 1 Blueprint `narration_text`, `narration_delivery`, and on-screen `@Voice` character dialogue inside `action_prompt`.
+- Step 1 Blueprint `narration_text`, `narration_delivery`, and on-screen character dialogue inside `action_prompt`.
 - Step 2 Audio Style delivery direction and voice audition copy.
 - Step 4 scene narration edits, narration tightening (`tighten_scene_narration`), and dialogue shot revisions.
 
@@ -77,15 +77,15 @@ Empirically verified live on Vertex AI `gemini-3.8-flash-tts` and `gemini-2.5-pr
 
 ### 4. On-Screen Character Dialogue Direction (`gemini-omni-1.2-flash`)
 On-screen characters speak natively inside the Omni video-audio prompt (`action_prompt`) for pixel-accurate lip-sync, throat motion, and breath physics:
-- **NEVER place `<short pause>` or `<sigh>` angle-bracket tags inside quoted `@Voice` speech in `action_prompt`**: Video models may treat angle-bracket tags unpredictably.
-- **Direct Vocal Micro-Expressions in the Physical Acting Wrapper Around the Quote**:
+- **NEVER place `<short pause>` or `<sigh>` angle-bracket tags inside quoted character speech in `action_prompt`**: Video models may treat angle-bracket tags unpredictably.
+- **Direct Vocal Micro-Expressions in Plain Natural Language Around the Quote** (never use `@` mention tags):
   - Pair every spoken line with **observable physical-vocal coupling** (swallowing hard, catching a breath, jaw tightening, voice quivering/cracking, dropping to a whisper, exhaling slowly) AND encode the rhythmic breaks inside the quote via `...`, `—`, contractions, and short fragments:
   - **Example (Tremor + Breath Catch)**:
-    > `Maya freezes over the glowing receiver, swallows hard, and whispers with a fragile quiver in her voice using @Maya Achernar: "Wait... that's not static." She catches a sharp, shallow breath, eyes glistening, and murmurs barely above a whisper: "Tell me you hear it too."`
+    > `Maya freezes over the glowing receiver, swallows hard, and whispers with a fragile quiver in her voice: "Wait... that's not static." She catches a sharp, shallow breath, eyes glistening, and murmurs barely above a whisper: "Tell me you hear it too."`
   - **Example (Voice Break + Em-Dash Pivot)**:
-    > `Arthur looks down at the worn compass, throat tightening as his voice cracks softly using @Arthur Algenib: "I promised I'd come back. I didn't— I didn't know it'd take twenty years."`
+    > `Arthur looks down at the worn compass, throat tightening as he says, voice cracking softly: "I promised I'd come back. I didn't— I didn't know it'd take twenty years."`
   - **Example (Weighted Silence Between Speakers)**:
-    > `After a tense one-second beat of silence, Elena exhales slowly through parted lips and replies in a low, steady voice using @Elena Kore: "Then we don't tell them."`
+    > `After a tense one-second beat of silence, Elena exhales slowly through parted lips and replies in a low, steady voice: "Then we don't tell them."`
 
 ### 5. Pre-Flight Spoken Script Checklist
 Before finalizing any scene's `narration_text` or character dialogue:

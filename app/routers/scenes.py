@@ -332,7 +332,7 @@ async def trigger_scene_music(
     body: Optional[GenerateSceneMusicRequest] = None,
     _session: SessionRecord = Depends(require_authenticated_session),
 ):
-    """Generate a custom per-scene Google Flow Lyria music cue as a separate audio stem."""
+    """Generate a custom per-scene Lyria 3 music cue as a separate audio stem."""
     validate_uuid(project_id, "project_id")
     validate_uuid(scene_id, "scene_id")
     rate_limiter.check(request.client.host if request.client else "local", "gen", 20)

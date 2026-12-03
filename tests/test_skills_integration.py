@@ -118,7 +118,7 @@ def test_all_gemini_adapted_skills_and_playbooks_loaded():
     assert "Story-Matched Visual & Temporal Style" in planner_ctx
     assert "Story-Matched Narrator & Character Voice Casting" in planner_ctx
     assert "Character Acting & Physicality Direction" in planner_ctx
-    assert "Character Dialogue Voice References & Off-Screen Narration Overlay" in planner_ctx
+    assert "Character Dialogue Voice Profiles & Off-Screen Narration Overlay" in planner_ctx
     assert "Spoken Dialogue, Expressive Voiceover & Vocal Micro-Expression Craft" in planner_ctx
     assert "Responsible AI Prompt Craft" in planner_ctx
     assert "Trademark Character & IP Replacement" in planner_ctx
@@ -1302,12 +1302,13 @@ def test_nano_banana_pro_anti_scene_bleed_portrait_lock_and_auto_heal(
 
 
 def test_character_voice_dialogue_and_offscreen_narration_overlay():
-    """Verify @Voice character dialogue binding + off-screen narrator overlay (never on screen) + speech-free fallback."""
+    """Verify natural-language character voice profiles (zero @Voice Flow tags) + off-screen narrator overlay + speech-free fallback."""
     from app.services.skill_registry import get_voice_dialogue_skill_text
 
     skill_txt = get_voice_dialogue_skill_text()
-    assert "@Juliet Achernar Custom" in skill_txt
+    assert "@Juliet Achernar Custom" not in skill_txt
     assert "Off-Screen Narrator Voiceover" in skill_txt
+    assert "Acoustic Voice Lock in `REFERENCES`" in skill_txt
 
     project_hybrid = {
         "narrator_voice": "Orus",
@@ -1371,6 +1372,8 @@ def test_character_voice_dialogue_and_offscreen_narration_overlay():
         "rule_instruction": "Keep resting table props rigidly world-locked.",
     }
 
+    # Include legacy Flow `using @<Voice Name>:` syntax in input to prove the compiler detects speech
+    # AND strips `@` tokens cleanly into Vertex AI Omni-native natural language.
     scene_spoken = {
         "duration_sec": 10,
         "narration_text": "Behind locked chapel doors, the secret bargain was sealed at midnight.",
@@ -1385,29 +1388,33 @@ def test_character_voice_dialogue_and_offscreen_narration_overlay():
         "audio_prompt": "Soft candle crackle and parchment rustle beneath the dialogue",
     }
 
-    # 1A. Default Hybrid Split (separate_tts): on-screen @Voice character dialogue stays in Omni,
-    # while off-screen narration stays cleanly on the separate Studio TTS track!
+    # 1A. Default Hybrid Split (separate_tts): on-screen character dialogue stays in Omni with plain-English
+    # acoustic locks (zero `@` tokens), while off-screen narration stays cleanly on Bus 2 Studio TTS!
     compiled_hybrid = compile_scene_prompt(
         project_hybrid, scene_spoken, style_key, [juliet, friar], [legacy_silent_rule, normal_rule]
     )
     ph = compiled_hybrid.compiled_prompt
     assert "Character voice references:" in ph
-    assert "@Juliet Achernar Custom for Juliet (Female, soft, high pitch;" in ph
-    assert "@Friar Algenib Custom for Friar (Male, gravelly, low pitch;" in ph
-    assert 'Juliet speaks steadily using @Juliet Achernar Custom: "Give it to me, Father. Fear shall not keep us apart."' in ph
+    assert "Juliet speaks with a Female, soft, high pitch;" in ph
+    assert "Friar speaks with a Male, gravelly, low pitch;" in ph
+    assert 'Juliet speaks steadily: "Give it to me, Father. Fear shall not keep us apart."' in ph
+    assert 'replies: "My courier rides to Romeo at once with every word of this plan."' in ph
+    assert "@Juliet" not in ph
+    assert "@Friar" not in ph
     assert "Off-screen narrator voiceover overlay" not in ph
     assert "No off-screen narrator voiceover in the video track" in ph
     assert "No spoken dialogue. No voiceover narration." not in ph
     assert "Keep resting table props rigidly world-locked." in ph
-    assert "crisp lip-sync, clean turn-taking" in ph
+    assert "crisp, natural lip-sync" in ph
 
-    # 1B. Optional Native Omni VO mode: embeds @Narrator Orus with per-scene emotion direction (VOICE ONLY — NEVER ON SCREEN)
+    # 1B. Optional Native Omni VO mode: plain-English off-screen narrator overlay (ZERO @Narrator tags)
     compiled_native = compile_scene_prompt(
         project_native_omni, scene_spoken, style_key, [juliet, friar], [legacy_silent_rule, normal_rule]
     )
     pn = compiled_native.compiled_prompt
     assert "Character voice references:" in pn
-    assert "Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Use @Narrator Orus" in pn
+    assert "Off-screen narrator voice reference (VOICE ONLY — NEVER ON SCREEN): Speak strictly as a disembodied voiceover overlay" in pn
+    assert "@Narrator" not in pn
     assert "Hushed, intimate, suspenseful whisper" in pn
     assert "NEVER depict a narrator, storyteller host" in pn
     assert 'Off-screen narrator voiceover overlay (VOICE ONLY — narrator NEVER appears on screen' in pn

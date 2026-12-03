@@ -148,7 +148,7 @@ async def trigger_generate_style(
             u = db.update_job(
                 job_id,
                 progress_pct=25,
-                message="Composing Film Music Score with Google Flow Lyria...",
+                message="Composing Film Music Score with Lyria 3...",
             )
             if u:
                 await job_manager.publish(project_id, "job_update", u)

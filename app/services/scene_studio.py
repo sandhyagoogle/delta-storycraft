@@ -92,7 +92,7 @@ class ContinuityPatchResponse(BaseModel):
         description=(
             "Improved structured shot plan starting with 'SEQUENCE: ...' followed by numbered "
             "'Shot N [a-bs]: Start frame: ... Action: ... Ends on: ...' beats covering 0s to duration_sec "
-            "that resolves the continuity/QA issue while preserving story intent and spoken @Voice dialogue."
+            "that resolves the continuity/QA issue while preserving story intent and spoken on-screen dialogue."
         )
     )
     patched_audio_prompt: str = Field(
@@ -665,7 +665,7 @@ def generate_scene_music(
     model_tier: Literal["pro", "clip"] = "pro",
     use_scene_visual_ref: bool = True,
 ) -> dict[str, Any]:
-    """Generate a custom per-scene Google Flow Lyria music cue stored as a separate audio stem."""
+    """Generate a custom per-scene Lyria 3 music cue stored as a separate audio stem."""
     project = db.get_project(project_id)
     scene = db.get_scene(scene_id)
     if not project or not scene or scene["project_id"] != project_id:
@@ -1122,14 +1122,14 @@ def _build_character_direction_context(project_id: str, scene: dict[str, Any]) -
             acting = str(cprof.get("acting_style") or "").strip()
             if acting:
                 char_acting_lines.append(f"- {a['name']}: {acting}")
-            vname = str(cprof.get("voice_name") or "").strip() or f"{a['name']} {cprof.get('base_voice') or 'Achird'}"
             vperf = str(cprof.get("performance_style") or "").strip()
-            char_voice_lines.append(f"- {a['name']}: @{vname}" + (f" ({vperf})" if vperf else ""))
+            vbase = str(cprof.get("base_voice") or "").strip()
+            char_voice_lines.append(f"- {a['name']}: {vperf or vbase or 'natural studio voice'}")
     parts: list[str] = []
     if char_acting_lines:
         parts.append("Linked character acting styles (preserve physical characterization):\n" + "\n".join(char_acting_lines))
     if char_voice_lines:
-        parts.append("Linked character voices (preserve any spoken dialogue verbatim with `using @<Voice Name>`):\n" + "\n".join(char_voice_lines))
+        parts.append("Linked character voice profiles (preserve any spoken dialogue verbatim in natural language, never `@` tags):\n" + "\n".join(char_voice_lines))
     return ("\n\n" + "\n\n".join(parts)) if parts else ""
 
 
@@ -1452,7 +1452,7 @@ REQUIREMENTS:
    Line 1: `SEQUENCE: ...` (continuous real time, what moves vs. rigid world-lock).
    Line 2+: `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` (and `Shot 2 [X-{dur}s]: ...` if appropriate) covering 0s to {dur}s.
 2. Embed the exact continuity fixes into the relevant `Start frame:` (for incoming junctions) and/or closing `Ends on:` (for outgoing junctions) — explicitly locking lighting/time-of-day, wardrobe, held/resting prop positions, spatial side/eyeline, and motivated transitions so Gemini Omni renders a seamless match.
-3. Preserve all story beats and ANY spoken on-screen character dialogue verbatim (including `using @<Voice Name>: "..."` syntax).
+3. Preserve all story beats and ANY spoken on-screen character dialogue verbatim in clean natural language (never `@` tags).
 4. Keep the rewrite PG-13 Responsible AI safe (zero blood, wounds, celebrity lookalikes).
 5. Write a concise 1-sentence `applied_summary`, plus optional `project_rule_symptom` and `project_rule_instruction` if a project-wide continuity constraint should stay locked."""
 
@@ -1716,7 +1716,7 @@ Clip QA Findings to Fix:
 {qa_skill[:1400]}
 {rai_skill[:900]}
 
-Rewrite `patched_action_prompt` strictly as `SEQUENCE: ...` followed by `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` covering 0s to {dur}s, applying the targeted fix cleanly while preserving all story beats, spoken `@<Voice Name>` dialogue, and PG-13 safety. If `fix_block == "sound"`, also update `patched_audio_prompt`."""
+Rewrite `patched_action_prompt` strictly as `SEQUENCE: ...` followed by `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` covering 0s to {dur}s, applying the targeted fix cleanly while preserving all story beats, spoken on-screen dialogue in natural language (never `@` tags), and PG-13 safety. If `fix_block == "sound"`, also update `patched_audio_prompt`."""
 
         res = gemini_service.generate_structured(
             prompt,

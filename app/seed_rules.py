@@ -229,7 +229,7 @@ DEFAULT_FAILURE_RULES = [
         "category": "audio",
         "symptom": "Spoken dialogue swaps voices or a visible narrator appears unrequested in the video",
         "rule_instruction": (
-            "Lock every speaking character to their Step 3 @<Voice Name> reference with crisp turn-taking and lip-sync, "
+            "Direct every speaking character in natural language matching their Step 3 acoustic voice profile with crisp turn-taking and lip-sync, "
             "keep narration strictly as an off-screen voiceover overlay (never render a visible narrator/host on screen), "
             "and keep speech-free visual beats strictly to chronological diegetic sound design."
         ),

@@ -33,7 +33,7 @@ Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py).
 
 ### 5. Voice, Dialogue & Score (`core/05-voice-and-music/`)
 16. **[30-Voice Narrator & Cast Casting](core/05-voice-and-music/voice-casting-30-voices.md)** (`narrator-voice-casting`) — Story-matched casting across all 30 official Gemini 3.8 Flash TTS studio voices with clean `SpeechMetadata` direction.
-17. **[On-Screen @Voice & Off-Screen Narrator](core/05-voice-and-music/character-voices-and-narration.md)** (`voice-dialogue-and-narration`) — Locked `@Voice` character dialogue with clean turn-taking on Bus 1, cleanly separated from off-screen narrator Bus 2.
+17. **[Character Dialogue & Off-Screen Narration](core/05-voice-and-music/character-voices-and-narration.md)** (`voice-dialogue-and-narration`) — Plain-English acoustic voice locks and clean turn-taking on Bus 1, cleanly separated from off-screen narrator Bus 2.
 18. **[Continuous Film Score & 3-Bus Mix](core/05-voice-and-music/continuous-film-score-and-mix.md)** (`lyria-music-scoring`) — One continuous Lyria 3 Pro film score mixed in Step 5 stereo 3-bus mastering across `dialogue`, `narration`, `music_action`, and `ambient_only` modes.
 19. **[Music Beat Sync & Lip-Sync Timing](core/05-voice-and-music/music-beat-and-lipsync-timing.md)** (`music-lipsync-timing`) — Bar-aligned visual cut cadence and 0.0s vocal lip-sync alignment.
 

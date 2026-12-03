@@ -711,7 +711,7 @@ class GeminiService:
         negative_prompt: str = "",
         duration_hint_sec: Optional[int] = None,
     ) -> tuple[bytes, str, str]:
-        """Generate studio music via Google Flow's Lyria 3 models (lyria-3-pro-preview / lyria-3-clip-preview / lyria-002 fallback).
+        """Generate studio music via Vertex AI Lyria 3 models (lyria-3-pro-preview / lyria-3-clip-preview / lyria-002 fallback).
 
         Returns `(audio_bytes, mime_type, lyrics_or_structure_text)`.
         """

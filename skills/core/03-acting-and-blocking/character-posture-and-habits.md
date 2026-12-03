@@ -6,7 +6,7 @@ models:
   - gemini-4-hydrogen
   - gemini-omni-1.2-flash
 description: "Use whenever defining how a character behaves in Step 1/Step 3 or compiling Step 4 Gemini Omni 1.2 Flash video prompts so each character's unique posture, gait, signature hand/eye mannerisms, and reaction tempo actively shape their physical movements in every scene."
-source: "StoryCraft Director Craft — Flow-Style Character Acting & Physicality Direction"
+source: "StoryCraft Director Craft — Character Acting & Physicality Direction"
 ---
 
 # Character Acting & Physicality Direction

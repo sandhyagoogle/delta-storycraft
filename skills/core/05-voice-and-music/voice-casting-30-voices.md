@@ -12,7 +12,7 @@ source: "StoryCraft Director Craft — Full 30-Voice Gemini 3.8 Flash TTS Castin
 # Story-Matched Narrator & Character Voice Casting
 
 ## When to Use
-Use this skill automatically during Step 1 Blueprint planning, Step 2 `Suggest from Story` / `Refine` Audio setup, and Step 3 Flow-style Character Persona voice casting to choose the ideal voice from all **30 official `gemini-3.8-flash-tts` studio voices** and write story-informed vocal delivery direction.
+Use this skill automatically during Step 1 Blueprint planning, Step 2 `Suggest from Story` / `Refine` Audio setup, and Step 3 Character Persona voice casting to choose the ideal voice from all **30 official `gemini-3.8-flash-tts` studio voices** and write story-informed vocal delivery direction.
 
 ## Complete 30-Voice Studio Casting Roster (Select Exactly One Exact Name)
 - **Warm, Gentle & Storybook Voices**:
@@ -58,6 +58,6 @@ Use this skill automatically during Step 1 Blueprint planning, Step 2 `Suggest f
   - For every named character in a blueprint, cast a distinct `suggested_voice` from the 30-voice roster matching their age, gender, and personality, plus a concise `voice_performance` and a short `sample_dialogue` audition line (`<= 120` chars).
 - **Separate Non-Vocal Soundscape (`audio_style`) & Off-Screen Narrator Rule**:
   - Write `audio_style` strictly as non-vocal musical instrumentation and environmental soundscape cues (zero narrator/voiceover words).
-  - The narrator is strictly an **off-screen voiceover overlay** referenced in Step 4 video prompts (`@Narrator <Voice>`) and NEVER appears visually as a character on screen (do not invent a `"Storyteller Host"` or `"Narrator"` character unless explicitly requested).
+  - The narrator is strictly an **off-screen voiceover overlay** (default Bus 2 Separate Studio TTS, or optional plain-English off-screen voiceover in Native Omni mode) and NEVER appears visually as a character on screen (do not invent a `"Storyteller Host"` or `"Narrator"` character unless explicitly requested).
 - **Respect Explicit Overrides**:
   - Always suggest a tailored voice, while preserving any voice explicitly selected by the creator.

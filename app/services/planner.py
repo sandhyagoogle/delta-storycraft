@@ -70,7 +70,7 @@ class BlueprintStyleGuide(BaseModel):
     music_score_prompt: str = Field(
         default="",
         description=(
-            "Cohesive film-wide Google Flow Lyria music score prompt specifying genre, instrumentation, BPM/tempo, "
+            "Cohesive film-wide Lyria 3 music score prompt specifying genre, instrumentation, BPM/tempo, "
             "and dynamic emotional arc (instrumental-first unless a vocal music-video playbook)."
         ),
     )
@@ -656,7 +656,7 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
 - NEVER INVENT AN UNREQUESTED VISIBLE NARRATOR: Do NOT create a `"Narrator"` or `"Storyteller Host"` asset in `characters` unless the creator's premise or uploaded script explicitly includes an on-camera Host/presenter (e.g. `[HOST]` lines). Off-screen narration (`narration_text`) is spoken strictly off-screen — never shown visually.
 - STRICT NARRATION WORD BUDGET & SPOKEN-FOR-THE-EAR CRAFT (`spoken-dialogue-performance` — CRITICAL): NEVER write flat literary textbook prose like `"Deep in the Kepler system, Listening Station Helios-9 drifts in silent vigil above a pale, forgotten world."` Instead write **living spoken performance** in short breath units (3–9 words per phrase) with contractions, staccato/legato contrast, ellipses (`...`), em-dashes (`—`), and **1–3 empirically verified angle-bracket vocal cues** (`<short pause>`, `<long pause>`, `<breath>`, `<sigh>`, `<gasp>`, `<chuckle>`, `<whispering>`) — e.g. `"Out past Kepler... <short pause> Helios-Nine drifts alone. <sigh> Silent. Forgotten."` NEVER use square brackets `[like this]` or parentheses `(sigh)` inside `narration_text`. Pair EVERY narrated scene with a bespoke physical `narration_delivery` cue (e.g. `"Hushed close-mic awe with a faint weary quiver, unhurried breath"` or `"Voice trembling softly, tight throat, fragile slow cadence"`). Keep EVERY scene's `narration_text` to **10–19 spoken words (STRICT MAXIMUM 20 spoken words excluding `<...>` tags)** so pauses and breaths fit comfortably inside a 10–14s video clip.
 - ON-SCREEN CHARACTER DIALOGUE (`voice-dialogue-and-narration` + `spoken-dialogue-performance`): Let characters speak on screen with real lip-sync, subtext, and vocal micro-expressions whenever the story or script calls for dialogue! Embed each speaking character's exact quoted dialogue directly inside `action_prompt` (`EACH SHOT`) wrapped in physical-vocal acting direction (breath catch, vocal quiver, swallowing hard, voice cracking, lowering to a whisper) — NEVER put `<short pause>` tags inside Omni quoted dialogue; instead encode pauses and breaks with `...`, `—`, contractions, and fragments: e.g., `Maya freezes over the receiver, swallows hard, and whispers with a slight quiver in her voice: "Wait... that's not static." She catches a shallow breath and murmurs: "Tell me you hear it too."` Keep turn-taking clean (one speaker at a time, silent reactive listener, <=22 spoken words total per clip) and **leave `narration_text` EMPTY (`""`) on pure character-speaking scenes** so the character's lip-synced voice shines cleanly with zero off-screen narrator overlap.
-- BALANCED PACING WITH MUSIC + ACTION BEATS (`lyria-music-scoring`): Not every scene needs someone talking! Set `audio_mode` intentionally per scene (`dialogue` | `narration` | `music_action` | `ambient_only`). Unless an uploaded script explicitly has dialogue/narration on every beat, include **at least 1–2 pure visual `music_action` scenes** (such as an atmospheric opening reveal, kinetic action/montage beat, or emotional finale) with `narration_text: ""`, zero spoken dialogue, rich physical choreography + crisp diegetic foley, and a fitting `music_cue_hint`. Also write a cohesive film-wide `music_score_prompt` (genre, instruments, BPM, dynamic arc) and `music_rationale` in `style_guide` for Google Flow's Lyria 3 Pro score generator.
+- BALANCED PACING WITH MUSIC + ACTION BEATS (`lyria-music-scoring`): Not every scene needs someone talking! Set `audio_mode` intentionally per scene (`dialogue` | `narration` | `music_action` | `ambient_only`). Unless an uploaded script explicitly has dialogue/narration on every beat, include **at least 1–2 pure visual `music_action` scenes** (such as an atmospheric opening reveal, kinetic action/montage beat, or emotional finale) with `narration_text: ""`, zero spoken dialogue, rich physical choreography + crisp diegetic foley, and a fitting `music_cue_hint`. Also write a cohesive film-wide `music_score_prompt` (genre, instruments, BPM, dynamic arc) and `music_rationale` in `style_guide` for the Vertex AI Lyria 3 Pro score generator.
 - RESPONSIBLE AI & REJECTION-PROOF PROMPT CRAFT (`rai-safe-prompt-craft` — MANDATORY): Prevent `400 prohibited_content` / `certain prominent individuals` rejections BEFORE generation! Give every human character ordinary, completely original, non-celebrity facial features (never resembling living actors, politicians, or public figures; never use real celebrity likenesses or trademarked logos). Keep all scenes PG-13 and clean (substitute rainwater streaks, soot smudges, scuffed fabric, or tense posture for any injury aftermath). Whenever a story features children/minors or superhero/fantasy archetypes, strongly favor stylized graphic-novel, painterly, or animated craft over raw photorealistic 35mm photography.
 - TRADEMARKED CHARACTER REPLACEMENT (`trademark-original-adaptation` — MANDATORY): Whenever the creator's premise or uploaded script names a copyrighted or trademarked character or mascot (such as Spider-Man, Batman, Superman, Iron Man, Mickey Mouse, Pikachu, Mario, Darth Vader, etc.), **replace them upfront with a completely original, legally distinct fictional character** that preserves the exact story role, personality, humor, and plot beats — give them a fresh original name, fresh non-trademarked color palette, and original costume/gear silhouette with ZERO copyrighted emblems, webbed suits, or studio logos so Step 3 images and Step 4 videos succeed cleanly on the first try!
 - CONCISE PRODUCTION PROMPTS (FAST GENERATION): Keep every asset `description`, `visual_prompt`, `portrait_prompt`, `full_body_prompt`, and `acting_style` crisp and focused (1–2 concrete sentences each, no filler). Keep each scene's `action_prompt` tight (`SEQUENCE:` + 1–2 crisp `Shot` beats, ~50–75 words total) and `audio_prompt` to 1 chronological sentence (~20–30 words).
@@ -989,9 +989,9 @@ def diagnose_and_patch_scene_failure(
             acting = str(cprof.get("acting_style") or "").strip()
             if acting:
                 char_acting_lines.append(f"- {a['name']}: {acting}")
-            vname = str(cprof.get("voice_name") or "").strip() or f"{a['name']} {cprof.get('base_voice') or 'Achird'}"
             vperf = str(cprof.get("performance_style") or "").strip()
-            char_voice_lines.append(f"- {a['name']}: @{vname}" + (f" ({vperf})" if vperf else ""))
+            vbase = str(cprof.get("base_voice") or "").strip()
+            char_voice_lines.append(f"- {a['name']}: {vperf or vbase or 'natural studio voice'}")
     char_acting_block = (
         "\nLinked character physical acting profiles (MUST shape each character's movements in the rewritten shots):\n"
         + "\n".join(char_acting_lines)
@@ -999,7 +999,7 @@ def diagnose_and_patch_scene_failure(
         else ""
     )
     char_voice_block = (
-        "\nLinked character voice references (use `using @<Voice Name>: \"...\"` whenever a character speaks):\n"
+        "\nLinked character voice profiles (write natural spoken dialogue cues like `<Name> says softly: \"...\"` — never `@` tags):\n"
         + "\n".join(char_voice_lines)
         if char_voice_lines
         else ""
@@ -1025,7 +1025,7 @@ Apply these Gemini Omni direction, AI Actor, Character Acting & Physicality, Voi
 
 1. Rewrite `patched_action_prompt` strictly following the SEQUENCE + EACH SHOT structure:
    - Start with `SEQUENCE:` (single continuous take vs. explicit setups/cuts in continuous real time, what moves vs. what stays still).
-   - Follow with `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` beats covering 0s to {scene['duration_sec']}s with step-by-step physical actions shaped by each linked character's acting style, preserving any character dialogue with `@<Voice Name>` references, keeping narration strictly off-screen (never putting a narrator visually in frame), camera stopping cues, and exact ending moments that directly eliminate this failure.
+   - Follow with `Shot 1 [0-Xs]: Start frame: ... Action: ... Ends on: ...` beats covering 0s to {scene['duration_sec']}s with step-by-step physical actions shaped by each linked character's acting style, preserving any spoken character dialogue in clean natural language (never `@` tags), keeping narration strictly off-screen (never putting a narrator visually in frame), camera stopping cues, and exact ending moments that directly eliminate this failure.
 2. Synthesize a generalized, concise Failure Rule (`rule_category`, `rule_symptom`, `rule_instruction`) that can be saved to the global Failure Rulebook to prevent this mistake in future films."""
 
     res = gemini_service.generate_structured(

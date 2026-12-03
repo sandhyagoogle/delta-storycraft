@@ -24,7 +24,7 @@ MODEL_IMAGE_FALLBACK = "gemini-nano-banana-2.1"
 MODEL_VIDEO = "gemini-omni-1.2-flash"
 MODEL_TTS = "gemini-3.8-flash-tts"  # Latest 3.8 generation TTS with native SpeechMetadata emotion & 30 studio voices
 MODEL_TTS_FALLBACK = "gemini-2.5-pro-tts"  # Verified live Vertex AI Pro TTS fallback
-MODEL_MUSIC = "lyria-3-pro-preview"  # Google Flow / DeepMind full-length Lyria 3 Pro (verified live on Vertex AI, up to ~3 min)
+MODEL_MUSIC = "lyria-3-pro-preview"  # Vertex AI / DeepMind full-length Lyria 3 Pro (verified live on Vertex AI, up to ~3 min)
 MODEL_MUSIC_CLIP = "lyria-3-clip-preview"  # Fast 30s music cue model for quick auditions & per-scene overlays
 MODEL_MUSIC_FALLBACK = "lyria-002"  # Vertex AI us-central1 30s 48kHz instrumental fallback
 
