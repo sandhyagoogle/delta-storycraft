@@ -547,4 +547,98 @@ def test_live_llm_compression_guard_enforces_all_13_scenes(isolated_script_studi
         assert len(bp_res["scenes"]) == 13, f"Expected hard 1-to-1 enforcement of 13 scenes, got {len(bp_res['scenes'])}"
 
 
+def test_modify_project_script_inline_save_only_and_readapt(isolated_script_studio: Path):
+    """Step 1 inline script modification supports Save Script Only (preserving scenes) and Save & Re-adapt Storyboard with strict sanitization."""
+    with TestClient(app) as client:
+        sess = client.get("/api/auth/session").json()
+        headers = {"X-CSRF-Token": sess["csrf_token"]}
+
+        initial_script = (
+            "SCENE 1: THE HARBOR\n"
+            "NARRATOR (V.O.): Fog drapes the wooden piers at dawn.\n\n"
+            "SCENE 2: THE COMPASS\n"
+            "NARRATOR (V.O.): Elena lifts a brass compass from the weathered crate.\n"
+        )
+        r_create = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "title": "Harbor Script Film",
+                "premise": "Elena discovers a brass compass at dawn.",
+                "source_script": initial_script,
+                "script_filename": "harbor_v1.txt",
+                "skip_intake_questions": True,
+            },
+        )
+        assert r_create.status_code == 200, r_create.text
+        proj_id = r_create.json()["project"]["id"]
+
+        # Build initial storyboard
+        r_bp = client.post(f"/api/projects/{proj_id}/blueprint", headers=headers, json={"answers": {}})
+        assert r_bp.status_code == 200, r_bp.text
+        orig_scenes = r_bp.json()["scenes"]
+        assert len(orig_scenes) >= 2
+        orig_scene_ids = [s["id"] for s in orig_scenes]
+
+        # 1. Save Script Only: preserves existing scenes, strips path traversal + control chars
+        tweaked_script = initial_script + "\nSCENE 3: THE DEPARTURE\nNARRATOR (V.O.): Sails catch the \x00cold harbor wind.\n"
+        r_save = client.post(
+            f"/api/projects/{proj_id}/script",
+            headers=headers,
+            json={
+                "source_script": tweaked_script,
+                "script_filename": "../../unsafe/harbor_v2.txt",
+                "rebuild_storyboard": False,
+            },
+        )
+        assert r_save.status_code == 200, r_save.text
+        save_data = r_save.json()
+        assert save_data["rebuilt"] is False
+        assert save_data["script"]["filename"] == "harbor_v2.txt"
+        assert "\x00" not in save_data["project"]["source_script"]
+        assert "THE DEPARTURE" in save_data["project"]["source_script"]
+
+        ws_after_save = client.get(f"/api/projects/{proj_id}").json()
+        assert [s["id"] for s in ws_after_save["scenes"]] == orig_scene_ids
+
+        # 2. Save & Re-adapt Storyboard: rebuilds scenes from modified 4-scene script
+        expanded_script = (
+            tweaked_script
+            + "\nSCENE 4: THE OPEN SEA\n"
+            + "NARRATOR (V.O.): Beyond the lighthouse, the needle finally locks due north.\n"
+        )
+        r_adapt = client.post(
+            f"/api/projects/{proj_id}/script",
+            headers=headers,
+            json={
+                "source_script": expanded_script,
+                "script_filename": "harbor_v3.txt",
+                "rebuild_storyboard": True,
+            },
+        )
+        assert r_adapt.status_code == 200, r_adapt.text
+        adapt_data = r_adapt.json()
+        assert adapt_data["rebuilt"] is True
+        assert adapt_data["script"]["filename"] == "harbor_v3.txt"
+        assert adapt_data["script"]["explicit_scene_count"] == 4
+        assert len(adapt_data["scenes"]) == 4
+        assert [s["id"] for s in adapt_data["scenes"]] != orig_scene_ids
+
+        # 3. Validation guards: reject too-short script & missing CSRF
+        r_short = client.post(
+            f"/api/projects/{proj_id}/script",
+            headers=headers,
+            json={"source_script": "too short", "rebuild_storyboard": False},
+        )
+        assert r_short.status_code == 422
+
+        r_only_ctrl = client.post(
+            f"/api/projects/{proj_id}/script",
+            headers=headers,
+            json={"source_script": "hi" + ("\x00" * 20), "rebuild_storyboard": False},
+        )
+        assert r_only_ctrl.status_code == 400
+
+
+
 

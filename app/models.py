@@ -99,6 +99,12 @@ class UpdateProjectSettingsRequest(BaseModel):
     ] = None
 
 
+class UpdateProjectScriptRequest(BaseModel):
+    source_script: str = Field(..., min_length=15, max_length=30000)
+    script_filename: Optional[str] = Field(default=None, max_length=120)
+    rebuild_storyboard: bool = True
+
+
 class UpdateAssetRequest(BaseModel):
     kind: Optional[Literal["character", "prop", "location"]] = None
     name: Optional[str] = Field(default=None, min_length=1, max_length=120)

@@ -20,6 +20,7 @@ from app.models import (
     GenerateBlueprintRequest,
     PreviewVoiceRequest,
     SaveFilmBackupRequest,
+    UpdateProjectScriptRequest,
     UpdateProjectSettingsRequest,
 )
 from app.security import (
@@ -54,6 +55,7 @@ from app.services.scene_studio import attach_scene_audio_fit, recompile_scene
 from app.services.script_parser import (
     MAX_SCRIPT_UPLOAD_BYTES,
     analyze_script_intelligence,
+    normalize_edited_script,
     parse_uploaded_script,
     sanitize_script_filename,
 )
@@ -460,6 +462,28 @@ async def duplicate_project_route(
     return res
 
 
+def _build_script_project_updates(project: dict, text: str, filename: str, intel: dict) -> dict:
+    """Compute safe project metadata updates when adapting a script into a Storyboard."""
+    update_fields: dict = {
+        "source_script": text,
+        "script_filename": filename,
+    }
+    if not (project.get("premise") or "").strip():
+        update_fields["premise"] = intel["suggested_premise"]
+    if (project.get("pacing_template") or "historical_mini_doc") == "historical_mini_doc" and intel["suggested_pacing_template"] != "historical_mini_doc":
+        update_fields["pacing_template"] = intel["suggested_pacing_template"]
+    if intel["explicit_scene_count"] >= 2 or intel["suggested_duration_sec"] > int(project.get("target_duration_sec") or 60):
+        update_fields["target_duration_sec"] = intel["suggested_duration_sec"]
+    if (project.get("audience") or "").strip().lower() in ("", "all ages") and intel["suggested_audience"]:
+        update_fields["audience"] = intel["suggested_audience"]
+    if (project.get("aspect_ratio") or "16:9") == "16:9" and intel.get("suggested_aspect_ratio") == "9:16":
+        update_fields["aspect_ratio"] = "9:16"
+    prior_guide = project.get("style_guide") or {}
+    if not prior_guide.get("voice_user_locked") and intel.get("suggested_narrator_voice"):
+        update_fields["narrator_voice"] = intel["suggested_narrator_voice"]
+    return update_fields
+
+
 @router.post("/{project_id}/upload-script")
 async def upload_project_script(
     project_id: str,
@@ -483,23 +507,7 @@ async def upload_project_script(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    update_fields: dict = {
-        "source_script": parsed.text,
-        "script_filename": parsed.filename,
-    }
-    if not (project.get("premise") or "").strip():
-        update_fields["premise"] = intel["suggested_premise"]
-    if (project.get("pacing_template") or "historical_mini_doc") == "historical_mini_doc" and intel["suggested_pacing_template"] != "historical_mini_doc":
-        update_fields["pacing_template"] = intel["suggested_pacing_template"]
-    if intel["explicit_scene_count"] >= 2 or intel["suggested_duration_sec"] > int(project.get("target_duration_sec") or 60):
-        update_fields["target_duration_sec"] = intel["suggested_duration_sec"]
-    if (project.get("audience") or "").strip().lower() in ("", "all ages") and intel["suggested_audience"]:
-        update_fields["audience"] = intel["suggested_audience"]
-    if (project.get("aspect_ratio") or "16:9") == "16:9" and intel.get("suggested_aspect_ratio") == "9:16":
-        update_fields["aspect_ratio"] = "9:16"
-    prior_guide = project.get("style_guide") or {}
-    if not prior_guide.get("voice_user_locked") and intel.get("suggested_narrator_voice"):
-        update_fields["narrator_voice"] = intel["suggested_narrator_voice"]
+    update_fields = _build_script_project_updates(project, parsed.text, parsed.filename, intel)
     db.update_project_fields(project_id, **update_fields)
 
     blueprint = await asyncio.to_thread(
@@ -525,6 +533,74 @@ async def upload_project_script(
             "detected_characters": intel["detected_characters"],
             "detection_summary": intel["detection_summary"],
             "truncated": parsed.truncated,
+        },
+        **blueprint,
+    }
+
+
+@router.post("/{project_id}/script")
+async def update_project_script(
+    project_id: str,
+    body: UpdateProjectScriptRequest,
+    request: Request,
+    session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Modify the project's source script inline at Step 1, optionally re-adapting the Storyboard."""
+    rate_limiter.check(request.client.host if request.client else "local", "gen", 15)
+    project = require_project_access(project_id, session, write=True)
+
+    fallback_name = (project.get("script_filename") or "").strip() or "Edited Script"
+    try:
+        clean_text, clean_name, word_count, truncated = normalize_edited_script(
+            body.source_script,
+            body.script_filename if (body.script_filename or "").strip() else fallback_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    if not body.rebuild_storyboard:
+        updated = db.update_project_fields(
+            project_id,
+            source_script=clean_text,
+            script_filename=clean_name,
+        )
+        return {
+            "rebuilt": False,
+            "script": {
+                "filename": clean_name,
+                "word_count": word_count,
+                "truncated": truncated,
+            },
+            "project": annotate_project_for_session(updated, session) if updated else None,
+        }
+
+    intel = await asyncio.to_thread(analyze_script_intelligence, clean_text, clean_name)
+    update_fields = _build_script_project_updates(project, clean_text, clean_name, intel)
+    db.update_project_fields(project_id, **update_fields)
+
+    blueprint = await asyncio.to_thread(
+        build_and_persist_blueprint,
+        project_id,
+        project.get("intake_answers") or {},
+    )
+    if blueprint.get("project"):
+        blueprint["project"] = annotate_project_for_session(blueprint["project"], session)
+    return {
+        "rebuilt": True,
+        "script": {
+            "filename": clean_name,
+            "word_count": word_count,
+            "estimated_scenes": intel["estimated_scenes"],
+            "explicit_scene_count": intel["explicit_scene_count"],
+            "suggested_pacing_template": intel["suggested_pacing_template"],
+            "suggested_pacing_template_name": intel["suggested_pacing_template_name"],
+            "suggested_audience": intel["suggested_audience"],
+            "suggested_narrator_voice": intel["suggested_narrator_voice"],
+            "suggested_duration_sec": intel["suggested_duration_sec"],
+            "detected_tone": intel["detected_tone"],
+            "detected_characters": intel["detected_characters"],
+            "detection_summary": intel["detection_summary"],
+            "truncated": truncated,
         },
         **blueprint,
     }

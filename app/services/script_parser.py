@@ -315,6 +315,16 @@ def _normalize_script_text(raw_text: str) -> tuple[str, bool]:
     return text, truncated
 
 
+def normalize_edited_script(raw_text: str, filename: Optional[str] = None) -> tuple[str, str, int, bool]:
+    """Sanitize inline script edits using the exact same control-char, length, and filename guards as uploads."""
+    text, truncated = _normalize_script_text(raw_text or "")
+    if len(text) < MIN_SCRIPT_CHARS:
+        raise ValueError(f"Script text is too short (minimum {MIN_SCRIPT_CHARS} characters).")
+    clean_name = sanitize_script_filename(filename or "Edited Script")
+    word_count = len(re.findall(r"\b[\w']+\b", text))
+    return text, clean_name, word_count, truncated
+
+
 def _extract_plain_text(raw_bytes: bytes) -> str:
     if b"\x00" in raw_bytes:
         raise ValueError("Plain-text script appears to contain binary data.")

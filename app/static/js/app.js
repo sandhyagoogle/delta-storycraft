@@ -2201,6 +2201,7 @@ function getAudioModeMeta(modeId) {
 
 function buildStage1StoryView() {
   const { project, assets, scenes } = state.workspace;
+  const canEdit = project.can_edit !== false;
 
   // If a project has not generated scenes yet, offer a clean 1-click Build Storyboard action (no multi-question wall)
   if (!scenes.length) {
@@ -2222,6 +2223,14 @@ function buildStage1StoryView() {
         }
       },
     });
+    const preEditScriptBtn = canEdit
+      ? el("button", {
+          type: "button",
+          className: "btn btn-secondary",
+          text: project.source_script ? "Edit Script" : "Add Script",
+          onClick: () => openEditScriptModal(project, false),
+        })
+      : null;
 
     return el(
       "div",
@@ -2274,7 +2283,7 @@ function buildStage1StoryView() {
           el("p", { className: "stage-desc", text: project.premise }),
           buildStageModelsRow([["Planning", activeModels().planner]])
         ),
-        buildBtn
+        el("div", { className: "btn-row" }, preEditScriptBtn, canEdit ? buildBtn : null)
       )
     );
   }
@@ -2367,43 +2376,72 @@ function buildStage1StoryView() {
     className: "hidden",
     accept: ".txt,.md,.fountain,.docx,.fdx",
   });
-  const stage1UploadScriptBtn = el("button", {
-    type: "button",
-    className: "btn btn-secondary",
-    text: project.source_script ? "Replace Script" : "Upload Script",
-    onClick: () => stage1ScriptInput.click(),
-  });
-  stage1ScriptInput.addEventListener("change", async () => {
-    const file = stage1ScriptInput.files && stage1ScriptInput.files[0];
-    if (!file) return;
-    stage1UploadScriptBtn.disabled = true;
-    stage1UploadScriptBtn.textContent = "Adapting script...";
-    try {
-      const res = await apiUpload(`/api/projects/${project.id}/upload-script`, file);
-      await refreshWorkspace();
-      const summary = (res.script && res.script.detection_summary) || `${(res.script && res.script.word_count) || 0} words`;
-      showToast(
-        `Adapted storyboard from ${(res.script && res.script.filename) || file.name} (${summary}).`
-      );
-    } catch (err) {
-      showToast(err.message || "Failed to upload script.", true);
-    } finally {
-      stage1UploadScriptBtn.disabled = false;
-      stage1UploadScriptBtn.textContent = project.source_script ? "Replace Script" : "Upload Script";
-      stage1ScriptInput.value = "";
-    }
-  });
+  const stage1EditScriptBtn = canEdit
+    ? el("button", {
+        type: "button",
+        className: "btn btn-secondary",
+        text: project.source_script ? "Edit Script" : "Write Script",
+        onClick: () => openEditScriptModal(project, true),
+      })
+    : null;
+  const stage1UploadScriptBtn = canEdit
+    ? el("button", {
+        type: "button",
+        className: "btn btn-secondary",
+        text: project.source_script ? "Replace Script" : "Upload Script",
+        onClick: () => stage1ScriptInput.click(),
+      })
+    : null;
+  if (stage1UploadScriptBtn) {
+    stage1ScriptInput.addEventListener("change", async () => {
+      const file = stage1ScriptInput.files && stage1ScriptInput.files[0];
+      if (!file) return;
+      stage1UploadScriptBtn.disabled = true;
+      stage1UploadScriptBtn.textContent = "Adapting script...";
+      try {
+        const res = await apiUpload(`/api/projects/${project.id}/upload-script`, file);
+        await refreshWorkspace();
+        const summary = (res.script && res.script.detection_summary) || `${(res.script && res.script.word_count) || 0} words`;
+        showToast(
+          `Adapted storyboard from ${(res.script && res.script.filename) || file.name} (${summary}).`
+        );
+      } catch (err) {
+        showToast(err.message || "Failed to upload script.", true);
+      } finally {
+        stage1UploadScriptBtn.disabled = false;
+        stage1UploadScriptBtn.textContent = project.source_script ? "Replace Script" : "Upload Script";
+        stage1ScriptInput.value = "";
+      }
+    });
+  }
 
+  const scriptWordCount = project.source_script ? (project.source_script.match(/\b[\w']+\b/g) || []).length : 0;
   const sourceScriptDisclosure = project.source_script
     ? el(
         "details",
         { className: "disclosure" },
         el("summary", {
-          text: `Source Script: ${project.script_filename || "Uploaded Script"} (${(project.source_script.match(/\b[\w']+\b/g) || []).length} words)`,
+          text: `Source Script: ${project.script_filename || "Uploaded Script"} (${scriptWordCount} words)`,
         }),
         el(
           "div",
           { className: "disclosure-body" },
+          el(
+            "div",
+            { className: "source-script-toolbar" },
+            el("span", {
+              className: "muted-note",
+              text: `${scriptWordCount.toLocaleString()} words • ${project.source_script.length.toLocaleString()} / 30,000 chars`,
+            }),
+            canEdit
+              ? el("button", {
+                  type: "button",
+                  className: "btn btn-secondary btn-sm",
+                  text: "Edit Script",
+                  onClick: () => openEditScriptModal(project, true),
+                })
+              : null
+          ),
           el("pre", { className: "source-script-pre", text: project.source_script })
         )
       )
@@ -2469,14 +2507,17 @@ function buildStage1StoryView() {
       el(
         "div",
         { className: "btn-row" },
-        stage1ScriptInput,
+        canEdit ? stage1ScriptInput : null,
+        stage1EditScriptBtn,
         stage1UploadScriptBtn,
         el("button", {
           type: "button",
           className: "btn btn-primary",
           text: "Next: Style →",
           onClick: async () => {
-            await apiPost(`/api/projects/${project.id}/settings`, { status: "style_key" });
+            if (canEdit) {
+              await apiPost(`/api/projects/${project.id}/settings`, { status: "style_key" });
+            }
             state.activeStage = "stage2";
             await refreshWorkspace();
           },
@@ -2485,6 +2526,118 @@ function buildStage1StoryView() {
     ),
     sourceScriptDisclosure,
     el("div", { className: "script-list" }, ...scriptRows)
+  );
+}
+
+function openEditScriptModal(project, hasScenes = true) {
+  const nameInp = el("input", {
+    type: "text",
+    value: project.script_filename || (project.source_script ? "Edited Script" : "Custom Script"),
+    placeholder: "e.g., 08_romeo_and_juliet.txt or Revised Script",
+    maxlength: "120",
+  });
+  const scriptInp = el("textarea", {
+    className: "script-editor-modal-area",
+    value: project.source_script || project.premise || "",
+    placeholder:
+      "Write or modify your script here (scene headings, narration, dialogue, camera notes). Minimum 15 characters, up to 30,000 characters.",
+    maxlength: "30000",
+    spellcheck: "true",
+  });
+  const counterEl = el("span", { className: "script-editor-counter" });
+
+  function updateCounter() {
+    const val = scriptInp.value || "";
+    const trimmedLen = val.trim().length;
+    const words = (val.match(/\b[\w']+\b/g) || []).length;
+    counterEl.textContent = `${words.toLocaleString()} words • ${val.length.toLocaleString()} / 30,000 chars`;
+    counterEl.className =
+      trimmedLen < 15 || val.length > 29000
+        ? "script-editor-counter is-warn"
+        : "script-editor-counter";
+  }
+  scriptInp.addEventListener("input", updateCounter);
+  updateCounter();
+
+  const saveOnlyBtn = el("button", {
+    type: "button",
+    className: "btn btn-secondary",
+    text: "Save Script Only",
+  });
+  const saveAdaptBtn = el("button", {
+    type: "button",
+    className: "btn btn-primary",
+    text: hasScenes ? "Save & Re-adapt Storyboard" : "Save & Build Storyboard",
+  });
+
+  async function submitScriptEdit(rebuildStoryboard) {
+    const cleanText = (scriptInp.value || "").trim();
+    if (cleanText.length < 15) {
+      showToast("Please enter at least 15 characters of script text.", true);
+      scriptInp.focus();
+      return;
+    }
+    saveOnlyBtn.disabled = true;
+    saveAdaptBtn.disabled = true;
+    const origOnly = saveOnlyBtn.textContent;
+    const origAdapt = saveAdaptBtn.textContent;
+    if (rebuildStoryboard) {
+      saveAdaptBtn.textContent = hasScenes ? "Re-adapting storyboard..." : "Building storyboard...";
+    } else {
+      saveOnlyBtn.textContent = "Saving script...";
+    }
+    try {
+      const res = await apiPost(`/api/projects/${project.id}/script`, {
+        source_script: scriptInp.value,
+        script_filename: nameInp.value.trim() || null,
+        rebuild_storyboard: rebuildStoryboard,
+      });
+      closeModal();
+      await refreshWorkspace();
+      const fname = (res.script && res.script.filename) || nameInp.value.trim() || "script";
+      if (rebuildStoryboard) {
+        const summary = (res.script && res.script.detection_summary) || `${(res.script && res.script.word_count) || 0} words`;
+        showToast(`Adapted storyboard from ${fname} (${summary}).`);
+      } else {
+        showToast(`Saved script (${fname}) — existing scenes and renders kept intact.`);
+      }
+    } catch (err) {
+      showToast(err.message || "Could not update script.", true);
+      saveOnlyBtn.disabled = false;
+      saveAdaptBtn.disabled = false;
+      saveOnlyBtn.textContent = origOnly;
+      saveAdaptBtn.textContent = origAdapt;
+    }
+  }
+
+  saveOnlyBtn.addEventListener("click", () => submitScriptEdit(false));
+  saveAdaptBtn.addEventListener("click", () => submitScriptEdit(true));
+
+  const bodyNodes = [
+    el(
+      "div",
+      { className: "script-editor-meta-row" },
+      el("div", { className: "field script-editor-name-field" }, el("label", { text: "Script Name" }), nameInp),
+      counterEl
+    ),
+    el("div", { className: "field" }, el("label", { text: "Script Text" }), scriptInp),
+    hasScenes
+      ? el(
+          "div",
+          { className: "script-rebuild-note" },
+          el("strong", { text: "Tip: " }),
+          el("span", {
+            text: "Save & Re-adapt Storyboard regenerates Step 1 scenes and cast from your updated script. Choose Save Script Only to update the source script without replacing your current scenes, styles, or rendered clips.",
+          })
+        )
+      : null,
+  ];
+
+  openModal(
+    project.source_script ? "Edit Source Script" : "Write or Paste Script",
+    bodyNodes,
+    [saveOnlyBtn, saveAdaptBtn],
+    { panelClass: "modal-panel-wide" }
   );
 }
 
