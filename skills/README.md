@@ -6,7 +6,7 @@ Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py).
 
 ---
 
-## Core Craft Skills (`skills/core/` — 22 Active in 6 Departments)
+## Core Craft Skills (`skills/core/` — 23 Active in 6 Departments)
 
 ### 1. Story & Scripting (`core/01-story-and-script/`)
 1. **[Film Script Formatting & Import](core/01-story-and-script/film-script-format.md)** (`script-authoring`) — Standard header metadata, single-perspective rosters, 6s–12s scene pacing (1-to-1 up to 30 scenes), and 3-bus audio modes.
@@ -22,6 +22,7 @@ Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py).
 7. **[Subtle Micro-Expression Acting](core/03-acting-and-blocking/micro-expression-acting.md)** (`ai-actor-performance`) — *Suppression → Crack → Recovery* physical acting shifting one facial area at a time instead of plastic emotion labels.
 8. **[Character Posture, Gait & Habits](core/03-acting-and-blocking/character-posture-and-habits.md)** (`character-acting-physicality`) — Persistent per-character posture, walk rhythm, and signature hand/eye mannerisms woven into every Step 4 clip.
 9. **[Two-Character Blocking & Identity Lock](core/03-acting-and-blocking/two-character-blocking.md)** (`two-character-blocking`) — Exclusive visual markers, proper names, and locked 180° screen-side geography so co-stars never swap outfits or merge.
+10. **[Start-Frame & Cast Anti-Duplication](core/03-acting-and-blocking/start-frame-and-cast-binding.md)** (`start-frame-cast-binding`) — Binds 1 identity-only cast sheet per already-present character alongside Starting Frames / Master Plates with strict headcount locks so cast neither drift nor clone.
 
 ### 4. Directing, Camera & Physics (`core/04-camera-and-motion/`)
 10. **[4-Part Video Scene Directing](core/04-camera-and-motion/four-part-video-directing.md)** (`omni-cinematic-direction`) — Deterministic `REFERENCES / SEQUENCE / EACH SHOT / SOUND` compilation enforcing *One Shot = One Job* and physical verbs.

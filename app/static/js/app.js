@@ -6535,7 +6535,7 @@ function buildStage4ScenesDirectorView() {
           { role: "4-Part Prompt Compiler", model: "StoryCraft Compiler", detail: "Compiles REFERENCES, SEQUENCE, EACH SHOT (with Character Acting & Physicality), SOUND + Rigid World-Lock + active Failure Rulebook." },
           { role: "End-Frame Extraction & QA", model: m.vision_qa, detail: "Captures final frame for continuity handoff to the next scene and runs 4-axis Clip QA." },
         ],
-        skillIds: ["omni-cinematic-direction", "character-acting-physicality", "voice-dialogue-and-narration", "causal-physics-world-lock", "rai-safe-prompt-craft", "ai-actor-performance", "two-character-blocking", "video-qa-continuity"],
+        skillIds: ["omni-cinematic-direction", "character-acting-physicality", "voice-dialogue-and-narration", "causal-physics-world-lock", "rai-safe-prompt-craft", "ai-actor-performance", "two-character-blocking", "start-frame-cast-binding", "video-qa-continuity"],
         playbookId: project.pacing_template,
         steps: [
           "Audio-First Sizing: generates/measures this scene's TTS narration WAV first and sets clip duration cleanly to 3–15s.",
@@ -7731,6 +7731,7 @@ function buildStage4ScenesDirectorView() {
                 "causal-physics-world-lock",
                 "ai-actor-performance",
                 "two-character-blocking",
+                "start-frame-cast-binding",
               ],
               playbookId: project.pacing_template,
               steps: [
@@ -8455,7 +8456,7 @@ function buildStage4ScenesDirectorView() {
                 { role: "Master Blocking Plate", model: m.image, detail: "Stages a constant-set establishing plate with characters in position for the Scene." },
                 { role: "Clip Vision QA & Self-Healing", model: m.vision_qa, detail: "Audits clips on 4 axes and rewrites prompts/rules via 'Something Looks Wrong?'." },
               ],
-              skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance", "two-character-blocking", "video-qa-continuity", "narrator-voice-casting"],
+              skillIds: ["omni-cinematic-direction", "voice-dialogue-and-narration", "character-acting-physicality", "causal-physics-world-lock", "ai-actor-performance", "two-character-blocking", "start-frame-cast-binding", "video-qa-continuity", "narrator-voice-casting"],
               playbookId: project.pacing_template,
               steps: [
                 "Group consecutive shots filmed in the same constant set under one Scene (optionally stage a Master Blocking Plate).",

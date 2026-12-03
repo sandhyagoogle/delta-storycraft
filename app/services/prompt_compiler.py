@@ -975,7 +975,9 @@ def compile_scene_prompt(
     # - In `continuous_start_frame`, the Anchor Frame MUST occupy Slot #1 (the first image) as the exact starting frame!
     # - In `establish` / `cut_anchor` / `independent`, Style Key occupies Slot #1, Set / Master Plate occupies Slot #2,
     #   and in `cut_anchor`, the pulled Previous-Shot Anchor Frame occupies the next slot immediately after the Set.
+    populated_frame_slot_idx: Optional[int] = None
     if anchor_slot and effective_cont_mode == "continuous_start_frame":
+        populated_frame_slot_idx = len(slot_entries)
         slot_entries.append(anchor_slot)
 
     if style_key_asset:
@@ -990,6 +992,8 @@ def compile_scene_prompt(
         )
 
     if master_plate_slot:
+        if populated_frame_slot_idx is None:
+            populated_frame_slot_idx = len(slot_entries)
         slot_entries.append(master_plate_slot)
 
     # Insert location assets first, then `cut_anchor` frame right after the set, then characters & props
@@ -1009,7 +1013,16 @@ def compile_scene_prompt(
         )
 
     if anchor_slot and effective_cont_mode != "continuous_start_frame":
+        populated_frame_slot_idx = len(slot_entries)
         slot_entries.append(anchor_slot)
+
+    has_populated_frame_ref = populated_frame_slot_idx is not None
+    populated_frame_ord = (
+        ORDINALS[populated_frame_slot_idx]
+        if (populated_frame_slot_idx is not None and populated_frame_slot_idx < len(ORDINALS))
+        else (f"#{populated_frame_slot_idx + 1}" if populated_frame_slot_idx is not None else "first")
+    )
+    bound_character_names: list[str] = []
 
     for asset in non_location_assets:
         kind = asset.get("kind", "asset")
@@ -1020,8 +1033,30 @@ def compile_scene_prompt(
             portrait_mid = cprof.get("portrait_media_id") or asset.get("media_id")
             full_body_mid = cprof.get("full_body_media_id")
             has_both = bool(portrait_mid and full_body_mid and full_body_mid != portrait_mid)
+            if len(slot_entries) < MAX_OMNI_REFERENCE_IMAGES:
+                bound_character_names.append(sanitize_prompt_text(asset.get("name") or "Character"))
 
-            if has_both and spare_slots > 0:
+            if has_populated_frame_ref:
+                # Start-Frame & Cast Anti-Duplication craft: bind STRICTLY ONE identity reference per character
+                # (preferring Portrait for facial fidelity as characters turn/animate) and map explicitly onto the
+                # SAME already-present person in the starting frame / blocking plate so Omni never spawns clones!
+                chosen_mid = portrait_mid or full_body_mid
+                if not chosen_mid:
+                    warnings.append(f"Asset '{asset['name']}' has no generated image yet.")
+                if effective_cont_mode == "continuous_start_frame" and active_anchor_mid:
+                    id_clause = (
+                        f"strictly as a facial & costume IDENTITY-ONLY reference for the SAME character {asset['name']} "
+                        f"ALREADY visible in the first image (starting frame) — keep {asset['name']}'s exact face, hair, "
+                        f"and outfit ({desc}) locked as they move and turn; DO NOT spawn, add, or duplicate a second {asset['name']}"
+                    )
+                else:
+                    id_clause = (
+                        f"strictly as a facial & costume IDENTITY-ONLY reference for the SAME character {asset['name']} "
+                        f"already staged in the {populated_frame_ord} image — keep {asset['name']}'s exact face, hair, "
+                        f"and outfit ({desc}) locked across camera angles; DO NOT spawn, add, or duplicate a second {asset['name']}"
+                    )
+                slot_entries.append((chosen_mid, id_clause))
+            elif has_both and spare_slots > 0:
                 spare_slots -= 1
                 slot_entries.append(
                     (
@@ -1099,6 +1134,43 @@ def compile_scene_prompt(
             "- Image reference binding (every reference has one explicit job): Use "
             + "; ".join(binding_clauses)
             + ref_closing
+        )
+
+    if has_populated_frame_ref and bound_character_names:
+        if len(bound_character_names) == 1:
+            names_joined = bound_character_names[0]
+            verb_are = "is"
+            those_lbl = "that EXACT same on-screen person"
+            single_inst = f"ONLY ONE {bound_character_names[0]}"
+            count_lbl = "1 named cast member"
+        elif len(bound_character_names) == 2:
+            names_joined = f"{bound_character_names[0]} and {bound_character_names[1]}"
+            verb_are = "are"
+            those_lbl = "those EXACT same 2 on-screen people"
+            single_inst = f"ONLY ONE {bound_character_names[0]} and ONLY ONE {bound_character_names[1]}"
+            count_lbl = "2 named cast members"
+        else:
+            names_joined = ", ".join(bound_character_names[:-1]) + f", and {bound_character_names[-1]}"
+            verb_are = "are"
+            those_lbl = f"those EXACT same {len(bound_character_names)} on-screen people"
+            single_inst = ", ".join(f"ONLY ONE {n}" for n in bound_character_names[:-1]) + f", and ONLY ONE {bound_character_names[-1]}"
+            count_lbl = f"{len(bound_character_names)} named cast members"
+        frame_src_lbl = (
+            "the first image (starting frame)"
+            if (effective_cont_mode == "continuous_start_frame" and active_anchor_mid)
+            else f"the {populated_frame_ord} image ({'continuity anchor frame' if active_anchor_mid else 'Master Blocking Plate'})"
+        )
+        ref_section.append(
+            f"- Anti-duplication & cast headcount lock (CRITICAL): {names_joined} {verb_are} ALREADY present inside {frame_src_lbl} — "
+            f"their separate character reference image(s) are strictly identity-preservation lookup sheets for {those_lbl} as they animate and turn, "
+            f"NEVER additional people to spawn or insert. Depict {single_inst} ({count_lbl} total — ZERO cloned/twin cast members, "
+            "ZERO duplicate lookalikes entering from off-screen, and ZERO extra copies in the background)."
+        )
+    elif effective_cont_mode == "continuous_start_frame" and active_anchor_mid and not bound_character_names:
+        warnings.append(
+            "Continuous Start Frame is active without linked Cast character references — faces and costumes may drift "
+            "as characters turn or animate. Link your Cast character(s) to this shot; StoryCraft automatically binds "
+            "them as IDENTITY-ONLY anti-duplication references so identities stay locked without spawning duplicates."
         )
 
     # Natural-language video reference binding (Visual Style, Temporal Style, and Character Reference Videos)
@@ -1307,7 +1379,10 @@ def compile_scene_prompt(
         mode_labels = {
             "establish": "Establish Scene (opening setup inside this set)",
             "cut_anchor": "Within-Scene Cut Anchor (new camera angle inside the SAME constant set — preserve character spatial positions & lighting from the anchor frame)",
-            "continuous_start_frame": "Within-Scene Continuous Camera Match (continue unbroken motion directly from the exact starting frame)",
+            "continuous_start_frame": (
+                "Within-Scene Continuous Camera Match (continue unbroken motion directly from the exact starting frame; "
+                "animate ONLY the existing figures already standing in the first image — NEVER spawn duplicate entrants from off-screen)"
+            ),
             "independent": "Independent standalone shot inside this set",
         }
         shot_lbl = f"Shot {shot_idx_in_scene}" if shot_idx_in_scene > 0 else f"Shot {scene.get('scene_index', 1)}"

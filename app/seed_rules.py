@@ -245,6 +245,17 @@ DEFAULT_FAILURE_RULES = [
         ),
     },
     {
+        "category": "character",
+        "symptom": "Cast faces drift when animating a starting frame alone, or duplicate/cloned cast appear when cast references are sent with a starting frame",
+        "rule_instruction": (
+            "When animating a Starting Frame, Master Blocking Plate, or Cut-Anchor frame that already contains cast "
+            "characters, keep strictly ONE identity reference per character and bind each explicitly as an "
+            "IDENTITY-ONLY lookup sheet for the SAME already-present character in the frame (NEVER a new entrant); "
+            "state an explicit single-instance headcount lock (ONLY ONE copy of each named character, zero clones "
+            "or background lookalikes) and avoid entrance verbs for characters already on screen."
+        ),
+    },
+    {
         "category": "text",
         "symptom": "On-screen labels drop words, misspell punctuation, or leak reference filenames",
         "rule_instruction": (

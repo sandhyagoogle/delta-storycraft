@@ -158,6 +158,14 @@ CORE_SKILLS: dict[str, dict[str, str]] = {
         "stage": "Step 1 & Step 4 — Multi-Character Blocking & Spatial Clarity",
         "source": "two-character-storyboard-seedance.docx + gem-trio-cinematic-look.docx",
     },
+    "start-frame-cast-binding": {
+        "file": "03-acting-and-blocking/start-frame-and-cast-binding.md",
+        "group_id": "acting_and_blocking",
+        "group": "Acting & Character Blocking",
+        "title": "Start-Frame & Cast Anti-Duplication",
+        "stage": "Step 1 & Step 4 — Start-Frame Animation, Multi-Cast Identity Preservation & Anti-Duplication",
+        "source": "StoryCraft Production R2V Failure Logs (Gemini Omni 1.2 Flash Start-Frame + Cast Reference Conditioning)",
+    },
     # --- 4. Directing, Camera & Physics ---
     "omni-cinematic-direction": {
         "file": "04-camera-and-motion/four-part-video-directing.md",
@@ -480,6 +488,7 @@ def get_planner_skill_context(template_id: str) -> str:
         get_core_skill_text("nano-banana-assets"),
         get_core_skill_text("storyboard-and-shot-planning"),
         get_core_skill_text("two-character-blocking"),
+        get_core_skill_text("start-frame-cast-binding"),
         get_core_skill_text("causal-physics-world-lock"),
         get_core_skill_text("story-style-inspiration"),
         get_core_skill_text("narrator-voice-casting"),
@@ -531,6 +540,7 @@ def get_planner_skill_digest(template_id: str) -> str:
         "nano-banana-assets",
         "storyboard-and-shot-planning",
         "two-character-blocking",
+        "start-frame-cast-binding",
         "causal-physics-world-lock",
         "story-style-inspiration",
         "narrator-voice-casting",
@@ -645,6 +655,10 @@ def get_spoken_dialogue_skill_text() -> str:
 
 def get_script_authoring_skill_text() -> str:
     return get_core_skill_text("script-authoring")
+
+
+def get_start_frame_cast_binding_skill_text() -> str:
+    return get_core_skill_text("start-frame-cast-binding")
 
 
 STYLE_PROMPT_SKILLS_BY_TARGET: dict[str, list[str]] = {

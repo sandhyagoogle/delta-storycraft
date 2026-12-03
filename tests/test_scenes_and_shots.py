@@ -317,6 +317,29 @@ def test_compile_scene_prompt_6_slot_anchor_and_scene_boundary():
     assert c_cont.ordered_media_ids[0] == "mid_shot2_manual_anchor"
     assert "EXACT STARTING FRAME" in c_cont.compiled_prompt
     assert "Use the first image as the exact literal starting frame" in c_cont.compiled_prompt
+    # Anti-duplication + identity-only cast binding (1 portrait per actor, explicit headcount lock, zero clones!)
+    assert "mid_romeo_p" in c_cont.ordered_media_ids
+    assert "mid_juliet_p" in c_cont.ordered_media_ids
+    assert "mid_romeo_fb" not in c_cont.ordered_media_ids
+    assert "mid_juliet_fb" not in c_cont.ordered_media_ids
+    assert "IDENTITY-ONLY reference for the SAME character Romeo ALREADY visible in the first image" in c_cont.compiled_prompt
+    assert "IDENTITY-ONLY reference for the SAME character Juliet ALREADY visible in the first image" in c_cont.compiled_prompt
+    assert "Anti-duplication & cast headcount lock (CRITICAL)" in c_cont.compiled_prompt
+    assert "ONLY ONE Romeo and ONLY ONE Juliet (2 named cast members total" in c_cont.compiled_prompt
+    assert "DO NOT spawn, add, or duplicate a second Romeo" in c_cont.compiled_prompt
+    assert "animate ONLY the existing figures already standing in the first image" in c_cont.compiled_prompt
+
+    # 2b. Continuous Start Frame with ZERO linked cast characters emits an identity-drift warning!
+    c_cont_nocast = compile_scene_prompt(
+        project,
+        shot_1_3,
+        style_key,
+        [loc_ballroom],
+        [],
+        previous_scene=shot_1_2,
+        story_scene=ss_ballroom,
+    )
+    assert any("without linked Cast character references" in w for w in c_cont_nocast.warnings)
 
     # 3. Cross-Scene Boundary (Shot 2.1) — MUST NOT inherit Shot 1.1/1.3's anchor frame!
     shot_1_3_rendered = {**shot_1_3, "continuity_frame_media_id": "mid_shot3_ballroom_end"}
