@@ -6360,7 +6360,8 @@ function buildStage4ScenesDirectorView() {
     const sceneVideoEl = el("video", {
       src: `/api/media/${scene.video_media_id}`,
       controls: "true",
-      preload: "metadata",
+      playsinline: "true",
+      preload: "auto",
     });
     cinema.appendChild(sceneVideoEl);
 
@@ -7493,22 +7494,47 @@ function buildStage4ScenesDirectorView() {
         ),
         audioInp
       ),
-      el("button", {
-        type: "button",
-        className: "btn btn-secondary btn-sm",
-        text: "Save Scene Changes",
-        onClick: async () => {
-          await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
-            duration_sec: Math.max(3, Math.min(15, Number(durInp.value) || 10)),
-            on_screen_text: textInp.value.trim(),
-            narration_text: narrInp.value.trim(),
-            action_prompt: actionInp.value.trim(),
-            audio_prompt: audioInp.value.trim(),
-          });
-          await refreshWorkspace();
-          showToast(`Updated Scene ${scene.scene_index}`);
-        },
-      })
+      el(
+        "div",
+        { className: "btn-row" },
+        el("button", {
+          type: "button",
+          className: "btn btn-secondary btn-sm",
+          text: "Save Scene Changes",
+          onClick: async () => {
+            await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+              duration_sec: Math.max(3, Math.min(15, Number(durInp.value) || 10)),
+              on_screen_text: textInp.value.trim(),
+              narration_text: narrInp.value.trim(),
+              action_prompt: actionInp.value.trim(),
+              audio_prompt: audioInp.value.trim(),
+            });
+            await refreshWorkspace();
+            showToast(`Updated ${formatShotCode(scene)}`);
+          },
+        }),
+        el("button", {
+          type: "button",
+          className: "btn btn-primary btn-sm",
+          disabled: activeSt.isVideoBusy,
+          text: activeSt.isVideoBusy
+            ? renderBtnBusyText
+            : scene.video_media_id
+            ? "Save & Re-render Shot"
+            : "Save & Render Shot",
+          onClick: async () => {
+            await apiPost(`/api/projects/${project.id}/scenes/${scene.id}/update`, {
+              duration_sec: Math.max(3, Math.min(15, Number(durInp.value) || 10)),
+              on_screen_text: textInp.value.trim(),
+              narration_text: narrInp.value.trim(),
+              action_prompt: actionInp.value.trim(),
+              audio_prompt: audioInp.value.trim(),
+            });
+            await refreshWorkspace();
+            await triggerSceneVideoRender(scene);
+          },
+        })
+      )
     )
   );
   const styleCfg = state.workspace.style_config || project.style_config || {};
@@ -8392,7 +8418,17 @@ function buildStage5FinalFilmView() {
     const scSt = getSceneMediaStatus(sc);
     const thumb = el("div", { className: "filmstrip-thumb" });
     if (sc.video_media_id) {
-      thumb.appendChild(el("video", { src: `/api/media/${sc.video_media_id}`, muted: "true", preload: "metadata" }));
+      if (sc.continuity_frame_media_id) {
+        thumb.appendChild(
+          el("img", {
+            src: `/api/media/${sc.continuity_frame_media_id}`,
+            alt: `Shot ${sc.scene_index}: ${sc.title}`,
+            loading: "lazy",
+          })
+        );
+      } else {
+        thumb.appendChild(el("video", { src: `/api/media/${sc.video_media_id}`, muted: "true", preload: "none" }));
+      }
       if (scSt.isVideoBusy) {
         thumb.appendChild(
           buildMediaBusyOverlay({
@@ -8517,7 +8553,8 @@ function buildStage5FinalFilmView() {
       el("video", {
         src: `/api/media/${project.final_video_media_id}`,
         controls: "true",
-        preload: "metadata",
+        playsinline: "true",
+        preload: "auto",
       })
     );
     if (assembleSt.isBusy) {

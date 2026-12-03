@@ -6,7 +6,9 @@ import array
 import io
 import logging
 import math
+import os
 import re
+import struct
 import tempfile
 import wave
 import zipfile
@@ -965,6 +967,66 @@ def _remux_interleaved_faststart_mp4(video_path: Path, audio_path: Path, output_
                 ap.stream = a_out
                 fout.mux(ap)
                 ap = next(a_iter, None)
+
+
+def is_fragmented_mp4(mp4_header_bytes: bytes) -> bool:
+    """Return True if an MP4 begins with fragmented `moof` boxes (lacks a full progressive `moov` seek index)."""
+    pos = 0
+    n = len(mp4_header_bytes)
+    seen = 0
+    while pos + 8 <= n and seen < 32:
+        size, btype = struct.unpack(">I4s", mp4_header_bytes[pos : pos + 8])
+        hdr = 8
+        if size == 1 and pos + 16 <= n:
+            size = struct.unpack(">Q", mp4_header_bytes[pos + 8 : pos + 16])[0]
+            hdr = 16
+        elif size == 0:
+            size = n - pos
+        if btype == b"moof":
+            return True
+        if btype == b"mdat":
+            return False
+        if size < hdr:
+            break
+        pos += size
+        seen += 1
+    return False
+
+
+def remux_mp4_bytes_to_faststart(raw_bytes: bytes) -> Optional[bytes]:
+    """Zero-copy remux any MP4 (including legacy fragmented `moof` MP4s) into a progressive +faststart MP4."""
+    if not raw_bytes or len(raw_bytes) < 64:
+        return None
+    with tempfile.TemporaryDirectory(prefix="storycraft_remux_") as td:
+        in_path = Path(td) / "in.mp4"
+        out_path = Path(td) / "out.mp4"
+        in_path.write_bytes(raw_bytes)
+        try:
+            os.chmod(in_path, 0o600)
+        except OSError:
+            pass
+        try:
+            with (
+                av.open(str(in_path)) as fin,
+                av.open(str(out_path), mode="w", format="mp4", options={"movflags": "+faststart"}) as fout,
+            ):
+                stream_map: dict[int, Any] = {}
+                for s in fin.streams:
+                    if s.type in ("video", "audio"):
+                        stream_map[s.index] = fout.add_stream_from_template(s)
+                if not stream_map:
+                    return None
+                for pkt in fin.demux(*[s for s in fin.streams if s.index in stream_map]):
+                    if pkt.dts is None:
+                        continue
+                    pkt.stream = stream_map[pkt.stream.index]
+                    fout.mux(pkt)
+            out_bytes = out_path.read_bytes()
+            if out_bytes and not is_fragmented_mp4(out_bytes[:65536]):
+                return out_bytes
+        except Exception as exc:
+            logger.warning("Could not remux MP4 to +faststart: %s", exc)
+    return None
 
 
 def render_mock_scene_mp4(

@@ -2259,10 +2259,12 @@ html, body {
   margin-bottom: 6px;
 }
 
+.filmstrip-thumb img,
 .filmstrip-thumb video {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 /* ==================== FORMS, BUTTONS, CHIPS, BADGES ==================== */

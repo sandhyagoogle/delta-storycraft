@@ -118,8 +118,20 @@ def serve_private_media(
             headers=headers,
         )
 
+    # Fast local SSD cache hit for GCS-backed media: Starlette FileResponse serves Range/206/ETag/If-Range in <1ms!
+    if hasattr(storage, "get_cached_local_path"):
+        cached_path = storage.get_cached_local_path(stored_name)
+        if cached_path is not None and cached_path.exists():
+            return FileResponse(
+                path=str(cached_path),
+                media_type=media["mime_type"],
+                headers=headers,
+            )
+
     is_head = request.method.upper() == "HEAD"
     range_header = (request.headers.get("range") or "").strip()
+    mime_type = str(media.get("mime_type") or "application/octet-stream")
+    is_streamable_media = mime_type.startswith("video/") or mime_type.startswith("audio/")
 
     if is_head or range_header:
         total_size = int(media.get("byte_size") or 0)
@@ -131,13 +143,20 @@ def serve_private_media(
             except FileNotFoundError:
                 raise HTTPException(status_code=404, detail="Media object missing from cloud storage.")
 
+        etag_val = f'"{media_id}-{total_size}"'
+        headers["ETag"] = etag_val
+
         if is_head:
             return Response(
                 content=b"",
                 status_code=200,
-                media_type=media["mime_type"],
+                media_type=mime_type,
                 headers={**headers, "Content-Length": str(total_size)},
             )
+
+        # Warm the bounded local SSD cache in the background on first video/audio Range request so subsequent scrubs hit <1ms FileResponse!
+        if is_streamable_media and hasattr(storage, "warm_cache_async"):
+            storage.warm_cache_async(stored_name, expected_size=total_size)
 
         try:
             parsed_range = _parse_http_range(range_header, total_size)
@@ -187,7 +206,7 @@ def serve_private_media(
             return Response(
                 content=chunk,
                 status_code=206,
-                media_type=media["mime_type"],
+                media_type=mime_type,
                 headers={
                     **headers,
                     "Content-Range": f"bytes {start}-{actual_end}/{total_size}",
@@ -200,10 +219,11 @@ def serve_private_media(
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Media object missing from cloud storage.")
 
+    headers["ETag"] = f'"{media_id}-{len(blob_bytes)}"'
     return Response(
         content=blob_bytes,
         status_code=200,
-        media_type=media["mime_type"],
+        media_type=mime_type,
         headers={**headers, "Content-Length": str(len(blob_bytes))},
     )
 

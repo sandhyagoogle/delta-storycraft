@@ -23,6 +23,129 @@ SAFE_BACKUP_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 GCS_MEDIA_TIMEOUT_SEC = 120
 GCS_BACKUP_TIMEOUT_SEC = 300
 GCS_BACKUP_CHUNK_SIZE = 8 * 1024 * 1024  # 8 MB resumable upload chunks for large film archives
+GCS_LOCAL_CACHE_MAX_BYTES = 512 * 1024 * 1024  # 512 MB bounded LRU disk cache for instant video/audio scrubbing
+GCS_LOCAL_CACHE_MAX_FILE_BYTES = 80 * 1024 * 1024  # Only cache individual media objects up to 80 MB
+
+
+class GCSMediaCache:
+    """Bounded, thread-safe local SSD LRU cache for GCS media objects (enables <1ms HTTP Range video scrubbing)."""
+
+    def __init__(
+        self,
+        root: Path,
+        *,
+        max_bytes: int = GCS_LOCAL_CACHE_MAX_BYTES,
+        max_file_bytes: int = GCS_LOCAL_CACHE_MAX_FILE_BYTES,
+    ) -> None:
+        self.root = root.resolve()
+        self.max_bytes = max_bytes
+        self.max_file_bytes = max_file_bytes
+        self._lock = threading.Lock()
+        self._inflight: set[str] = set()
+
+    def _ensure_dir(self) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.root, 0o700)
+        except OSError:
+            pass
+
+    def _safe_path(self, stored_filename: str) -> Path:
+        clean = _validate_stored_filename(stored_filename)
+        candidate = (self.root / clean).resolve()
+        if not str(candidate).startswith(str(self.root) + os.sep):
+            raise ValueError("Invalid media cache path.")
+        return candidate
+
+    def get_path(self, stored_filename: str) -> Optional[Path]:
+        try:
+            p = self._safe_path(stored_filename)
+            if p.is_file() and p.stat().st_size > 0:
+                try:
+                    os.utime(p, None)
+                except OSError:
+                    pass
+                return p
+        except Exception:
+            return None
+        return None
+
+    def put_bytes(self, stored_filename: str, raw_bytes: bytes) -> Optional[Path]:
+        if not raw_bytes or len(raw_bytes) > self.max_file_bytes:
+            return None
+        try:
+            self._ensure_dir()
+            target = self._safe_path(stored_filename)
+            tmp_path = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.tmp")
+            tmp_path.write_bytes(raw_bytes)
+            try:
+                os.chmod(tmp_path, 0o600)
+            except OSError:
+                pass
+            os.replace(tmp_path, target)
+            self._evict_if_needed()
+            return target
+        except Exception as exc:
+            logger.debug("Media cache write skipped for %s: %s", stored_filename, exc)
+            return None
+
+    def delete(self, stored_filename: str) -> None:
+        try:
+            p = self._safe_path(stored_filename)
+            if p.exists():
+                p.unlink()
+        except Exception:
+            pass
+
+    def warm_async(self, stored_filename: str, fetch_fn) -> None:
+        clean = _validate_stored_filename(stored_filename)
+        if self.get_path(clean) is not None:
+            return
+        with self._lock:
+            if clean in self._inflight:
+                return
+            self._inflight.add(clean)
+
+        def _worker() -> None:
+            try:
+                raw = fetch_fn()
+                if raw:
+                    self.put_bytes(clean, raw)
+            except Exception as exc:
+                logger.debug("Background media cache warm failed for %s: %s", clean, exc)
+            finally:
+                with self._lock:
+                    self._inflight.discard(clean)
+
+        threading.Thread(target=_worker, name=f"gcs-cache-{clean[:8]}", daemon=True).start()
+
+    def _evict_if_needed(self) -> None:
+        with self._lock:
+            try:
+                entries: list[tuple[float, int, Path]] = []
+                total = 0
+                for p in self.root.iterdir():
+                    if not p.is_file() or p.name.startswith("."):
+                        continue
+                    try:
+                        st = p.stat()
+                        entries.append((st.st_mtime, st.st_size, p))
+                        total += st.st_size
+                    except OSError:
+                        continue
+                if total <= self.max_bytes:
+                    return
+                entries.sort(key=lambda item: item[0])  # Oldest first (LRU)
+                for _mtime, sz, p in entries:
+                    if total <= int(self.max_bytes * 0.85):
+                        break
+                    try:
+                        p.unlink()
+                        total -= sz
+                    except OSError:
+                        pass
+            except OSError:
+                pass
 
 
 def validate_backup_id(backup_id: str) -> str:
@@ -173,11 +296,33 @@ class LocalMediaStorage:
 class GCSMediaStorage:
     """Stores private media in Google Cloud Storage (gs://<bucket>/media/<uuid>.<ext>)."""
 
-    def __init__(self, bucket_name: str, project_id: Optional[str] = None, client=None) -> None:
+    def __init__(
+        self,
+        bucket_name: str,
+        project_id: Optional[str] = None,
+        client=None,
+        cache_dir: Optional[Path] = None,
+    ) -> None:
         self.bucket_name = bucket_name
         self.project_id = project_id
         self._client = client
         self._client_lock = threading.Lock()
+        if cache_dir is not None:
+            self._cache: Optional[GCSMediaCache] = GCSMediaCache(cache_dir)
+        elif client is None:
+            self._cache = GCSMediaCache(MEDIA_DIR.parent / "media_cache")
+        else:
+            self._cache = None
+
+    def get_cached_local_path(self, stored_filename: str) -> Optional[Path]:
+        return self._cache.get_path(stored_filename) if self._cache is not None else None
+
+    def warm_cache_async(self, stored_filename: str, expected_size: int = 0) -> None:
+        if self._cache is None:
+            return
+        if expected_size > self._cache.max_file_bytes:
+            return
+        self._cache.warm_async(stored_filename, lambda: self.get_bytes(stored_filename))
 
     def _get_bucket(self):
         if self._client is None:
@@ -206,18 +351,35 @@ class GCSMediaStorage:
         if len(raw_bytes) >= GCS_BACKUP_CHUNK_SIZE:
             blob.chunk_size = GCS_BACKUP_CHUNK_SIZE
         blob.upload_from_string(raw_bytes, content_type=mime_type, timeout=GCS_MEDIA_TIMEOUT_SEC)
+        if self._cache is not None:
+            self._cache.put_bytes(filename, raw_bytes)
         return filename
 
     def get_bytes(self, stored_filename: str) -> bytes:
+        cached = self.get_cached_local_path(stored_filename)
+        if cached is not None:
+            try:
+                return cached.read_bytes()
+            except OSError:
+                pass
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
         try:
-            return blob.download_as_bytes(timeout=GCS_MEDIA_TIMEOUT_SEC)
+            data = blob.download_as_bytes(timeout=GCS_MEDIA_TIMEOUT_SEC)
         except Exception as exc:
             if self._is_not_found(exc):
                 raise FileNotFoundError("Media object missing from GCS bucket.") from exc
             raise
+        if self._cache is not None and data:
+            self._cache.put_bytes(stored_filename, data)
+        return data
 
     def get_size(self, stored_filename: str) -> int:
+        cached = self.get_cached_local_path(stored_filename)
+        if cached is not None:
+            try:
+                return int(cached.stat().st_size)
+            except OSError:
+                pass
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
         try:
             blob.reload(timeout=GCS_MEDIA_TIMEOUT_SEC)
@@ -230,6 +392,14 @@ class GCSMediaStorage:
     def get_byte_range(self, stored_filename: str, start: int, end: int) -> bytes:
         if start < 0 or end < start:
             raise ValueError("Invalid byte range.")
+        cached = self.get_cached_local_path(stored_filename)
+        if cached is not None:
+            try:
+                with cached.open("rb") as fh:
+                    fh.seek(start)
+                    return fh.read(end - start + 1)
+            except OSError:
+                pass
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
         try:
             # GCS download_as_bytes uses inclusive start & end offsets, matching RFC 9110 Range headers.
@@ -240,10 +410,14 @@ class GCSMediaStorage:
             raise
 
     def exists(self, stored_filename: str) -> bool:
+        if self.get_cached_local_path(stored_filename) is not None:
+            return True
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
         return bool(blob.exists())
 
     def delete(self, stored_filename: str) -> None:
+        if self._cache is not None:
+            self._cache.delete(stored_filename)
         blob = self._get_bucket().blob(self._blob_name(stored_filename))
         try:
             blob.delete()

@@ -508,6 +508,13 @@ def restore_film_from_zip_bytes(raw_zip_bytes: bytes) -> dict[str, Any]:
             raw_bytes = zf.read(allowed_media_infos[arch_path])
             if not _validate_restored_media_magic(raw_bytes, ext):
                 raise ValueError(f"Media integrity check failed for {os.path.basename(arch_path)}.")
+            if ext == ".mp4":
+                from app.services.assembler import is_fragmented_mp4, remux_mp4_bytes_to_faststart
+
+                if is_fragmented_mp4(raw_bytes[:65536]):
+                    repaired = remux_mp4_bytes_to_faststart(raw_bytes)
+                    if repaired:
+                        raw_bytes = repaired
             stored_name = storage.put_bytes(raw_bytes, ext, mime_type=entry.mime_type)
             created_m = db.create_media_file(new_pid, stored_name, entry.mime_type, len(raw_bytes))
             media_id_map[old_mid] = created_m["id"]

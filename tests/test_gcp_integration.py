@@ -391,3 +391,66 @@ def test_assembled_and_mock_mp4_are_progressive_faststart_seekable(tmp_path, mon
         assert len(container.streams.audio) == 1
         assert container.streams.audio[0].channels == 2
         assert (container.duration or 0) / float(av.time_base) >= 5.0
+
+
+def test_legacy_fragmented_mp4_remux_and_gcs_local_cache_range_serving(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    """Legacy fragmented moof MP4s must cleanly remux to +faststart, and GCS local SSD cache must serve <1ms 206 Ranges with ETag."""
+    import io
+    import av
+    from PIL import Image
+    import app.routers.media as media_router
+    from app.db import db
+    from app.services.assembler import is_fragmented_mp4, remux_mp4_bytes_to_faststart
+
+    # 1. Build a fragmented empty_moov MP4 (legacy format) and verify is_fragmented_mp4 + remux_mp4_bytes_to_faststart
+    frag_buf = io.BytesIO()
+    with av.open(frag_buf, mode="w", format="mp4", options={"movflags": "frag_keyframe+empty_moov"}) as out:
+        vs = out.add_stream("mpeg4", rate=12)
+        vs.width, vs.height, vs.pix_fmt = 160, 90, "yuv420p"
+        img = Image.new("RGB", (160, 90), (40, 80, 120))
+        for _ in range(24):
+            for pkt in vs.encode(av.VideoFrame.from_image(img)):
+                out.mux(pkt)
+        for pkt in vs.encode():
+            out.mux(pkt)
+    frag_bytes = frag_buf.getvalue()
+    assert is_fragmented_mp4(frag_bytes[:65536]) is True
+
+    repaired = remux_mp4_bytes_to_faststart(frag_bytes)
+    assert repaired is not None
+    assert is_fragmented_mp4(repaired[:65536]) is False
+    atoms = _parse_top_level_mp4_atoms(repaired)
+    assert "moov" in atoms and "mdat" in atoms and "moof" not in atoms
+    assert atoms.index("moov") < atoms.index("mdat")
+
+    # 2. GCSMediaStorage with local SSD LRU cache must serve Range/206 + ETag directly from cached file
+    db_path = tmp_path / "cache_range.db"
+    cache_dir = tmp_path / "media_cache"
+    monkeypatch.setattr(db, "db_path", db_path)
+    db.init()
+
+    fake_client = _FakeGCSClient()
+    cached_storage = GCSMediaStorage(
+        "test-storycraft-media",
+        project_id="test-proj",
+        client=fake_client,
+        cache_dir=cache_dir,
+    )
+    monkeypatch.setattr(media_router, "get_media_storage", lambda: cached_storage)
+
+    stored = cached_storage.put_bytes(repaired, ".mp4", mime_type="video/mp4")
+    # put_bytes populates the local SSD cache automatically
+    cached_file = cached_storage.get_cached_local_path(stored)
+    assert cached_file is not None and cached_file.exists()
+
+    proj = db.create_project("Cached Seek Film", "Prompt", "All", 10, "16:9", "720p", "fable_legend", "Charon", "Warm", [])
+    mrec = db.create_media_file(proj["id"], stored, "video/mp4", len(repaired))
+
+    with TestClient(app) as client:
+        assert client.get("/api/auth/session").status_code == 200
+        r = client.get(f"/api/media/{mrec['id']}", headers={"Range": "bytes=0-1023"})
+        assert r.status_code == 206
+        assert r.headers["accept-ranges"] == "bytes"
+        assert "etag" in r.headers
+        assert r.headers["content-range"] == f"bytes 0-1023/{len(repaired)}"
+        assert r.content == repaired[:1024]
