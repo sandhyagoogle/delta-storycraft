@@ -1,0 +1,351 @@
+========================================
+TITLE:          S1 E 06: SYNC NARRATION TO AI VIDEO WITHOUT AUDIO DRIFT (AUDIO-FIRST TIMING)
+PLAYBOOK:       faceless_2d_explainer (2D Illustrated & Infographic Explainer)
+LOGLINE:        Eliminate clipped sentences and awkward video pauses by flipping generative video pipelines to Audio-First timing — measuring narration WAV duration first, then sizing Veo clips and SRT captions cleanly.
+AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+ASPECT RATIO:   16:9
+RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
+NARRATOR VOICE: Rasalgethi (Warm, articulate technical audio-engineer clarity; zero filler)
+GCT FORMAT:     DevByte + Demo (Educational Developer Architecture Walkthrough — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
+GCT THUMBNAIL:  AUDIO FIRST. ZERO CUTOFF. (Measured waveform sizing a video timeline clip — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
+VISUAL STYLE:   Crisp dark-mode audio engineering studio and animated waveform lightboard on matte obsidian-slate, high-contrast 18pt syntax-highlighted Python panels (browser URLs cropped out), luminous cyan waveforms, amber timing calipers, and animated callout arrows moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
+TEMPORAL STYLE: Tight continuous motion with visual beat shifts every three to five seconds — pulsing waveforms, highlighted modular Python lines, synchronized caliper glides, and clean cropped timeline previews with zero dead air.
+MUSIC SCORE:    Precision studio-tech groove, 114 BPM, muted electric bass, subtle warm marimba pulse, clean electronic rim ticks; transparent under voiceover and lifting gently during the two brief live demo preview beats.
+========================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- PROPS:
+  * Calibrated Audio Waveform Bar — Crisp horizontal glowing cyan WAV envelope encapsulated in dark anodized glass on matte charcoal slate, isolated and unoccupied.
+  * Precision Timing Caliper — Minimal luminous amber digital timing gauge reading exact milliseconds over matte charcoal slate, isolated and unoccupied.
+- SETS:
+  * Audio-First Waveform Lightboard (Interior) — Eye-level dark charcoal architectural lightboard displaying synchronized narration tracks, clip-duration brackets, and SRT subtitle markers, unoccupied.
+  * Dark Mode Audio Code Editor (Interior) — Eye-level high-contrast dark-mode code editor displaying 18pt Python WAV measurement, Cloud Text-to-Speech, and Veo clip-sizing code with all browser URLs cropped out, unoccupied.
+  * Cropped Timeline Sync Stage (Interior) — Eye-level borderless 16:9 editing timeline comparison viewport showing clipped video-first narration versus calibrated audio-first timing with zero browser chrome, unoccupied.
+
+---
+SCENE 1: HOOK — FIX CLIPPED NARRATION WITH AUDIO-FIRST TIMING  [00:00 - 00:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior), Calibrated Audio Waveform Bar, Precision Timing Caliper
+ON-SCREEN:  AUDIO-FIRST VIDEO SYNC
+DELIVERY:   Immediate outcome hook right at second zero; crisp and engaging.
+NARRATION:  In this video, we'll eliminate clipped AI narration by measuring voice duration first before sizing every Veo video clip.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) with Calibrated Audio Waveform Bar pulsing left. Action: 0-3s Precision Timing Caliper slides across measuring `8.42 seconds`; 3-7s glowing cyan arrow snaps a `10.0s` Veo clip container cleanly around the wave; 7-10s green `ZERO CLIPPING` seal illuminates. Ends on: Audio-sized video container.
+SOUND:      Crisp caliper slide, soft digital lock chime, clean studio tone.
+
+---
+SCENE 2: WHY VIDEO-FIRST PIPELINES ALWAYS DRIFT  [00:10 - 00:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Timeline Sync Stage (Interior)
+ON-SCREEN:  THE VIDEO-FIRST BUG
+DELIVERY:   Direct diagnostic clarity showing the failure every builder runs into.
+NARRATION:  Render an eight-second video clip first, then record an eleven-second sentence, and your last three words crash straight into the next scene.
+VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) showing an `8.0s` video block on top and an `11.2s` red waveform overflowing right. Action: 0-3s amber warning circle flashes over the final three cut-off words colliding with Scene 2; 3-7s red clipping bar spikes sharply; 7-10s timeline highlights the ugly mid-word cutoff. Ends on: Clear diagnosis of audio collision.
+SOUND:      Abrupt clipped vocal blip and soft muted alert tone.
+
+---
+SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Timeline Sync Stage (Interior), Calibrated Audio Waveform Bar
+ON-SCREEN:  FINISHED RESULT FIRST
+DELIVERY:   Confident demo-first reveal introducing tight zero-drift pacing.
+NARRATION:  Look at the finished timeline first: thirty scenes across five minutes, zero cut-off syllables, zero awkward dead air, and exact captions.
+VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) cleanly cropped with zero URL bar. Action: 0-3s clean glass wipe swaps the broken track for Calibrated Audio Waveform Bar neatly nested inside every clip; 3-7s glowing green padding cushions show exact `0.8s` breathing room; 7-10s lower subtitle strip tracks word-for-word cleanly. Ends on: Synchronized five-minute timeline.
+SOUND:      Smooth swipe whoosh and calm precision tick cascade.
+
+---
+SCENE 4: LIVE AUDIO-FIRST SYNC DEMO  [00:30 - 00:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Timeline Sync Stage (Interior), Audio-First Waveform Lightboard (Interior)
+ON-SCREEN:  DEMO • 5:00 EXACT SYNC
+VISUAL:     Start frame: Borderless playback on Cropped Timeline Sync Stage (Interior). Action: 0-3s playhead glides seamlessly across Scene 1, Scene 2, and Scene 3 cuts with calibrated waveforms landing squarely inside each bracket; 3-7s green sync delta gauge stays locked at `0.00s drift`; 7-10s view glides cleanly onto Audio-First Waveform Lightboard (Interior). Ends on: Zero-drift timeline verification.
+SOUND:      Crisp rhythmic playhead sweeps finishing on a clean harmonic chime.
+
+---
+SCENE 5: STACK & WHY AUDIO QUALITY IS NON-NEGOTIABLE  [00:40 - 00:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior)
+ON-SCREEN:  AUDIO COMES FIRST
+DELIVERY:   Clear technical rationale citing viewer expectations directly.
+NARRATION:  Viewers forgive modest visuals, never bad audio. We'll pair Cloud Text-to-Speech for rapid drafts with clean human voiceover slots and Veo.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing two clean audio inputs feeding one timing engine. Action: 0-3s glowing cyan icon highlights `Cloud Text-to-Speech (Drafts & Timing)`; 3-7s warm amber badge highlights `Studio Mic WAV (Public Release)`; 7-10s unified timing arrow connects straight into `Veo Clip Sizing`. Ends on: Clean hybrid audio workflow.
+SOUND:      Two distinct crisp studio clicks merging into a steady tone.
+
+---
+SCENE 6: THE FOUR-STEP AUDIO-FIRST LOOP  [00:50 - 01:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior), Precision Timing Caliper
+ON-SCREEN:  MEASURE → CLAMP → RENDER
+DELIVERY:   Simple four-step mental model easy to remember and implement.
+NARRATION:  Our four-step architecture is simple: capture or synthesize voice WAVs, measure exact milliseconds, clamp clip budgets, then render Veo frames.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) revealing four clean glowing nodes (zero bullet lists). Action: 0-3s cyan pulse activates `1. Voice WAV`; 3-7s Precision Timing Caliper glides over `2. Measure ms` and `3. Clamp Clip`; 7-10s bright arrow lights `4. Render Veo`. Ends on: Clean linear four-step diagram.
+SOUND:      Four brisk ascending studio chimes in crisp sequence.
+
+---
+SCENE 7: STEP 1 — MEASURING REAL WAV DURATION IN PYTHON  [01:00 - 01:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior), Precision Timing Caliper
+ON-SCREEN:  STEP 1 • MEASURE WAV
+DELIVERY:   Hands-on Python walkthrough showing exact sample-accurate math.
+NARRATION:  Step one: never estimate timing from word counts alone. Read exact WAV duration directly from audio frames divided by sample rate.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt Python `measure_wav_seconds` helper using the standard `wave` module. Action: 0-3s cyan highlight illuminates `frames = wf.getnframes()`; 3-7s amber highlight marks `return frames / float(wf.getframerate())`; 7-10s Precision Timing Caliper confirms `8.420s` exact output. Ends on: Sample-accurate timing function.
+SOUND:      Crisp keystroke tap and exact digital measurement ping.
+
+---
+SCENE 8: PROTOTYPING FAST WITH CLOUD TEXT-TO-SPEECH  [01:10 - 01:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior)
+ON-SCREEN:  DRAFT TIMING WITH TTS
+DELIVERY:   Practical developer iteration speed tip using official product names.
+NARRATION:  While iterating on a script, synthesize quick draft takes with Cloud Text-to-Speech so you can test pacing before recording final studio audio.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt Cloud Text-to-Speech synthesis call. Action: 0-3s teal highlight marks `audio_encoding=AudioEncoding.LINEAR16`; 3-7s amber highlight marks `sample_rate_hertz=24000`; 7-10s draft WAV file `scene_01_draft.wav` animates cleanly into the preview slot. Ends on: Fast draft waveform generation.
+SOUND:      Quick keystroke tap and brisk clean audio render chime.
+
+---
+SCENE 9: SEPARATING SCRIPT TEXT FROM DELIVERY CUES  [01:20 - 01:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior), Calibrated Audio Waveform Bar
+ON-SCREEN:  CLEAN SPOKEN TEXT
+DELIVERY:   Clean engineering detail preventing models from reading stage directions aloud.
+NARRATION:  Keep vocal delivery notes in a separate metadata field, never inside spoken text — otherwise a synthesizer reads stage notes straight aloud.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) displaying an 18pt `SceneAudioSpec` dataclass. Action: 0-3s red strike removes `[enthusiastic tone]` from `spoken_text`; 3-7s glowing arrow moves it cleanly into `delivery_style`; 7-10s Calibrated Audio Waveform Bar renders pure clean speech. Ends on: Separated delivery metadata.
+SOUND:      Soft reject beep followed by crisp clean snap chime.
+
+---
+SCENE 10: STEP 2 — THE CLIP-SIZING FORMULA  [01:30 - 01:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior), Precision Timing Caliper
+ON-SCREEN:  CLIP = WAV + 0.8s
+DELIVERY:   Clear mathematical formula visualized cleanly without dense slides.
+NARRATION:  Step two: add zero-point-eight seconds of natural breathing room to your WAV duration, then round up to Veo's supported clip duration.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) centering Calibrated Audio Waveform Bar (`7.6s`). Action: 0-3s amber cushion bars expand `0.4s` lead-in and `0.4s` tail-out; 3-7s Precision Timing Caliper sums `8.4s` and snaps cleanly up to a `10s` Veo bracket; 7-10s green `HEADROOM OK` check illuminates. Ends on: Calibrated clip-length calculation.
+SOUND:      Two soft cushion ticks and a solid bracket snap.
+
+---
+SCENE 11: AUTO-TIGHTENING OVERFLOWING LINES WITH GEMINI  [01:40 - 01:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior)
+ON-SCREEN:  AUTO-TIGHTEN OVERRUNS
+DELIVERY:   Practical automation loop solving long lines before rendering pixels.
+NARRATION:  What if a measured WAV exceeds your ten-second scene ceiling? Call Gemini automatically to trim three filler words and re-measure immediately.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt `enforce_scene_budget` Python function. Action: 0-3s amber highlight catches `if wav_sec > 9.2:`; 3-7s cyan arrow invokes `gemini_tighten(scene.narration, target_words=17)`; 7-10s updated WAV drops cleanly from `11.1s` to `8.3s`. Ends on: Self-tightening narration budget.
+SOUND:      Quick alert ping, crisp snip click, warm pass chime.
+
+---
+SCENE 12: INTERMEDIATE RECAP — TIMING LOCKED  [01:50 - 02:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior), Calibrated Audio Waveform Bar
+ON-SCREEN:  CHECKPOINT • EXACT TIMING
+DELIVERY:   Crisp halfway checkpoint keeping rhythm tight with zero dead air.
+NARRATION:  Checkpoint: every narration WAV is measured in milliseconds and fits inside its clip budget. Next, let's upgrade audio to broadcast quality.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing green checkmarks across `Measure WAV` and `Clamp Clip`. Action: 0-3s bright cyan timing lock seals the left pipeline half; 3-7s glowing amber arrow points right toward `Studio Mic & DSP Chain`; 7-10s camera glides smoothly forward. Ends on: Ready for studio audio craft.
+SOUND:      Double confirmation chime and swift forward slide whoosh.
+
+---
+SCENE 13: SWAPPING IN RECORDED HUMAN VOICEOVER  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Timeline Sync Stage (Interior), Calibrated Audio Waveform Bar
+ON-SCREEN:  HUMAN VOICEOVER SWAP
+DELIVERY:   Clear GCT-aligned production step bridging draft TTS to human recording.
+NARRATION:  For public developer channel videos, replace draft text-to-speech by uploading clean recorded human voiceover WAVs right into each scene's locked slot.
+VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) showing a borderless scene audio panel with zero URL chrome. Action: 0-3s draft waveform labeled `Draft TTS (8.4s)` highlights softly; 3-7s rich recorded human `studio_mic_take.wav` drops cleanly into slot two; 7-10s pipeline re-measures duration automatically and turns green. Ends on: Seamless human audio override.
+SOUND:      Crisp file-drop click and warm studio mic tap.
+
+---
+SCENE 14: CLEAN MIC CHAIN — NOISE GATE & COMPRESSION  [02:10 - 02:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior)
+ON-SCREEN:  NOISE GATE + COMPRESSOR
+DELIVERY:   Approachable plain-English definitions of noise gate and compression.
+NARRATION:  Clean up room hum in two simple steps: a noise gate silences quiet gaps, and light compression evens out loud and soft words.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing faint gray room hiss between spoken peaks. Action: 0-3s glowing cyan threshold line activates `Noise Gate`, turning noisy pauses flat silent black; 3-7s amber `3:1 Compressor` gently lowers spiky peaks while lifting quiet syllables; 7-10s smooth even vocal waveform glows green. Ends on: Polished broadcast voice chain.
+SOUND:      Faint hiss vanishing instantly into pure clean studio silence.
+
+---
+SCENE 15: EDITING OUT UMS, PAUSES, AND DEAD AIR  [02:20 - 02:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior)
+ON-SCREEN:  TRIM DEAD AIR IN CODE
+DELIVERY:   Practical Python audio-hygiene pattern removing awkward silence automatically.
+NARRATION:  Trim leading and trailing silence automatically in Python using a simple decibel threshold — keeping pacing tight with zero accidental dead air.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) displaying an 18pt `trim_silence(wav_array, threshold_db=-42)` helper. Action: 0-3s amber highlight marks `active_idx = np.where(db > threshold_db)[0]`; 3-7s animated trim bars snip `1.4s` of empty air off both ends of a waveform; 7-10s crisp tightened clip snaps forward cleanly. Ends on: Tight automated silence trimmer.
+SOUND:      Crisp audio scissor snip and tight rhythmic click.
+
+---
+SCENE 16: VALIDATING UPLOADED AUDIO SAFELY  [02:30 - 02:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior)
+ON-SCREEN:  VERIFY AUDIO UPLOADS
+DELIVERY:   Responsible cloud-security practice for studio upload endpoints.
+NARRATION:  When accepting custom voiceover uploads, verify audio magic bytes, enforce a duration ceiling, and transcode safely into standardized 48-kilohertz WAV.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt `validate_and_normalize_audio` function. Action: 0-3s cyan shield illuminates `RIFF/WAVE` and `ID3/MP3` magic-byte check; 3-7s amber highlight enforces `pcm_s16le, 48000Hz, stereo`; 7-10s random UUID filename saves safely to Cloud Storage. Ends on: Hardened studio audio ingest.
+SOUND:      Clean shield lock chime and steady sample-rate snap.
+
+---
+SCENE 17: DRIVING VEO CLIP DURATION FROM MEASURED AUDIO  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior), Precision Timing Caliper
+ON-SCREEN:  AUDIO → VEO DURATION
+DELIVERY:   Clean wiring step connecting measured voice duration to video rendering.
+NARRATION:  Now pass that measured duration straight into your Veo render job so visual motion unfolds across the exact seconds your voice speaks.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) highlighting an 18pt Vertex AI Veo request payload. Action: 0-3s Precision Timing Caliper feeds `duration_seconds=scene.computed_clip_sec` cleanly into the parameter; 3-7s glowing arrow links the vocal waveform directly beneath the Veo progress rail; 7-10s green `SYNCED RENDER` badge illuminates. Ends on: Audio-driven Veo request.
+SOUND:      Crisp keystroke tap and smooth aligned render trigger chime.
+
+---
+SCENE 18: MID-BUILD LIVE AUDIO-TO-VIDEO CHECKPOINT  [02:50 - 03:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Timeline Sync Stage (Interior), Audio-First Waveform Lightboard (Interior)
+ON-SCREEN:  DEMO • VOICE + VEO LOCK
+VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) playing three back-to-back scenes with crisp broadcast voice waveforms locked under borderless 16:9 visuals. Action: 0-3s glowing beat indicators confirm every spoken sentence finishes `0.6s` before each cut; 3-7s view pulls smoothly onto Audio-First Waveform Lightboard (Interior); 7-10s green `ZERO OVERFLOW • 30/30` seal lights cleanly. Ends on: Tight synchronized playback.
+SOUND:      Crisp seamless edit ticks resolving into a bright studio chord.
+
+---
+SCENE 19: NORMALIZING LOUDNESS ACROSS ALL 30 SCENES  [03:00 - 03:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior)
+ON-SCREEN:  TARGET -14 LUFS
+DELIVERY:   Clear explanation of loudness normalization using simple everyday terms.
+NARRATION:  Normalize every scene's voice track to minus-fourteen LUFS — YouTube's loudness standard — so viewers never reach for their volume knob mid-video.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing uneven tall and short volume bars across Scenes 1 to 10. Action: 0-3s glowing cyan target line marks `-14 LUFS`; 3-7s animated gain sliders pull loud spikes down and lift quiet scenes up cleanly onto the line; 7-10s uniform green loudness bar glows steadily. Ends on: Broadcast-consistent loudness.
+SOUND:      Smooth subtle fader glides locking onto one steady clean tone.
+
+---
+SCENE 20: PREVENTING DRIFT WITH CUMULATIVE TIMESTAMPS  [03:10 - 03:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior)
+ON-SCREEN:  SAMPLE-EXACT TIMELINE
+DELIVERY:   Subtle audio-engineering bug fix that saves five-minute exports from sync drift.
+NARRATION:  Watch out for rounding errors over thirty clips. Track cumulative duration in integer audio samples rather than rounded seconds to eliminate drift.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) highlighting an 18pt `cumulative_samples` accumulator. Action: 0-3s amber callout flags `float` rounding drifting `+0.45s` by minute five; 3-7s cyan highlight switches cleanly to `total_samples += len(scene_pcm)`; 7-10s drift indicator drops to exact `0.000ms`. Ends on: Sample-accurate five-minute sync.
+SOUND:      Crisp clock-crystal ticks locking into exact phase.
+
+---
+SCENE 21: GENERATING ACCURATE .SRT CAPTIONS AUTOMATICALLY  [03:20 - 03:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior), Calibrated Audio Waveform Bar
+ON-SCREEN:  AUTO-GENERATE .SRT
+DELIVERY:   High-value accessibility payoff for silent technical viewers.
+NARRATION:  Because you already know exact start and end milliseconds for every scene WAV, write an accurate YouTube SRT subtitle file automatically.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt `write_srt_captions(scenes)` loop. Action: 0-3s cyan highlight maps `start_ms` and `end_ms` into `00:01:20,000 --> 00:01:28,420`; 3-7s Calibrated Audio Waveform Bar streams crisp technical terms like `Vertex AI` and `PyAV` cleanly into caption cards; 7-10s green `SUBTITLES.SRT` badge snaps on. Ends on: Accurate technical captions.
+SOUND:      Brisk caption-line ticks finishing with a clean chime.
+
+---
+SCENE 22: WHY MANUAL .SRT BEATS AUTO-CAPTIONS FOR CODE  [03:30 - 03:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Timeline Sync Stage (Interior)
+ON-SCREEN:  EXACT PRODUCT SPELLING
+DELIVERY:   Relatable developer pain point showing why verified captions matter.
+NARRATION:  Auto-captions frequently mangle cloud terms like PyAV, Veo, or Imagen. Uploading your script-derived SRT guarantees clean technical spelling for muted viewers.
+VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) showing a lower-third subtitle card with zero browser chrome. Action: 0-3s amber squiggle highlights mangled auto-caption text `"pie a v"` and `"veal"`; 3-7s crisp swipe replaces it with verified `"PyAV"` and `"Veo on Vertex AI"`; 7-10s green `100% ACCURATE` seal lights. Ends on: Crisp readable technical subtitles.
+SOUND:      Soft error squiggle blip turning into a crisp clean chime.
+
+---
+SCENE 23: HANDLING SILENT VISUAL DEMO BEATS  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior)
+ON-SCREEN:  KINETIC DEMO BEATS
+DELIVERY:   Practical pacing nuance balancing narration with visual showcases.
+NARRATION:  For brief visual demo reveals with no narration, pass an explicit clip duration instead of a WAV — keeping tight visual movement every three seconds.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) inspecting Scene 4 (`audio_mode="music_action"`). Action: 0-3s cyan bypass arrow routes around WAV measurement straight to `duration=10.0s`; 3-7s three crisp kinetic motion markers (`0s`, `3s`, `7s`) pulse across the clip; 7-10s zero dead-air gauge stays solid green. Ends on: Clean non-narrated beat handling.
+SOUND:      Three crisp kinetic rhythm ticks and smooth soft chord.
+
+---
+SCENE 24: STORING VOICE STEMS IN CLOUD STORAGE  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior)
+ON-SCREEN:  CACHE VOICE STEMS
+DELIVERY:   Clean cloud-architecture pattern making re-edits nearly instantaneous.
+NARRATION:  Cache every normalized scene WAV in Cloud Storage keyed by script text hash. Editing Scene Twelve only re-renders Scene Twelve — never all thirty.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) displaying an 18pt content-addressed Cloud Storage cache lookup. Action: 0-3s cyan highlight computes `sha256(narration + voice_id)`; 3-7s twenty-nine scene blocks flash green `CACHE HIT`, while only Scene 12 updates; 7-10s total rebuild timer finishes in two seconds. Ends on: Fast incremental audio rebuilds.
+SOUND:      Rapid cache-hit chime sweep ending on one clean update click.
+
+---
+SCENE 25: COMPLETE AUDIO-FIRST PIPELINE RECAP  [04:00 - 04:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior), Calibrated Audio Waveform Bar
+ON-SCREEN:  END-TO-END AUDIO FLOW
+DELIVERY:   Crisp wrap-up uniting every step of the audio-first workflow.
+NARRATION:  Put it together: measure exact WAV samples, tighten overruns, swap in clean recorded voiceover, normalize to minus-fourteen LUFS, and export SRT captions.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing five connected glowing studio nodes. Action: 0-3s bright cyan signal races through `Measure WAV` and `Auto-Tighten`; 3-7s signal sweeps `Mic Swap + Gate` and `-14 LUFS`; 7-10s final pulse illuminates `Veo + SRT` glowing solid green. Ends on: Complete verified audio pipeline.
+SOUND:      Five crisp ascending glass tones locking cleanly into harmony.
+
+---
+SCENE 26: PITFALL #1 — ESTIMATING BY WORD COUNT  [04:10 - 04:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior), Precision Timing Caliper
+ON-SCREEN:  PITFALL • GUESSING TIME
+DELIVERY:   Sharp memorable recap for mistake number one.
+NARRATION:  Two audio pitfalls to skip. First, never guess clip length from character count — technical acronyms take longer to pronounce than short words.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) comparing `"API"` (`0.9s`) against `"the"` (`0.2s`). Action: 0-3s red error ring flags a naive word-count formula underestimating duration; 3-7s Precision Timing Caliper measures actual WAV frames accurately; 7-10s green `MEASURED TRUTH` badge seals the clip. Ends on: Sample-measured timing win.
+SOUND:      Soft error tick followed by exact caliper lock chime.
+
+---
+SCENE 27: PITFALL #2 — SKIPPING ROOM NOISE CLEANUP  [04:20 - 04:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior)
+ON-SCREEN:  PITFALL • ROOM HUM
+DELIVERY:   Second clear takeaway reinforcing studio audio discipline.
+NARRATION:  Second, never mix raw untreated room audio straight into final renders. One lightweight noise gate and compressor pass instantly doubles perceived quality.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing noisy laptop fan hum pulsing amber underneath speech. Action: 0-3s clean DSP filter sweeps across the track; 3-7s noisy floor drops silent while vocal peaks shine crisp cyan; 7-10s green `STUDIO CLEAN` seal locks. Ends on: Clean broadcast vocal waveform.
+SOUND:      Brief laptop hum snapping instantly into crisp studio quiet.
+
+---
+SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Audio Code Editor (Interior)
+ON-SCREEN:  TRY IT YOURSELF
+DELIVERY:   Encouraging five-minute hands-on developer exercise.
+NARRATION:  Try it yourself: record or synthesize a fifteen-word explanation, measure its WAV duration in Python, and emit the exact clip length plus SRT line.
+VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) highlighting `python audio_first_check.py sample.wav` in 18pt font. Action: 0-3s terminal prints `wav_duration: 6.84s -> clip_target: 8.0s`; 3-7s matching `.SRT` timestamp block prints cleanly underneath; 7-10s bright green `SYNC VERIFIED` badge lights up. Ends on: Working developer mini-challenge.
+SOUND:      Brisk Enter-key tap and upbeat terminal verification chime.
+
+---
+SCENE 29: CODE & GOOGLE CLOUD DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior), Calibrated Audio Waveform Bar
+ON-SCREEN:  CODE & DOCS BELOW
+DELIVERY:   Clear resource pointer with zero browser URLs on screen.
+NARRATION:  Grab the Python WAV timing helper, SRT exporter, and Cloud Text-to-Speech documentation linked right below in the video description.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) clean and unobstructed with zero URLs visible. Action: 0-3s Calibrated Audio Waveform Bar centers beside a clean downward animated arrow; 3-7s sleek icons for `Timing Script` and `Cloud TTS Docs` glow evenly; 7-10s subtle zoom settles cleanly. Ends on: Minimal clean resource pointer.
+SOUND:      Soft downward digital chime and crisp hover click.
+
+---
+SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Audio-First Waveform Lightboard (Interior)
+ON-SCREEN:  NEXT • 3-BUS AUDIO MIX
+DELIVERY:   Warm energetic closing CTA teeing up Episode Seven cleanly.
+NARRATION:  Next episode, we'll mix voice, scene effects, and continuous Lyria music cleanly in Python using three audio buses. Subscribe and build along.
+VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow glides from `S1 E 06` tile to `S1 E 07 • 3-Bus Sound & Lyria`; 3-7s three glowing stereo audio stem bars animate beside the Episode Seven card; 7-10s minimal clean end frame holds steady. Ends on: Crisp Episode Seven teaser.
+SOUND:      Warm resolving electronic-marimba chord fading cleanly to silence.

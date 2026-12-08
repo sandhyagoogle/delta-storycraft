@@ -211,3 +211,89 @@ def test_audio_upload_magic_bytes_extension_size_and_reencode(tmp_path: Path):
     assert stored_name.endswith(".wav")
     assert (media_root / stored_name).exists()
     assert (media_root / stored_name).read_bytes().startswith(b"RIFF")
+
+
+def test_season1_publishing_calendar_linked_and_valid():
+    import re
+
+    from app.config import ALLOWED_NARRATOR_VOICES
+    from app.seed_rules import PACING_TEMPLATES
+
+    with TestClient(app) as client:
+        # Unauthenticated access to Season 1 script loader must fail closed (401)
+        assert client.get("/api/projects/season1-scripts/s1-e01").status_code == 401
+
+        r_html = client.get("/")
+        assert r_html.status_code == 200
+        assert 'id="btn-open-calendar"' in r_html.text
+
+        r_js = client.get("/static/js/season1_calendar.js")
+        assert r_js.status_code == 200
+        src = r_js.text
+
+        # Strict XSS / DOM safety: zero unsafe HTML sinks
+        for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+            assert forbidden not in src
+
+        # Live app URL, GCT reference doc URL, and all 4 showcase example videos linked
+        for expected_url in (
+            "https://storycraft-rfgeza4v5q-uc.a.run.app/",
+            "https://docs.google.com/document/d/1BHuxqfmPfEMc3MnKD7yAB9G5OFVTc1obezkUkDDn8ew/edit?tab=t.0",
+            "https://www.youtube.com/watch?v=snMX_FnV7wE",
+            "https://www.youtube.com/watch?v=K_lw3xGDx4c",
+            "https://www.youtube.com/watch?v=0oefBwW82hM",
+            "https://youtu.be/APL4Kh9tj8I",
+        ):
+            assert expected_url in src
+
+        # Every episode starter playbook, voice, 5+ min duration, and S1 E 01..10 code matches GCT allow-lists
+        codes = re.findall(r'code:\s*"(S1 E \d{2})"', src)
+        templates = re.findall(r'template:\s*"([a-z0-9_]+)"', src)
+        voices = re.findall(r'voice:\s*"([A-Za-z]+)"', src)
+        durations = [int(d) for d in re.findall(r"duration:\s*(\d+)", src)]
+        assert codes == [f"S1 E {i:02d}" for i in range(1, 11)]
+        assert len(templates) == 10
+        assert len(voices) == 10
+        assert len(durations) == 10
+        assert all(d >= 300 for d in durations)
+        assert "shorts" not in src.lower()
+        assert "linkedin" not in src.lower()
+        # Season 1 GCT compliance: approved educational playbooks & official Google Cloud product names only
+        gct_allowed_playbooks = {"educational_explainer", "faceless_2d_explainer", "vox_collage_doc"}
+        for banned_term in (r"nano\s+banana", r"gemini\s+omni", r"gemini\s+3\.8", r"\bgcs\b", r"\bgcp\b"):
+            assert not re.search(banned_term, src, re.IGNORECASE)
+        for tpl in templates:
+            assert tpl in PACING_TEMPLATES
+            assert tpl in gct_allowed_playbooks
+        for voice in voices:
+            assert voice in ALLOWED_NARRATOR_VOICES
+
+        # Authenticated session can fetch all 10 allow-listed 5-minute GCT scripts; unknown/traversal IDs return 404
+        sess = client.get("/api/auth/session").json()
+        assert sess["authenticated"] is True
+        assert client.get("/api/projects/season1-scripts/s1-e99").status_code == 404
+        assert client.get("/api/projects/season1-scripts/..%2FREADME.md").status_code == 404
+
+        for idx in range(1, 11):
+            ep_id = f"s1-e{idx:02d}"
+            r_sc = client.get(f"/api/projects/season1-scripts/{ep_id}")
+            assert r_sc.status_code == 200
+            data = r_sc.json()
+            assert data["episode_id"] == ep_id
+            assert data["explicit_scene_count"] == 30
+            assert len(data["text"]) <= 30_000
+            assert f"S1 E {idx:02d}:" in data["text"]
+            assert data["word_count"] >= 2000
+            for req_hdr in ("GCT FORMAT:", "GCT VOICE POLICY:", "GCT THUMBNAIL:", "GCT CAPTIONS:"):
+                assert req_hdr in data["text"]
+            for banned_term in (
+                r"nano\s+banana",
+                r"gemini\s+omni",
+                r"gemini\s+3\.8",
+                r"\bgcs\b",
+                r"\bgcp\b",
+                r"https?://",
+                r"storycraft",
+            ):
+                assert not re.search(banned_term, data["text"], re.IGNORECASE)
+

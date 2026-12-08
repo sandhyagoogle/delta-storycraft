@@ -1,0 +1,351 @@
+========================================
+TITLE:          S1 E 10: DEPLOY A SECURE GENERATIVE VIDEO PIPELINE ON CLOUD RUN & VERTEX AI
+PLAYBOOK:       educational_explainer (Visual Explainer)
+LOGLINE:        Turn a local Python generative video prototype into a secure, multi-user Google Cloud production service using Cloud Run, Vertex AI IAM, streaming PyAV assembly, Cloud Storage, Secret Manager, and Identity-Aware Proxy.
+AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+ASPECT RATIO:   16:9
+RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
+NARRATOR VOICE: Iapetus (Crisp, confident cloud-architect educator tone; zero filler)
+GCT FORMAT:     DevByte + Demo (Educational Cloud Architecture Walkthrough — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
+GCT THUMBNAIL:  DEPLOY GENVIDEO (Cloud Run container streaming Vertex AI to MP4 — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
+VISUAL STYLE:   Dark-mode Google Cloud studio and illuminated lightboard on matte obsidian-slate, 18pt Python/Dockerfile/`gcloud` code panels (URLs cropped), cyan/amber flow arrows moving every 3-5s, zero bullet slides, zero watermarks.
+TEMPORAL STYLE: Crisp engineering camera and signal motion shifting every 3-5s — container builds, code highlights, security shields, and cropped live Cloud Run traces with zero dead air.
+MUSIC SCORE:    Modern cloud-engineering underscore, 118 BPM, crisp marimba pulse and warm synth bass; sits under narration and lifts during the two live demo beats.
+========================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- PROPS:
+  * Cloud Run Container Module — Sleek matte-graphite containerized service block glowing with clean cyan perimeter trim on dark matte slate, isolated and unoccupied.
+  * Security Shield Token — Crisp translucent frosted-glass security lock emblem glowing emerald on dark matte slate, isolated and unoccupied.
+- SETS:
+  * Cloud Topology Lightboard (Interior) — Eye-level dark charcoal architectural glass lightboard showing Cloud Run, Vertex AI, Cloud Storage, Secret Manager, and Identity-Aware Proxy linked by luminous data lines, unoccupied.
+  * Dark Mode Deploy Terminal (Interior) — Eye-level high-contrast dark-mode code editor and terminal displaying 18pt Dockerfile, FastAPI security middleware, and `gcloud run deploy` commands with browser URLs cropped out, unoccupied.
+  * Cropped Live Pipeline Monitor (Interior) — Eye-level borderless 16:9 deployment telemetry and video-export progress monitor showing live Server-Sent Events progress and streaming memory graphs with zero browser chrome, unoccupied.
+
+---
+SCENE 1: HOOK — SHIP A SECURE GENVIDEO PIPELINE ON CLOUD RUN  [00:00 - 00:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior), Cloud Run Container Module, Security Shield Token
+ON-SCREEN:  CLOUD RUN GENVIDEO DEPLOY
+DELIVERY:   Immediate outcome hook right at second zero; crisp and engaging.
+NARRATION:  In this video, we'll deploy a secure multi-user generative video pipeline on Cloud Run backed by Vertex AI and Cloud Storage.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) with Cloud Run Container Module snapping center. Action: 0-3s Security Shield Token locks cleanly onto the container ingress; 3-7s luminous cyan pipes link straight into Vertex AI and Cloud Storage nodes; 7-10s green `PRODUCTION LIVE` beacon illuminates steadily. Ends on: Production Google Cloud topology.
+SOUND:      Crisp container lock snap, ascending network chime, calm studio hum.
+
+---
+SCENE 2: WHY LOCAL NOTEBOOKS CRASH IN PRODUCTION  [00:10 - 00:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Live Pipeline Monitor (Interior)
+ON-SCREEN:  3 PRODUCTION FAILURE MODES
+DELIVERY:   Direct cloud-engineering diagnosis identifying real deployment crashes.
+NARRATION:  Move a local video notebook to production naively and long renders time out, memory spikes crash containers, and secrets leak in code.
+VISUAL:     Start frame: Cropped Live Pipeline Monitor (Interior) showing three crashing telemetry panels. Action: 0-3s red `504 Gateway Timeout` flashes on a blocking HTTP request; 3-7s amber RAM chart spikes into `OOMKilled` during video muxing; 7-10s warning ring catches a hardcoded API key string. Ends on: Clear diagnosis of production bugs.
+SOUND:      Quick double alert tap and low muted container-halt thud.
+
+---
+SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Live Pipeline Monitor (Interior)
+ON-SCREEN:  FINISHED DEPLOYMENT FIRST
+DELIVERY:   Confident demo-first framing showing the live resilient Cloud Run architecture.
+NARRATION:  Look at the finished Cloud Run service first: non-blocking jobs streaming live progress, flat container memory, and zero hardcoded API keys.
+VISUAL:     Start frame: Cropped Live Pipeline Monitor (Interior) cleanly cropped with zero browser URL bar. Action: 0-3s clean glass wipe reveals live Server-Sent Events updating Scene 1 through Scene 30 smoothly; 3-7s flat green RAM curve stays comfortably below `1.2 GB`; 7-10s green `IAP + IAM VERIFIED` seal glows. Ends on: Smooth production telemetry screen.
+SOUND:      Smooth swipe whoosh and crisp steady status chimes.
+
+---
+SCENE 4: LIVE CLOUD RUN DEPLOY & EXPORT DEMO  [00:30 - 00:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Live Pipeline Monitor (Interior), Cloud Topology Lightboard (Interior)
+ON-SCREEN:  DEMO • STREAMING EXPORT
+VISUAL:     Start frame: Borderless playback on Cropped Live Pipeline Monitor (Interior). Action: 0-3s PyAV streaming encoder writes a five-minute 16:9 MP4 straight to Cloud Storage while RAM stays flat; 3-7s clean `.SRT` caption file uploads right beside it; 7-10s view glides onto Cloud Topology Lightboard (Interior) glowing solid green. Ends on: Verified end-to-end cloud export.
+SOUND:      Brisk streaming data ticks culminating in a warm studio chord.
+
+---
+SCENE 5: OFFICIAL GOOGLE CLOUD ARCHITECTURE OVERVIEW  [00:40 - 00:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior), Cloud Run Container Module
+ON-SCREEN:  GOOGLE CLOUD STACK
+DELIVERY:   Crisp architecture overview naming official Google Cloud services accurately.
+NARRATION:  Our stack uses five Google Cloud services: Cloud Run, Vertex AI, Cloud Storage, Secret Manager, and Identity-Aware Proxy for authenticated access.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) clean and dark. Action: 0-3s cyan pulse highlights Cloud Run Container Module and `Vertex AI`; 3-7s warm amber paths illuminate `Cloud Storage` and `Secret Manager`; 7-10s emerald lock lights `Identity-Aware Proxy` fronting incoming traffic. Ends on: Five-service Google Cloud blueprint.
+SOUND:      Five crisp ascending glass pings synchronized to each service.
+
+---
+SCENE 6: WHAT SERVER-SENT EVENTS SOLVE SIMPLY  [00:50 - 01:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior)
+ON-SCREEN:  ASYNC JOBS + SSE
+DELIVERY:   Plain-English explanation defining Server-Sent Events without heavy jargon.
+NARRATION:  Video renders take minutes, so never block one HTTP request. Return a job ID immediately, then stream updates via Server-Sent Events.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) illustrating a clean client-to-Cloud-Run flow. Action: 0-3s fast `POST /render -> 202 Accepted (job_id)` returns in `40ms`; 3-7s glowing one-way Server-Sent Events channel pushes `scene 12/30` progress ticks cleanly; 7-10s green `ZERO TIMEOUT` badge lights. Ends on: Clean async job architecture.
+SOUND:      Quick request click followed by gentle rhythmic progress pulses.
+
+---
+SCENE 7: STEP 1 — SLIM CONTAINER WITH PYAV & PYTHON  [01:00 - 01:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior), Cloud Run Container Module
+ON-SCREEN:  STEP 1 • SLIM DOCKERFILE
+DELIVERY:   Hands-on build walkthrough focused on fast secure container packaging.
+NARRATION:  Step one: package FastAPI and PyAV inside a slim non-root Python container so Cloud Run cold starts stay fast and attack surfaces stay small.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) displaying a crisp 18pt `Dockerfile`. Action: 0-3s cyan highlight marks `FROM python:3.12-slim` and `COPY pyproject.toml uv.lock`; 3-7s amber shield highlights `USER appuser` dropping root privileges; 7-10s Cloud Run Container Module seals neatly green. Ends on: Lean hardened container image.
+SOUND:      Crisp keystroke tap and solid container lock click.
+
+---
+SCENE 8: STREAMING PYAV ASSEMBLY IN LOW MEMORY  [01:10 - 01:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior)
+ON-SCREEN:  LOW-RAM STREAM MUX
+DELIVERY:   Critical memory-engineering step preventing Cloud Run out-of-memory kills.
+NARRATION:  Never load thirty decoded video clips into RAM simultaneously. Stream one scene's packets through PyAV directly to disk, then close each container immediately.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) displaying an 18pt `for clip in clips: with av.open(clip) as inp:` streaming loop. Action: 0-3s cyan highlight illuminates `for frame in inp.decode(video=0): out.mux(...)`; 3-7s amber highlight marks `inp.close()` freeing buffers per clip; 7-10s green memory trace stays flat at `620 MB`. Ends on: Constant-memory streaming muxer.
+SOUND:      Steady crisp packet-stream clicks and soft pass chime.
+
+---
+SCENE 9: STEP 2 — KEYLESS VERTEX AI IAM AUTH  [01:20 - 01:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior), Security Shield Token
+ON-SCREEN:  STEP 2 • KEYLESS IAM
+DELIVERY:   Strong Google Cloud security best practice — zero JSON key files.
+NARRATION:  Step two: zero API keys on disk. Attach a dedicated service account to Cloud Run so the Google Gen AI SDK authenticates via IAM.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) showing an 18pt `genai.Client(vertexai=True, project=PROJECT_ID, location=REGION)` snippet. Action: 0-3s red strike eliminates a dangerous `service-account.json` key file; 3-7s Security Shield Token links Cloud Run's service account with minimal `Vertex AI User` IAM role; 7-10s green `KEYLESS AUTH` glows. Ends on: Zero-key Application Default Credentials.
+SOUND:      Soft reject tap followed by crisp metallic shield lock chime.
+
+---
+SCENE 10: SECRET MANAGER FOR SESSION SECRETS  [01:30 - 01:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior)
+ON-SCREEN:  SECRET MANAGER MOUNT
+DELIVERY:   Clean cloud configuration step eliminating plaintext environment secrets.
+NARRATION:  Keep signing secrets out of git and plain env vars. Inject session keys directly from Secret Manager at Cloud Run deploy time.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) highlighting an 18pt `gcloud run deploy` secret flag. Action: 0-3s cyan highlight marks `--set-secrets=SESSION_SECRET=studio-session:latest`; 3-7s encrypted key token travels from Secret Manager icon straight into Cloud Run memory; 7-10s green `ZERO SECRETS IN GIT` badge locks. Ends on: Clean Secret Manager integration.
+SOUND:      Crisp command tap and secure vault lock tone.
+
+---
+SCENE 11: PRIVATE CLOUD STORAGE ARTIFACT VAULT  [01:40 - 01:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior)
+ON-SCREEN:  CLOUD STORAGE VAULT
+DELIVERY:   Crucial stateless-container rule explaining ephemeral container storage.
+NARRATION:  Cloud Run local disks vanish when instances scale down. Persist every blueprint, reference plate, audio stem, and final MP4 safely in Cloud Storage.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) showing a container recycling cleanly while assets stay safe. Action: 0-3s ephemeral `/tmp` scratch folder flashes amber and resets on scale-to-zero; 3-7s cyan streams sync every project bundle cleanly into a private `Cloud Storage` bucket; 7-10s fresh instance restores state seamlessly. Ends on: Durable stateless storage pattern.
+SOUND:      Soft recycle whoosh followed by clean solid storage lock chime.
+
+---
+SCENE 12: INTERMEDIATE RECAP — CONTAINER + AUTH + STORAGE  [01:50 - 02:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior), Cloud Run Container Module
+ON-SCREEN:  CHECKPOINT • CORE CLOUD
+DELIVERY:   Brisk midpoint recap keeping tempo sharp with zero dead air.
+NARRATION:  Checkpoint: we have a lean streaming PyAV container, keyless Vertex AI IAM, Secret Manager, and Cloud Storage. Next, let's harden web security.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) illuminating green checks over Container, IAM, Secret Manager, and Cloud Storage. Action: 0-3s Cloud Run Container Module pulses crisp cyan; 3-7s glowing emerald arrow advances right toward `Web Security & Multi-User Isolation`; 7-10s camera glides smoothly forward. Ends on: Ready for web hardening.
+SOUND:      Four brisk confirmation pings and swift forward slide whoosh.
+
+---
+SCENE 13: STEP 3 — IDENTITY-AWARE PROXY FOR MULTI-USER ACCESS  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior), Security Shield Token
+ON-SCREEN:  STEP 3 • IAP ACCESS
+DELIVERY:   Clear enterprise-ready access control without rolling custom login screens.
+NARRATION:  Step three: put Identity-Aware Proxy in front of Cloud Run so Google verifies user identity and passes signed headers before requests reach Python.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) placing Security Shield Token cleanly ahead of Cloud Run ingress. Action: 0-3s unauthenticated traffic bounces cleanly off the emerald Identity-Aware Proxy gate; 3-7s verified developer request passes forward carrying a signed `X-Goog-IAP-JWT-Assertion` header; 7-10s Python verifies the JWT signature cleanly. Ends on: Zero-trust authenticated ingress.
+SOUND:      Firm deflected shield tap followed by crisp green pass chime.
+
+---
+SCENE 14: ISOLATING PROJECTS PER USER OWNER  [02:10 - 02:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior)
+ON-SCREEN:  STRICT OWNER SCOPING
+DELIVERY:   Essential multi-tenant authorization check preventing cross-user data leaks.
+NARRATION:  Scope every database query and Cloud Storage prefix strictly by verified user email so teammates never read or overwrite someone else's film.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) displaying an 18pt `require_project_owner(project_id, session.user_email)` check. Action: 0-3s cyan highlight illuminates `WHERE id = ? AND owner_email = ?`; 3-7s unauthorized cross-user request receives an immediate `403 Forbidden`; 7-10s scoped user partition glows solid green. Ends on: Enforced tenant isolation.
+SOUND:      Crisp keystroke tap, clean 403 block ping, steady lock tone.
+
+---
+SCENE 15: HARDENING CSP, CSRF, AND UPLOADS  [02:20 - 02:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior), Security Shield Token
+ON-SCREEN:  CSP + CSRF + MAGIC BYTES
+DELIVERY:   Crisp web-security defense-in-depth checklist coded cleanly in FastAPI.
+NARRATION:  Harden the web layer with strict Content Security Policy headers, CSRF tokens on writes, rate limits, and magic-byte validation on every upload.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) showing an 18pt FastAPI security middleware block. Action: 0-3s cyan highlight marks `Content-Security-Policy: default-src 'self'`; 3-7s amber highlight marks `verify_csrf_token` and `magic_byte_check`; 7-10s Security Shield Token seals all three gates solid green. Ends on: Hardened web middleware stack.
+SOUND:      Three crisp ascending shield-lock clicks in rhythm.
+
+---
+SCENE 16: CONFIGURING CLOUD RUN CONCURRENCY & CPU  [02:30 - 02:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior)
+ON-SCREEN:  TUNE CPU & TIMEOUTS
+DELIVERY:   Practical Cloud Run tuning specific to media-processing workloads.
+NARRATION:  Configure Cloud Run specifically for media workloads: allocate four vCPUs, four gigabytes of RAM, CPU always-allocated for background workers, and long timeouts.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) displaying an 18pt `gcloud run deploy` command. Action: 0-3s cyan highlight marks `--cpu=4 --memory=4Gi --no-cpu-throttling`; 3-7s amber highlight marks `--timeout=900 --concurrency=20`; 7-10s clean deployment output prints `Service deployed cleanly`. Ends on: Media-tuned Cloud Run flags.
+SOUND:      Crisp command keystrokes and bright deployment success chime.
+
+---
+SCENE 17: WHY --NO-CPU-THROTTLING MATTERS FOR ASYNC JOBS  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Live Pipeline Monitor (Interior)
+ON-SCREEN:  CPU ALWAYS ALLOCATED
+DELIVERY:   Classic Cloud Run gotcha explained clearly so builders never get bitten.
+NARRATION:  Here's a crucial Cloud Run detail: with default request-only CPU, background video rendering stalls between requests. Enable always-allocated CPU or Cloud Run Jobs.
+VISUAL:     Start frame: Cropped Live Pipeline Monitor (Interior) comparing throttled background thread (`CPU 0%`) against smooth active worker (`CPU 100%`). Action: 0-3s red stall alert freezes background PyAV muxing under default throttling; 3-7s enabling `--no-cpu-throttling` snaps encoding velocity straight to full speed; 7-10s green `STEADY WORKER` glows. Ends on: Unthrottled background media worker.
+SOUND:      Brief stall buzz jumping cleanly into smooth steady spin hum.
+
+---
+SCENE 18: MID-BUILD LIVE PRODUCTION TRACE CHECKPOINT  [02:50 - 03:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Live Pipeline Monitor (Interior), Cloud Topology Lightboard (Interior)
+ON-SCREEN:  DEMO • FULL CLOUD TRACE
+VISUAL:     Start frame: Cropped Live Pipeline Monitor (Interior) showing an end-to-end Cloud Run trace with zero URL chrome. Action: 0-3s request enters through Identity-Aware Proxy, triggers Vertex AI Gemini/Imagen/Veo smoothly, and streams SSE progress ticks; 3-7s finished `5:00` MP4 and `.SRT` write cleanly to Cloud Storage; 7-10s view glides onto Cloud Topology Lightboard (Interior) glowing solid green. Ends on: Verified production cloud run.
+SOUND:      Brisk clean telemetry pings finishing in a warm triumphant chord.
+
+---
+SCENE 19: AUTO-SAVING ROLLING BACKUPS TO CLOUD STORAGE  [03:00 - 03:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior)
+ON-SCREEN:  ROLLING STATE SNAPSHOTS
+DELIVERY:   Practical resilience pattern ensuring long builds survive restarts cleanly.
+NARRATION:  Autosave project state JSON to Cloud Storage after every completed stage so creators recover their entire thirty-scene film cleanly after any browser reload.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) displaying an 18pt `autosave_project_bundle` helper. Action: 0-3s cyan highlight writes atomic `project_state.json` after each stage; 3-7s simulated browser refresh reloads exact Stage 4 progress seamlessly; 7-10s green `ZERO LOST WORK` badge lights. Ends on: Crash-proof cloud state recovery.
+SOUND:      Crisp save chime and smooth instant reload ping.
+
+---
+SCENE 20: COST CONTROLS & BOUNDED QUOTA GUARDS  [03:10 - 03:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior)
+ON-SCREEN:  BOUNDED RENDER BUDGET
+DELIVERY:   FinOps-conscious cloud engineering protecting team budgets automatically.
+NARRATION:  Protect cloud budgets with three simple guards: per-user rate limits, bounded one-retry QA caps, and Cloud Storage lifecycle rules expiring temporary scratch files.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) illustrating three clean budget guard icons (zero bullet slides). Action: 0-3s cyan valve limits per-user requests per minute; 3-7s amber cap locks `max_retries=1` and `lifecycle_age=7d` on temporary clips; 7-10s cost curve flattens comfortably inside green budget bounds. Ends on: Predictable FinOps guardrails.
+SOUND:      Three crisp valve-lock clicks and calm steady chime.
+
+---
+SCENE 21: STRUCTURED LOGGING & ERROR REDACTION  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior), Security Shield Token
+ON-SCREEN:  REDACT SENSITIVE LOGS
+DELIVERY:   Clean observability security practice keeping logs helpful and safe.
+NARRATION:  Emit structured JSON logs to Cloud Logging with automatic token and credential redaction — making latency debugging effortless without leaking secrets.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) showing an 18pt `redact_error_message` helper. Action: 0-3s Security Shield Token scrubs a simulated bearer token to `[REDACTED]` instantly; 3-7s clean latency fields (`stage`, `duration_ms`, `scene_id`) stream into Cloud Logging; 7-10s green `CLEAN AUDIT LOG` lights. Ends on: Safe searchable telemetry logs.
+SOUND:      Quick scrub sweep whoosh and crisp green log chime.
+
+---
+SCENE 22: HEALTH CHECKS & AUTOMATED SMOKE TESTS  [03:30 - 03:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior)
+ON-SCREEN:  CI SECURITY + SMOKE TESTS
+DELIVERY:   Disciplined engineering shipping ritual verifying every release automatically.
+NARRATION:  Gate every deployment with automated pytest checks verifying security headers, authentication fail-closed behavior, path-traversal blocks, and clean container startup.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) executing `pytest tests/test_security.py` in 18pt font. Action: 0-3s tests check `CSP headers`, `401 fail-closed`, and `upload magic bytes` passing rapidly; 3-7s container `/healthz` returns `200 OK`; 7-10s green `RELEASE APPROVED` banner lights cleanly. Ends on: Automated deployment gate.
+SOUND:      Rapid pytest pass pings finishing with a solid release tone.
+
+---
+SCENE 23: SCALING HEAVY RENDERS WITH CLOUD RUN JOBS  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior), Cloud Run Container Module
+ON-SCREEN:  SCALE WITH CLOUD RUN JOBS
+DELIVERY:   Forward-looking scaling architecture for high-concurrency enterprise teams.
+NARRATION:  Need to batch-render fifty five-minute videos overnight? Offload rendering from web services to Cloud Run Jobs triggered via Cloud Tasks for effortless fan-out.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) fanning one web service cleanly into parallel Cloud Run Container Module workers. Action: 0-3s `Cloud Tasks` queue dispatches ten batch render jobs smoothly; 3-7s isolated Cloud Run Jobs spin up in parallel, render MP4s to Cloud Storage, and scale right back to zero; 7-10s green `ZERO IDLE COST` glows. Ends on: Serverless batch fan-out architecture.
+SOUND:      Crisp parallel spin-up chimes settling smoothly back to zero.
+
+---
+SCENE 24: SEASON 1 COMPLETE ARCHITECTURE REVIEW  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior)
+ON-SCREEN:  10 EPISODES • 1 SYSTEM
+DELIVERY:   Rewarding full-season synthesis connecting every lesson across all ten episodes.
+NARRATION:  Look back across Season One: JSON storyboards, locked visual DNA, two-image cast, single-view sets, audio-first timing, Lyria mixing, start frames, QA, and Cloud Run.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) lighting ten compact glowing milestone nodes in one unified arc. Action: 0-3s cyan wave lights Episodes 1 through 5 (Planning, Style, Cast, Sets); 3-7s amber wave lights Episodes 6 through 9 (Audio, Mixing, Chaining, QA); 7-10s emerald wave completes Episode 10 (`Cloud Run`). Ends on: Complete Season One mastery map.
+SOUND:      Warm ascending ten-note studio arpeggio resolving cleanly.
+
+---
+SCENE 25: COMPLETE DEPLOYMENT FLOW RECAP  [04:00 - 04:10]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior), Cloud Run Container Module
+ON-SCREEN:  DEPLOY CHECKLIST FLOW
+DELIVERY:   Crisp operational summary right before the pitfalls and challenge.
+NARRATION:  Your deployment blueprint: slim non-root PyAV container, keyless Vertex AI IAM, Secret Manager, Cloud Storage persistence, Identity-Aware Proxy, and automated security tests.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) tracing one continuous green verification beam across all six deployment blocks. Action: 0-3s beam seals Container, IAM, and Secret Manager; 3-7s beam seals Cloud Storage, IAP, and Pytest CI; 7-10s green `READY FOR USERS` badge shines. Ends on: Complete verified deployment flow.
+SOUND:      Six crisp confirmation clicks ending in a solid lock chime.
+
+---
+SCENE 26: PITFALL #1 — RELYING ON LOCAL DISK  [04:10 - 04:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior)
+ON-SCREEN:  PITFALL • LOCAL FILES
+DELIVERY:   Memorable recap warning against losing files on stateless containers.
+NARRATION:  Two cloud pitfalls to avoid. First, never treat container disk as permanent storage — always stream final assets and state straight to Cloud Storage.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) showing a container restarting and wiping local `/tmp` red. Action: 0-3s animated arrow reroutes every artifact straight into the glowing Cloud Storage vault; 3-7s container scales down and restarts smoothly; 7-10s all files reload green immediately. Ends on: Stateless cloud storage rule.
+SOUND:      Brief alert tap followed by smooth redirect and clean lock.
+
+---
+SCENE 27: PITFALL #2 — SHIPPING WITH HARDCODED KEYS  [04:20 - 04:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior), Security Shield Token
+ON-SCREEN:  PITFALL • HARDCODED KEYS
+DELIVERY:   Final crystal-clear security takeaway every cloud engineer respects.
+NARRATION:  Second, never bake API keys into images or environment files. Use service-account IAM for Vertex AI and Secret Manager for app secrets.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) catching an exposed key string flashing red. Action: 0-3s Security Shield Token sweeps across removing plaintext credentials; 3-7s keyless Vertex AI IAM and Secret Manager bindings lock solid emerald; 7-10s clean security scan prints `0 SECRETS FOUND`. Ends on: Zero-credential deployment standard.
+SOUND:      Brief warning blip snapping cleanly into a secure vault chime.
+
+---
+SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Deploy Terminal (Interior)
+ON-SCREEN:  TRY IT YOURSELF
+DELIVERY:   Encouraging capstone hands-on challenge for developers watching.
+NARRATION:  Your Season One capstone challenge: containerize our FastAPI plus PyAV starter endpoint and deploy it to Cloud Run with keyless Vertex AI IAM.
+VISUAL:     Start frame: Dark Mode Deploy Terminal (Interior) highlighting `gcloud run deploy genvideo-demo --source . --cpu=4 --memory=4Gi` in 18pt font. Action: 0-3s build progress ticks cleanly through Cloud Build; 3-7s Cloud Run provisions a secure HTTPS revision cleanly (URL cropped); 7-10s green `CAPSTONE DEPLOYED` badge illuminates. Ends on: Working capstone Cloud Run deployment.
+SOUND:      Crisp Enter tap and upbeat celebratory deployment chime.
+
+---
+SCENE 29: FULL SEASON 1 REPO & DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior), Cloud Run Container Module
+ON-SCREEN:  FULL REPO & DOCS BELOW
+DELIVERY:   Helpful pointer to the entire 10-episode code bundle and official docs — zero URLs on screen.
+NARRATION:  Grab the complete Dockerfile, deployment commands, reference demo, and official Cloud Run plus Vertex AI docs linked right below in the description.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) clean and unobstructed with zero browser URLs visible. Action: 0-3s Cloud Run Container Module aligns beside a smooth downward animated arrow; 3-7s sleek icons for `Full Season 1 Code` and `Google Cloud Docs` glow steadily; 7-10s subtle zoom settles cleanly. Ends on: Clean Season One resource card.
+SOUND:      Soft downward chime and subtle tactile click.
+
+---
+SCENE 30: SUBSCRIBE & SEASON 1 WRAP CTA  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cloud Topology Lightboard (Interior)
+ON-SCREEN:  BUILD WITH GOOGLE CLOUD
+DELIVERY:   Warm, inspiring Season One closing CTA inviting community builds.
+NARRATION:  Thanks for building through Season One! Subscribe to Google Cloud Tech, try the starter code below, and share what generative media tools you ship.
+VISUAL:     Start frame: Cloud Topology Lightboard (Interior) with all ten episode beacons glowing green and cyan. Action: 0-3s radial pulse links all ten nodes into one unified pipeline; 3-7s minimal `Subscribe & Try the Code` graphic settles center; 7-10s calm dark-slate frame holds cleanly. Ends on: Season One finale frame.
+SOUND:      Warm resonant resolving chord tapering smoothly to clean silence.

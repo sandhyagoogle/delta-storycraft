@@ -1,0 +1,351 @@
+========================================
+TITLE:          S1 E 05: FIX AI BACKGROUND HALLUCINATIONS WITH SINGLE-VIEW SET LOCKING
+PLAYBOOK:       faceless_2d_explainer (2D Illustrated & Infographic Explainer)
+LOGLINE:        Eliminate teleporting backgrounds, ghost passengers, and cutaway glitches in AI video by enforcing the 1-Image = 1-Perspective rule, pre-splitting sets, and auditing assets with Gemini Vision.
+AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+ASPECT RATIO:   16:9
+RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
+NARRATOR VOICE: Puck (Lively, crisp developer-explainer energy; zero filler)
+GCT FORMAT:     Demo + Lightboard (Educational Developer Architecture Walkthrough — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
+GCT THUMBNAIL:  1 IMAGE = 1 VIEW (Exterior and interior set plates cleanly separated — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
+VISUAL STYLE:   Crisp dark-mode technical infographic and illuminated architectural blueprint lightboard on deep charcoal-slate, high-contrast 18pt syntax-highlighted Python and JSON panels (browser URLs cropped out), clean teal and amber callout arrows and circles moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
+TEMPORAL STYLE: Snappy continuous diagram motion with visual shifts every three to five seconds — splitting architectural cards, highlighting modular code lines, zooming into clean unoccupied sets, and cropped demo checks with zero dead air.
+MUSIC SCORE:    Bright analytical studio-tech rhythm, 118 BPM, muted bass pulse, subtle marimba arpeggios, crisp precision clicks; sits quietly beneath narration and lifts cleanly during the two brief demo preview beats.
+========================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- PROPS:
+  * Exterior Set Plate — Clean framed eye-level architectural exterior reference card with crisp cyan trim on matte dark slate, isolated and unoccupied.
+  * Interior Set Plate — Clean framed eye-level architectural interior reference card with warm amber trim on matte dark slate, isolated and unoccupied.
+- SETS:
+  * Architectural Split Lightboard (Interior) — Eye-level dark-slate glass lightboard displaying clean connected location plates, perspective camera cones, and QA status gates, unoccupied.
+  * Dark Mode Asset Code Desk (Interior) — Eye-level high-contrast dark-mode code editor displaying 18pt Python set-splitting and Gemini vision QA helpers with all browser URLs cropped out, unoccupied.
+  * Cropped Environment Demo Bay (Interior) — Eye-level borderless 16:9 video preview monitor comparing hallucinated cutaway backgrounds against locked single-view environments with zero browser chrome, unoccupied.
+
+---
+SCENE 1: HOOK — STOP BACKGROUND HALLUCINATIONS FOR GOOD  [00:00 - 00:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Exterior Set Plate, Interior Set Plate
+ON-SCREEN:  1 IMAGE = 1 VIEW
+DELIVERY:   Immediate outcome hook right at second zero; lively and clear.
+NARRATION:  In this video, we'll stop AI background hallucinations and ghost characters using single-perspective set locking with Imagen, Gemini, and Veo.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) showing a tangled cutaway building glowing warning amber. Action: 0-3s bright cyan splitter slices cleanly through the center; 3-7s Exterior Set Plate snaps left and Interior Set Plate snaps right; 7-10s green camera cones lock onto both plates cleanly. Ends on: Clean single-view set pair.
+SOUND:      Crisp slicing whoosh, dual magnetic snap, clean digital lock chime.
+
+---
+SCENE 2: WHY CUTAWAYS POISON VIDEO MODELS  [00:10 - 00:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Environment Demo Bay (Interior)
+ON-SCREEN:  THE CUTAWAY TRAP
+DELIVERY:   Direct engineering diagnosis explaining the failure mode visually.
+NARRATION:  Give a video model a cutaway or split-screen set reference and walls warp, ceilings vanish, and gravity breaks inside five seconds.
+VISUAL:     Start frame: Cropped Environment Demo Bay (Interior) displaying a dollhouse cutaway reference card feeding a video viewport. Action: 0-3s red callout circle highlights a doorway morphing into an exterior roof mid-shot; 3-7s camera angle drifts awkwardly across a missing wall; 7-10s amber `GEOMETRY FAIL` gauge spikes. Ends on: Clear visual of spatial collapse.
+SOUND:      Quick low distortion tick and crisp alert chime.
+
+---
+SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Environment Demo Bay (Interior)
+ON-SCREEN:  FINISHED RESULT FIRST
+DELIVERY:   Confident demo-first reveal introducing stable spatial continuity.
+NARRATION:  See the finished output first: our camera starts outside the observatory, cuts cleanly inside the lab, and every wall stays rock-solid.
+VISUAL:     Start frame: Cropped Environment Demo Bay (Interior) cleanly cropped with zero URL bar. Action: 0-3s borderless exterior establishing shot glides cleanly across brick and glass; 3-7s crisp cut opens into a matched interior console room with rigid geometry; 7-10s green `WORLD LOCKED` badge illuminates cleanly. Ends on: Rock-solid spatial cut.
+SOUND:      Smooth swipe whoosh and clean lock chime.
+
+---
+SCENE 4: LIVE SINGLE-VIEW ENVIRONMENT DEMO  [00:30 - 00:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Environment Demo Bay (Interior), Architectural Split Lightboard (Interior)
+ON-SCREEN:  DEMO • STABLE SETS
+VISUAL:     Start frame: Borderless playback on Cropped Environment Demo Bay (Interior). Action: 0-3s camera pans smoothly across an empty workstation with fixed desk props staying rigid; 3-7s animated cyan grid lines confirm zero wall warping across Shots 1, 12, and 24; 7-10s view glides cleanly onto Architectural Split Lightboard (Interior). Ends on: Verified spatial stability.
+SOUND:      Crisp subtle camera glide whoosh and three ascending digital pings.
+
+---
+SCENE 5: STACK & WHAT SINGLE-PERSPECTIVE MEANS  [00:40 - 00:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Exterior Set Plate, Interior Set Plate
+ON-SCREEN:  CAMERA CONE RULE
+DELIVERY:   Plain-English spatial analogy every developer immediately grasps.
+NARRATION:  Using Imagen, Gemini, and Veo on Vertex AI, single-perspective simply means every set plate represents one real camera standing in one spot.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) drawing a clean glowing tripod icon. Action: 0-3s cyan camera cone projects cleanly onto Exterior Set Plate; 3-7s second amber camera cone projects cleanly inside Interior Set Plate; 7-10s `ONE CAMERA = ONE PLATE` badge locks smoothly. Ends on: Grounded camera-cone rule.
+SOUND:      Two crisp shutter ticks and soft resonant chime.
+
+---
+SCENE 6: THREE HIDDEN ASSET BUGS WE'LL FIX  [00:50 - 01:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior)
+ON-SCREEN:  3 SET FAILURE MODES
+DELIVERY:   Tight roadmap previewing the three concrete bugs we solve in code.
+NARRATION:  We'll solve three silent pipeline bugs today: dual-view sets, ghost people baked into empty props, and accidental split-screen collages.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) displaying three glowing diagnostic icons side by side (zero bullet text). Action: 0-3s amber circle flags icon one (`Dual Cutaway`); 3-7s arrow hops to icon two (`Ghost Person`) and icon three (`Split Collage`); 7-10s clean cyan fix beam links all three into our build track. Ends on: Clear three-part build plan.
+SOUND:      Three crisp sequential UI highlight clicks.
+
+---
+SCENE 7: STEP 1 — PRE-SPLITTING SETS IN THE PLANNER  [01:00 - 01:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  STEP 1 • PRE-SPLIT SETS
+DELIVERY:   Hands-on coding cadence showing prevention right at planning time.
+NARRATION:  Step one: catch dual-view locations at blueprint time. Whenever scenes visit both outside and inside, emit two distinct set records automatically.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) displaying an 18pt `normalize_location_views` Python function. Action: 0-3s cyan highlight marks `"exterior" in views and "interior" in views`; 3-7s amber callout arrow traces output generating `station_exterior` and `station_interior`; 7-10s green `2 PLATES` counter ticks cleanly. Ends on: Automatic planner split.
+SOUND:      Crisp keystroke tap and bright double-split chime.
+
+---
+SCENE 8: ENFORCING EXPLICIT VIEW TAGS IN PROMPTS  [01:10 - 01:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior), Exterior Set Plate, Interior Set Plate
+ON-SCREEN:  EXPLICIT VIEW TAGS
+DELIVERY:   Clean prompt-construction pattern locking camera vantage unambiguously.
+NARRATION:  Tag every set record with `view_type` — exterior or interior — and inject matching camera-vantage rules directly into your Imagen prompt compiler.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) showing an 18pt `compile_set_prompt(location)` helper. Action: 0-3s teal highlight maps `view_type="exterior"` to Exterior Set Plate (`"wide architectural facade from street level"`); 3-7s amber highlight maps `view_type="interior"` to Interior Set Plate (`"eye-level room inside, zero exterior cutaway"`); 7-10s green lock confirms clean prompt separation. Ends on: View-aware prompt compiler.
+SOUND:      Two crisp mechanical snaps and soft confirmation ping.
+
+---
+SCENE 9: BANNING COLLAGE AND SPLIT-SCREEN TOKENS  [01:20 - 01:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  BLOCK COLLAGE TOKENS
+DELIVERY:   Practical prompt hygiene catching subtle words that trigger multi-panel output.
+NARRATION:  Watch out for words like comparison, cutaway, cross-section, or multi-angle inside asset prompts. Filter them automatically before calling Imagen.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) displaying an 18pt `BANNED_MULTI_VIEW_TERMS` validator. Action: 0-3s red highlight catches `"cross-section"` and `"split-screen"` in a raw prompt; 3-7s animated filter strips those terms and appends `"single unbroken eye-level frame"`; 7-10s green `SANITIZED` check illuminates. Ends on: Clean single-frame guard.
+SOUND:      Quick error buzz immediately followed by crisp clean pass chime.
+
+---
+SCENE 10: STEP 2 — EMPTY-SET DISCIPLINE  [01:30 - 01:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Interior Set Plate
+ON-SCREEN:  EMPTY SETS ONLY
+DELIVERY:   Crucial cinematography rule explaining why sets must start empty.
+NARRATION:  Step two: render every set completely unoccupied — zero background strangers, zero hands, zero pets — so Veo only animates your real cast.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) showing a lab plate containing an accidental silhouette in the corner. Action: 0-3s amber warning circle flags the unscripted bystander; 3-7s clean sweep swaps in unoccupied Interior Set Plate; 7-10s your locked hero character steps smoothly into the empty doorway. Ends on: Clean unoccupied room plate.
+SOUND:      Soft warning ping followed by smooth wipe and crisp lock.
+
+---
+SCENE 11: ISOLATED UNOCCUPIED HERO PROPS  [01:40 - 01:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  ISOLATED HERO PROPS
+DELIVERY:   Clear companion rule for hero objects like vehicles or gadgets.
+NARRATION:  Apply the exact same rule to hero props. Render objects isolated on matte slate with zero hands or riders baked in.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) highlighting an 18pt `compile_prop_prompt` function. Action: 0-3s cyan highlight illuminates `"isolated object centered on matte dark slate, zero people, zero hands"`; 3-7s amber circle flags a ghost driver inside a rejected vehicle card; 7-10s clean empty studio prop locks green. Ends on: Ghost-free hero prop.
+SOUND:      Crisp keystroke tap and bright clean studio shutter click.
+
+---
+SCENE 12: INTERMEDIATE RECAP — CLEAN GENERATION RULES  [01:50 - 02:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Exterior Set Plate, Interior Set Plate
+ON-SCREEN:  RECAP • CLEAN PLATES
+DELIVERY:   Brisk midpoint recap keeping tempo energetic with zero dead air.
+NARRATION:  Checkpoint: we're pre-splitting exterior and interior views, filtering cutaway terms, and rendering empty sets. Next, let's automate Gemini vision QA.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) showing Exterior Set Plate and Interior Set Plate glowing green. Action: 0-3s green checks stamp `Split Views` and `Empty Plates`; 3-7s bright cyan arrow races right toward the `Gemini Vision QA` scanner gate; 7-10s camera glides smoothly forward. Ends on: Ready for automated QA code.
+SOUND:      Two crisp check chimes and swift forward transition whoosh.
+
+---
+SCENE 13: STEP 3 — VIEW-AWARE GEMINI VISION QA  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  STEP 3 • VIEW-AWARE QA
+DELIVERY:   Focused code walkthrough showing strict JSON QA checks.
+NARRATION:  Step three: even strong prompts slip sometimes. Send every generated set and prop to Gemini vision with a strict JSON QA schema.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) displaying an 18pt `AssetQAReport` Pydantic schema. Action: 0-3s cyan highlight illuminates `is_single_perspective: bool`; 3-7s amber highlight marks `has_split_screen: bool` and `has_unwanted_people: bool`; 7-10s crisp `matches_expected_view: bool` field glows green. Ends on: Typed vision QA contract.
+SOUND:      Three rhythmic keyboard highlight ticks and clean scan ping.
+
+---
+SCENE 14: CATCHING THE GHOST-PASSENGER BUG AUTOMATICALLY  [02:10 - 02:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Environment Demo Bay (Interior), Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  CATCH GHOST FIGURES
+DELIVERY:   Concrete live example showing Gemini catching a subtle defect.
+NARRATION:  Watch Gemini inspect a studio desk prop: it spots a faint stray hand near the edge, flags `has_unwanted_people`, and triggers auto-heal.
+VISUAL:     Start frame: Cropped Environment Demo Bay (Interior) showing an isolated desk prop with a faint unwanted hand edge. Action: 0-3s glowing amber scanner ring isolates the stray hand instantly; 3-7s Dark Mode Asset Code Desk (Interior) prints `has_unwanted_people: true -> retry 1/1`; 7-10s clean regenerated prop turns solid green. Ends on: Automatically healed asset.
+SOUND:      Quick optical radar ping, single shutter snap, bright green chime.
+
+---
+SCENE 15: BOUNDED 1-RETRY SELF-HEALING LOOP  [02:20 - 02:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  CAP AUTO-HEAL AT 1
+DELIVERY:   Disciplined engineering safeguard against infinite retry loops.
+NARRATION:  Always cap automatic regeneration at one bounded retry using Gemini's exact repair note. If retry two still fails, escalate cleanly for human review.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) displaying an 18pt `generate_with_bounded_qa` loop. Action: 0-3s cyan highlight illuminates `for attempt in range(2):`; 3-7s amber arrow feeds `qa.repair_instruction` directly into attempt two; 7-10s clean `status = "needs_review"` fallback lights cleanly. Ends on: Cost-safe bounded self-heal.
+SOUND:      Crisp loop tick, single retry snap, calm completion chime.
+
+---
+SCENE 16: PASSING SINGLE-VIEW SETS INTO VEO  [02:30 - 02:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Interior Set Plate
+ON-SCREEN:  LOCKING SET IN VEO
+DELIVERY:   Clear integration step linking clean sets directly to video generation.
+NARRATION:  Now wire the right plate into every Veo shot: exterior shots receive only the Exterior plate; interior shots receive only the Interior plate.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) mapping a ten-scene timeline to two reference plates. Action: 0-3s cyan lines connect exterior scenes one and two strictly to Exterior Set Plate; 3-7s warm amber lines connect interior scenes three through eight strictly to Interior Set Plate; 7-10s zero cross-wiring flashes green. Ends on: Strictly routed set references.
+SOUND:      Crisp patch-cable clicks locking cleanly into place.
+
+---
+SCENE 17: RIGID WORLD-LOCK PROMPT PHRASING  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  RIGID WORLD-LOCK
+DELIVERY:   Actionable cinematography cue preventing morphing background furniture.
+NARRATION:  Pair clean set plates with a Rigid World-Lock line in Veo: untouched furniture, monitors, and walls stay completely stationary during camera moves.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) showing an 18pt Veo motion-guard string. Action: 0-3s amber underline highlights `"Rigid World-Lock: all untouched background structures remain fixed"`; 3-7s mini animated camera dolly glides past a steady unmoving desk; 7-10s green `ZERO WARP` gauge locks. Ends on: Stationary grounded geometry.
+SOUND:      Smooth mechanical dolly roll and steady crisp lock ping.
+
+---
+SCENE 18: MID-BUILD LIVE SET TRANSITION DEMO  [02:50 - 03:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Environment Demo Bay (Interior), Architectural Split Lightboard (Interior)
+ON-SCREEN:  DEMO • EXTERIOR → INTERIOR
+VISUAL:     Start frame: Cropped Environment Demo Bay (Interior) playing an unbroken exterior push-in toward studio glass doors with zero URL chrome. Action: 0-3s crisp cut enters Interior Set Plate with matched amber rim light and rigid wall pillars; 3-7s animated cyan stability overlay tracks straight architectural edges showing zero wobble; 7-10s view glides cleanly onto Architectural Split Lightboard (Interior). Ends on: Seamless spatial transition.
+SOUND:      Crisp architectural door whoosh and bright harmonic confirmation chord.
+
+---
+SCENE 19: MASTER BLOCKING PLATES FOR MULTI-ANGLE SCENES  [03:00 - 03:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Interior Set Plate
+ON-SCREEN:  MULTI-ANGLE BLOCKING
+DELIVERY:   Clear explanation of how one clean set supports multiple camera angles.
+NARRATION:  Need three angles inside one room? Keep the same Interior Set Plate anchored while shifting only camera framing from wide to close-up.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) with Interior Set Plate anchored center. Action: 0-3s cyan camera cone A illuminates a wide establishing frame; 3-7s cone B shifts smoothly to medium two-shot while background pillars hold exact position; 7-10s cone C tightens cleanly onto close-up prop detail. Ends on: Coherent multi-angle room layout.
+SOUND:      Three calibrated camera-lens click stops in crisp sequence.
+
+---
+SCENE 20: ASSET BUDGETING — SET + CAST + PROP  [03:10 - 03:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  PRIORITY SLOT ORDER
+DELIVERY:   Clean deterministic ordering developers can drop straight into production.
+NARRATION:  Order your Veo reference slots deterministically: Style Key first, single-view Set second, hero Cast third, and focal Prop last.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) displaying an 18pt `build_reference_slots` function. Action: 0-3s glowing cyan bars number slots `0: style_key` and `1: set_plate`; 3-7s amber bars fill `2: cast_plate` and `3: prop_plate`; 7-10s compact assertion checks `len(slots) <= 5`. Ends on: Deterministic slot priority.
+SOUND:      Four crisp ascending slot ticks and clean assertion chime.
+
+---
+SCENE 21: REUSING LOCKED SETS ACROSS SCENES  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Interior Set Plate
+ON-SCREEN:  CACHE & REUSE SETS
+DELIVERY:   Practical cost-and-consistency payoff across five-minute videos.
+NARRATION:  A thirty-scene video doesn't need thirty locations. Reusing four locked single-view sets slashes Imagen cost and gives viewers familiar visual anchors.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) showing thirty scene tiles linking neatly back into just four glowing set plates. Action: 0-3s clean cyan lines group scenes 1 to 10 onto Set A and B; 3-7s warm amber lines map scenes 11 to 30 onto Set C and D; 7-10s green `86% FEWER ASSETS` metric lights. Ends on: Lean reusable set roster.
+SOUND:      Smooth grouping whoosh and crisp efficiency chime.
+
+---
+SCENE 22: STORING VIEW METADATA IN CLOUD STORAGE  [03:30 - 03:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  TAG SETS IN STORAGE
+DELIVERY:   Clean cloud metadata practice for searchable studio libraries.
+NARRATION:  Save `view_type`, `qa_passed`, and `style_hash` as object metadata in Cloud Storage so pipelines never accidentally load an unverified background plate.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) highlighting an 18pt Cloud Storage metadata dict. Action: 0-3s cyan highlight illuminates `blob.metadata = {"view_type": "interior", "qa_passed": "true"}`; 3-7s glowing arrow syncs cleanly to a Cloud Storage bucket icon; 7-10s green `VERIFIED ASSET` lock snaps shut. Ends on: Auditable cloud asset store.
+SOUND:      Crisp keystroke tap and solid cloud upload chime.
+
+---
+SCENE 23: LIGHTING CONTINUITY BETWEEN SETS AND PROPS  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Environment Demo Bay (Interior)
+ON-SCREEN:  MATCH KEY LIGHT ANGLE
+DELIVERY:   Subtle cinematographic detail elevating realism immediately.
+NARRATION:  Keep key light direction consistent between isolated props and interior sets — matching shadow side makes composited Veo motion feel physically real.
+VISUAL:     Start frame: Cropped Environment Demo Bay (Interior) showing a glowing directional light vector arrow entering from top-left. Action: 0-3s cyan vector aligns shadows cleanly to the right on the desk prop; 3-7s identical vector matches shadows across the interior wall; 7-10s green `LIGHTING ALIGNED` badge glows. Ends on: Grounded consistent shadow direction.
+SOUND:      Soft directional light hum and crisp alignment click.
+
+---
+SCENE 24: HUMAN OVERRIDE FOR CUSTOM STUDIO PHOTOS  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Environment Demo Bay (Interior)
+ON-SCREEN:  UPLOAD REAL SET PHOTOS
+DELIVERY:   Practical hybrid workflow mixing real photography with generative motion.
+NARRATION:  Have a real photograph of your studio or lab? Upload it straight into the set plate slot — Veo animates cleanly from real spaces too.
+VISUAL:     Start frame: Cropped Environment Demo Bay (Interior) cleanly cropped with zero URL bar. Action: 0-3s crisp real studio photo drops smoothly into `Interior Set Plate`; 3-7s Gemini Vision QA verifies `single_perspective: true, unoccupied: true`; 7-10s Veo preview glides gracefully across the real room. Ends on: Real-photo-to-Veo workflow.
+SOUND:      Smooth drop click, quick scan ping, gentle motion whoosh.
+
+---
+SCENE 25: COMPLETE SINGLE-VIEW SET WORKFLOW  [04:00 - 04:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior)
+ON-SCREEN:  END-TO-END SET LOCK
+DELIVERY:   Crisp synthesis wrapping up the full four-step reliability pattern.
+NARRATION:  Put it together: pre-split exterior and interior IDs, render empty single-view plates, verify with Gemini QA, and enforce Rigid World-Lock.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) displaying four connected architectural icons. Action: 0-3s bright cyan signal flows through `Pre-Split` and `Empty Render`; 3-7s signal passes `Gemini Vision QA` into `Veo World-Lock`; 7-10s all four nodes glow solid green. Ends on: Complete verified set pipeline.
+SOUND:      Four brisk ascending studio chimes ending in a clean lock.
+
+---
+SCENE 26: PITFALL #1 — MIXING EXTERIOR AND INTERIOR  [04:10 - 04:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Exterior Set Plate, Interior Set Plate
+ON-SCREEN:  PITFALL • DUAL VIEWS
+DELIVERY:   Sharp memorable recap for pitfall number one.
+NARRATION:  Two set pitfalls to remember. First, never ask one image to show outside and inside together — always split into two clean plates.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) flagging a combined cutaway card in red. Action: 0-3s glowing splitter cleanly divides the flawed card; 3-7s Exterior Set Plate and Interior Set Plate slide into crisp separate slots; 7-10s green check confirms clean framing. Ends on: Visual two-plate recap.
+SOUND:      Brief alert tick followed by crisp separation chime.
+
+---
+SCENE 27: PITFALL #2 — LEAVING STRANGERS IN SETS  [04:20 - 04:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Environment Demo Bay (Interior)
+ON-SCREEN:  PITFALL • GHOST EXTRAS
+DELIVERY:   Clear second takeaway locking in unoccupied set discipline.
+NARRATION:  Second, never approve a set plate with stray background people or hands. Even one tiny bystander triggers duplicate ghost figures during motion.
+VISUAL:     Start frame: Cropped Environment Demo Bay (Interior) zooming briefly onto a tiny background silhouette marked amber. Action: 0-3s animated red circle isolates the stray figure; 3-7s Gemini QA auto-heal swaps in a spotless empty studio plate; 7-10s green `UNOCCUPIED PASS` badge locks. Ends on: Verified empty plate.
+SOUND:      Soft warning pulse turning into crisp confirmation chime.
+
+---
+SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Asset Code Desk (Interior)
+ON-SCREEN:  TRY IT YOURSELF
+DELIVERY:   Encouraging five-minute developer experiment.
+NARRATION:  Try it yourself: take one complex building prompt, split it into exterior and interior plates in Imagen, and score both with Gemini QA.
+VISUAL:     Start frame: Dark Mode Asset Code Desk (Interior) highlighting `python split_and_audit_set.py` in 18pt font. Action: 0-3s terminal emits clean exterior and interior plate files; 3-7s Gemini Vision QA logs `single_perspective: true • unoccupied: true` for both; 7-10s green `2/2 PLATES READY` banner glows. Ends on: Completed hands-on challenge.
+SOUND:      Crisp Enter tap and bright double verification chimes.
+
+---
+SCENE 29: CODE & VERTEX AI DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior), Interior Set Plate
+ON-SCREEN:  CODE & DOCS BELOW
+DELIVERY:   Clean resource pointer with zero raw URLs on screen.
+NARRATION:  The view-splitting helper, Gemini QA JSON schema, and Vertex AI documentation are all linked right below in the description.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) clean and unobstructed with zero browser URLs. Action: 0-3s Interior Set Plate centers beside a smooth downward animated arrow; 3-7s clean icons for `Set QA Code` and `Vertex AI Docs` illuminate evenly; 7-10s subtle zoom settles cleanly. Ends on: Minimal clean resource pointer.
+SOUND:      Soft downward digital chime and crisp hover click.
+
+---
+SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Architectural Split Lightboard (Interior)
+ON-SCREEN:  NEXT • AUDIO-FIRST TIMING
+DELIVERY:   Upbeat closing CTA teeing up Episode Six cleanly.
+NARRATION:  Next episode, we'll flip the pipeline to audio-first timing so narration never clips or drifts. Subscribe and try the set challenge below.
+VISUAL:     Start frame: Architectural Split Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow advances from `S1 E 05` tile to `S1 E 06 • Audio-First Timing`; 3-7s bright cyan audio waveform pulses across the Episode Six preview badge; 7-10s minimal clean end frame holds steady. Ends on: Crisp Episode Six teaser.
+SOUND:      Warm resolving electronic-marimba chord fading cleanly to silence.

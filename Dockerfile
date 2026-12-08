@@ -17,6 +17,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY skills ./skills
+COPY examples/scripts/season1 ./examples/scripts/season1
 
 # Create non-root runtime user and private working data directory
 RUN useradd --create-home --shell /usr/sbin/nologin storycraft \

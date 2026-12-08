@@ -1,0 +1,353 @@
+========================================
+TITLE:          S1 E 01: BUILD A 5-STAGE GENERATIVE VIDEO PIPELINE WITH GEMINI & VEO
+PLAYBOOK:       educational_explainer (Visual Explainer)
+LOGLINE:        Build a deterministic five-stage generative video pipeline on Google Cloud using Gemini, Imagen, Veo, Cloud Text-to-Speech, and Lyria so multi-scene developer videos never drift.
+AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+ASPECT RATIO:   16:9
+RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
+NARRATOR VOICE: Iapetus (Crisp, articulate developer-explainer clarity; zero filler)
+GCT FORMAT:     DevByte (Educational Developer Architecture Walkthrough — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
+GCT THUMBNAIL:  5 STAGES. ZERO DRIFT. (5 illuminated pipeline nodes on dark slate — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
+VISUAL STYLE:   Clean dark-mode developer studio and illuminated architectural lightboard on matte charcoal slate, high-contrast 18pt syntax-highlighted modular code panels (browser URLs cropped out), crisp cyan and amber callout arrows and circles, subtle 3-second kinetic animations, zero bullet-point lists, zero watermarks.
+TEMPORAL STYLE: Tight continuous motion with deliberate visual shifts every three to five seconds — animated diagram callouts, modular code line highlights, smooth zoom-ins, and clean cropped demo reveals with zero dead air.
+MUSIC SCORE:    Clean understated developer-tech underscore, 114 BPM, crisp muted synth plucks, warm low pulse, subtle percussive momentum; sits quietly under narration and lifts cleanly during the two brief live demo preview beats.
+========================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- PROPS:
+  * Modular Stage Block — Matte-graphite acrylic pipeline node etched with cyan edge lighting resting on dark charcoal slate, isolated and unoccupied.
+  * Illuminated Callout Ring — Clean glowing amber visual pointer ring hovering above a dark slate lightboard surface, isolated and unoccupied.
+- SETS:
+  * Dark Mode Code Studio (Interior) — Eye-level modern dark-mode code editor display showing large 18pt syntax-highlighted Python modules with browser chrome and URLs completely cropped out, unoccupied.
+  * Five-Stage Lightboard Canvas (Interior) — Eye-level dark charcoal architectural glass lightboard showing five clean connected pipeline nodes from Story to Final Cut under crisp cyan and amber lighting, unoccupied.
+  * Cropped Demo Preview Stage (Interior) — Eye-level dark matte cinema monitor cleanly cropped to a borderless 16:9 video preview viewport with zero browser address bar or window clutter, unoccupied.
+  * Visual Asset Inspection Desk (Interior) — Eye-level dark studio lightbox holding clean side-by-side reference frames of locked style keys, characters, and single-view sets, unoccupied.
+  * Audio and Assembly Console (Interior) — Eye-level dark mixing and timeline bench showing three horizontal color-coded audio bus meters and a streaming assembly progress rail, unoccupied.
+
+---
+SCENE 1: HOOK — BUILD A 5-STAGE VIDEO PIPELINE  [00:00 - 00:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Five-Stage Lightboard Canvas (Interior), Modular Stage Block
+ON-SCREEN:  5-STAGE GENVIDEO PIPELINE
+DELIVERY:   Immediate, crisp developer energy right at second zero; zero throat-clearing.
+NARRATION:  In this video, we'll build a five-stage generative video pipeline using Gemini, Imagen, and Veo on Vertex AI.
+VISUAL:     Start frame: Tight view of Five-Stage Lightboard Canvas (Interior). Action: 0-3s Modular Stage Block snaps into slot one lighting a crisp cyan line; 3-7s glowing arrows animate left to right across all five nodes; 7-10s smooth zoom centers on the full five-stage architecture. Ends on: Complete luminous pipeline map.
+SOUND:      Crisp magnetic snap, clean digital chime cascade, soft subtle studio hum.
+
+---
+SCENE 2: WHY ONE-SHOT VIDEO PROMPTS BREAK  [00:10 - 00:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Demo Preview Stage (Interior), Illuminated Callout Ring
+ON-SCREEN:  WHY 1-SHOT FAILS
+DELIVERY:   Direct diagnostic clarity highlighting the real engineering failure.
+NARRATION:  One prompt makes a cool six-second clip. <short pause> Stretch it to five minutes, and characters, lighting, and timing drift.
+VISUAL:     Start frame: Medium view of Cropped Demo Preview Stage (Interior) showing a borderless preview frame. Action: 0-3s warm golden lighting abruptly shifts cold blue; 3-7s Illuminated Callout Ring circles a flickering mismatched background edge; 7-10s red timing bar overflows past the clip boundary. Ends on: Clear visual diagnosis of drift.
+SOUND:      Quick shutter click, subtle low buzz on mismatch, soft timeline tick.
+
+---
+SCENE 3: FINISHED RESULT PREVIEW INTRO  [00:20 - 00:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Demo Preview Stage (Interior)
+ON-SCREEN:  FINISHED OUTPUT FIRST
+DELIVERY:   Upbeat demo-first reveal tone; brisk and confident.
+NARRATION:  Before writing code, look at what this architecture outputs: consistent characters, locked lighting, and synchronized audio across thirty scenes.
+VISUAL:     Start frame: Wide clean frame of Cropped Demo Preview Stage (Interior) with zero browser URL bar. Action: 0-3s smooth zoom-in reveals Scene 1 playing crisply; 3-7s animated cyan timeline marker glides past matching shots ten and twenty; 7-10s synchronized audio waveform pulses cleanly beneath the picture. Ends on: Polished borderless output.
+SOUND:      Smooth whoosh transition, clean UI detent click, subtle steady waveform hum.
+
+---
+SCENE 4: LIVE FINISHED PIPELINE DEMO  [00:30 - 00:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Demo Preview Stage (Interior), Five-Stage Lightboard Canvas (Interior)
+ON-SCREEN:  DEMO • 5:00 CONSISTENT CUT
+VISUAL:     Start frame: Borderless playback on Cropped Demo Preview Stage (Interior). Action: 0-3s camera glides cleanly as a locked hero scene transitions seamlessly into an interior shot; 3-7s an animated cyan check badge sweeps across matching palette swatches; 7-10s view pulls cleanly onto Five-Stage Lightboard Canvas (Interior) with all five stage lamps green. Ends on: Five green stage indicators ready to build.
+SOUND:      Crisp kinetic transition whoosh, subtle lock chimes, rhythmic mechanical click.
+
+---
+SCENE 5: GOOGLE CLOUD STACK OVERVIEW  [00:40 - 00:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Five-Stage Lightboard Canvas (Interior)
+ON-SCREEN:  VERTEX AI STACK
+DELIVERY:   Clear, measured architecture overview naming official Google Cloud products.
+NARRATION:  We'll orchestrate four Vertex AI models: Gemini for planning, Imagen for references, Veo for video, and Lyria for score.
+VISUAL:     Start frame: Clean overview of Five-Stage Lightboard Canvas (Interior). Action: 0-3s glowing cyan circle highlights the Gemini node; 3-7s animated arrows light Imagen and Veo nodes in sequence; 7-10s amber pulse highlights the Lyria audio node alongside Cloud Text-to-Speech. Ends on: Connected Vertex AI stack diagram.
+SOUND:      Four crisp ascending soft glass tones synchronized to node highlights.
+
+---
+SCENE 6: WHAT DETERMINISTIC ORCHESTRATION MEANS  [00:50 - 01:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Code Studio (Interior), Illuminated Callout Ring
+ON-SCREEN:  1 STAGE = 1 CONTRACT
+DELIVERY:   Approachable plain-English explanation defining orchestration without jargon.
+NARRATION:  Think of orchestration like a film crew. <short pause> Each model handles one strict contract and passes verified JSON downstream.
+VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing a large 18pt Python pipeline orchestrator function. Action: 0-3s syntax highlight bar illuminates the `plan_story` call; 3-7s Illuminated Callout Ring circles the typed Pydantic JSON output contract; 7-10s animated arrow links the return value to `generate_assets`. Ends on: Clean modular code flow.
+SOUND:      Crisp keyboard tap, subtle glowing highlight sweep, clean lock click.
+
+---
+SCENE 7: STAGE 1 — STRUCTURED STORY BLUEPRINT  [01:00 - 01:10]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Code Studio (Interior)
+ON-SCREEN:  STAGE 1 • STORY JSON
+DELIVERY:   Hands-on build cadence; crisp focus on schema fields.
+NARRATION:  Stage One converts a raw idea into a JSON storyboard using Gemini structured outputs. Every scene gets one job.
+VISUAL:     Start frame: Dark Mode Code Studio (Interior) focused on an 18pt Pydantic `SceneSpec` class. Action: 0-3s glowing amber highlight sweeps `visual_action` and `duration_sec`; 3-7s smooth zoom centers on `response_schema=StoryBlueprint`; 7-10s clean JSON scene card animates out to the right margin. Ends on: Validated scene schema.
+SOUND:      Soft mechanical scroll tick, crisp schema validation chime.
+
+---
+SCENE 8: SIZING CLIPS FOR VEO LIMITS  [01:10 - 01:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Five-Stage Lightboard Canvas (Interior), Modular Stage Block
+ON-SCREEN:  10s MODULAR BEATS
+DELIVERY:   Practical engineering insight on clip boundaries.
+NARRATION:  Video models shine in short windows. Splitting a five-minute script into thirty ten-second beats stops mid-shot hallucination cold.
+VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) showing one long unstable timeline bar. Action: 0-3s animated divider blades slice the bar into crisp ten-second segments; 3-7s Modular Stage Block aligns over beat one with a steady cyan border; 7-10s glowing meter confirms `30 x 10s = 300s`. Ends on: Modular ten-second grid.
+SOUND:      Clean rhythmic slicing clicks and soft calibrated timer chime.
+
+---
+SCENE 9: DECLARING ASSETS UPFRONT  [01:20 - 01:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Code Studio (Interior), Illuminated Callout Ring
+ON-SCREEN:  EXPLICIT ASSET ROSTER
+DELIVERY:   Crisp code walkthrough tone emphasizing reusability.
+NARRATION:  Notice how Stage One extracts a reusable asset roster upfront — separating characters, isolated props, and single-angle sets before rendering.
+VISUAL:     Start frame: Dark Mode Code Studio (Interior) displaying a modular 18pt `asset_roster` JSON block. Action: 0-3s cyan highlight illuminates `characters` array; 3-7s Illuminated Callout Ring moves down to highlight `props` and `locations`; 7-10s animated connector lines link IDs directly to scenes one through thirty. Ends on: Linked asset IDs.
+SOUND:      Three distinct soft UI tap chimes as each array illuminates.
+
+---
+SCENE 10: STAGE 2 — LOCKING VISUAL STYLE  [01:30 - 01:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Visual Asset Inspection Desk (Interior)
+ON-SCREEN:  STAGE 2 • STYLE KEY
+DELIVERY:   Clear teaching momentum transitioning into Stage Two.
+NARRATION:  Next, Stage Two solves style drift. Instead of repeating adjectives, Imagen generates one Master Style Key anchoring palette and light.
+VISUAL:     Start frame: Visual Asset Inspection Desk (Interior) dim at start. Action: 0-3s one vibrant Master Style Key frame illuminates center-left; 3-7s extracted color palette swatches and lighting vectors animate outward; 7-10s subtle zoom locks onto the crisp texture and amber rim light. Ends on: Anchored Master Style Key.
+SOUND:      Warm lightbox switch click and smooth harmonic chord swell.
+
+---
+SCENE 11: EXTRACTING SUBJECT-FREE VISUAL DNA  [01:40 - 01:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Code Studio (Interior), Visual Asset Inspection Desk (Interior)
+ON-SCREEN:  VISUAL DNA EXTRACTION
+DELIVERY:   Sharp insight explaining how Gemini separates style from subject.
+NARRATION:  Gemini inspects that Style Key and extracts subject-free Visual DNA — lighting, lens, and palette — without leaking background objects.
+VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing an 18pt Gemini vision extraction call. Action: 0-3s amber line highlight marks the system instruction `describe style only, ignore subjects`; 3-7s clean animated arrow transfers lighting tags to Visual Asset Inspection Desk (Interior); 7-10s clean green lock badge appears on the style profile. Ends on: Locked Visual DNA JSON.
+SOUND:      Soft keyboard click, clean scan sweep, subtle lock chime.
+
+---
+SCENE 12: INTERMEDIATE RECAP — STAGES 1 & 2  [01:50 - 02:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Five-Stage Lightboard Canvas (Interior)
+ON-SCREEN:  RECAP • STORY + STYLE
+DELIVERY:   Crisp section recap energy; brisk transition into Stage Three.
+NARRATION:  Quick checkpoint: Stage One locked our thirty-scene JSON blueprint, and Stage Two locked our visual look. Now let's build reusable assets.
+VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) highlighting nodes one and two. Action: 0-3s green checkmarks animate smoothly above Story and Style pedestals; 3-7s glowing cyan pulse travels across the connecting bridge into pedestal three; 7-10s camera glides smoothly toward Stage Three. Ends on: Stage Three illuminated ready.
+SOUND:      Two crisp confirmation pings and smooth sliding transition whoosh.
+
+---
+SCENE 13: STAGE 3 — CONSISTENT CAST & SETS  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Visual Asset Inspection Desk (Interior), Illuminated Callout Ring
+ON-SCREEN:  STAGE 3 • CAST & SETS
+DELIVERY:   Practical engineering clarity introducing reference conditioning.
+NARRATION:  Stage Three builds every recurring cast member, prop, and location as standalone Imagen reference images conditioned on our Style Key.
+VISUAL:     Start frame: Visual Asset Inspection Desk (Interior) showing three clean slots. Action: 0-3s Master Style Key sends glowing lines into each slot; 3-7s a portrait, an isolated prop, and an empty room plate illuminate sequentially; 7-10s Illuminated Callout Ring verifies matching color temperature across all three. Ends on: Cohesive asset sheet.
+SOUND:      Three crisp polaroid-style shutter clicks and soft alignment hum.
+
+---
+SCENE 14: THE 1-IMAGE = 1-PERSPECTIVE RULE  [02:10 - 02:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Visual Asset Inspection Desk (Interior)
+ON-SCREEN:  1 IMAGE = 1 VIEW
+DELIVERY:   Emphatic developer tip preventing a common generation trap.
+NARRATION:  Here's a huge reliability tip: never generate cutaways or split-screens. Give every exterior and interior its own clean single-perspective plate.
+VISUAL:     Start frame: Visual Asset Inspection Desk (Interior) showing a cluttered split-view diagram with an amber warning ring. Action: 0-3s animated gesture splits the card cleanly into two separate frames; 3-7s left plate labels `EXTERIOR`, right plate labels `INTERIOR`; 7-10s both frames turn crisp green. Ends on: Two clean single-view plates.
+SOUND:      Soft warning tick followed by crisp double separation snap and chime.
+
+---
+SCENE 15: AUTOMATED GEMINI VISION QA GATE  [02:20 - 02:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Code Studio (Interior), Illuminated Callout Ring
+ON-SCREEN:  GEMINI VISION QA
+DELIVERY:   Confident engineering walk-through of automated quality gates.
+NARRATION:  Before spending video compute, Gemini Vision audits every reference image against a JSON checklist and retries once if anything fails.
+VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing a compact 18pt `audit_asset_with_gemini` function. Action: 0-3s cyan highlight illuminates `style_match` and `no_extra_people` checks; 3-7s Illuminated Callout Ring highlights `max_retries = 1` preventing runaway loops; 7-10s green `PASS` status badge animates beside the asset thumbnail. Ends on: Bounded QA loop.
+SOUND:      Quick digital scan chirp, crisp retry click, warm confirmation chime.
+
+---
+SCENE 16: STAGE 4 — AUDIO-FIRST TIMING  [02:30 - 02:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio and Assembly Console (Interior)
+ON-SCREEN:  STAGE 4 • AUDIO FIRST
+DELIVERY:   Clear reveal of the counterintuitive audio-first ordering.
+NARRATION:  Stage Four flips the usual order. We record or synthesize narration first, measure exact audio duration, then size the video clip.
+VISUAL:     Start frame: Audio and Assembly Console (Interior) showing a clean vocal waveform. Action: 0-3s glowing cyan caliper measures the waveform at `8.4 seconds`; 3-7s an animated arrow sets the Veo clip length slider to `10s`; 7-10s clean breathing room glows green at the tail. Ends on: Perfectly sized clip container.
+SOUND:      Crisp audio playhead click, subtle caliper slide, clean detent snap.
+
+---
+SCENE 17: RENDERING SHOTS WITH VEO  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Code Studio (Interior)
+ON-SCREEN:  CONDITIONED VEO CALL
+DELIVERY:   Focused code explanation highlighting image conditioning parameters.
+NARRATION:  Now we call Veo on Vertex AI, passing our locked Style Key, scene assets, and optional start frame for seamless continuity.
+VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing a clean 18pt Vertex AI Veo API call. Action: 0-3s amber highlight sweeps `reference_images=[style_key, set_plate]`; 3-7s cyan highlight illuminates `start_frame=prev_last_frame`; 7-10s smooth zoom highlights `aspect_ratio="16:9"` and `duration_seconds=10`. Ends on: Clean conditioned API payload.
+SOUND:      Three measured keystroke highlights and soft render trigger chime.
+
+---
+SCENE 18: MID-BUILD LIVE OUTPUT CHECKPOINT  [02:50 - 03:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Demo Preview Stage (Interior), Five-Stage Lightboard Canvas (Interior)
+ON-SCREEN:  CHECKPOINT • STAGES 1–4
+VISUAL:     Start frame: Cropped Demo Preview Stage (Interior) playing two chained 10-second clips seamlessly. Action: 0-3s smooth animated seam marker flashes green as Shot 1 flows into Shot 2 with matching lighting; 3-7s camera pulls smoothly back onto Five-Stage Lightboard Canvas (Interior); 7-10s pedestals one through four glow solid green while pedestal five pulses amber. Ends on: Ready for Stage Five assembly.
+SOUND:      Crisp seamless film-splice whoosh and four rising confirmation chimes.
+
+---
+SCENE 19: STAGE 5 — THREE-BUS AUDIO ARCHITECTURE  [03:00 - 03:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio and Assembly Console (Interior), Illuminated Callout Ring
+ON-SCREEN:  3-BUS AUDIO MIX
+DELIVERY:   Crisp sound-engineering clarity defining the three buses simply.
+NARRATION:  Stage Five masters sound across three buses — scene effects, clean voiceover, and one continuous Lyria music track that never restarts.
+VISUAL:     Start frame: Audio and Assembly Console (Interior) showing three distinct glowing horizontal tracks. Action: 0-3s cyan meter pulses on Bus 1 (`Scene Foley`); 3-7s Illuminated Callout Ring highlights Bus 2 (`Voiceover`) sitting cleanly in front; 7-10s smooth continuous amber wave spans Bus 3 (`Lyria Score`) across cuts. Ends on: Balanced three-bus console.
+SOUND:      Three gentle fader slides with subtle tactile detent clicks.
+
+---
+SCENE 20: AUTOMATIC SIDECHAIN DUCKING EXPLAINED  [03:10 - 03:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Audio and Assembly Console (Interior)
+ON-SCREEN:  AUTO-DUCKING MIX
+DELIVERY:   Approachable analogy defining audio ducking on first mention.
+NARRATION:  Sidechain ducking simply lowers music automatically whenever someone speaks, then lifts it smoothly during visual transitions — zero muddy audio overlap.
+VISUAL:     Start frame: Close view of Bus 2 and Bus 3 waveforms on Audio and Assembly Console (Interior). Action: 0-3s voiceover spike enters on Bus 2; 3-7s animated cyan arrow pushes the Bus 3 music curve smoothly down by fourteen decibels; 7-10s voice finishes and the music curve glides back up cleanly. Ends on: Clean readable loudness envelope.
+SOUND:      Smooth subtle fader glide and crisp studio clarity tone.
+
+---
+SCENE 21: STREAMING ASSEMBLY WITH PYTHON & PYAV  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Code Studio (Interior)
+ON-SCREEN:  STREAMING PYAV MUX
+DELIVERY:   Sharp Python implementation insight defining PyAV clearly.
+NARRATION:  To assemble thirty scenes without running out of memory, we stream frames into MP4 using PyAV — Python bindings for FFmpeg.
+VISUAL:     Start frame: Dark Mode Code Studio (Interior) displaying an 18pt Python `assemble_film_stream` loop. Action: 0-3s syntax highlight marks `av.open(output_path, "w")`; 3-7s glowing arrow traces packet-by-packet frame encoding without loading every frame into RAM; 7-10s compact memory gauge stays flat and green. Ends on: Low-memory streaming encoder.
+SOUND:      Crisp typing clicks and steady subtle streaming pulse.
+
+---
+SCENE 22: CLOUD STORAGE & CLOUD RUN SCALING  [03:30 - 03:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Five-Stage Lightboard Canvas (Interior), Modular Stage Block
+ON-SCREEN:  CLOUD RUN + STORAGE
+DELIVERY:   Confident cloud-architecture cadence using official product names.
+NARRATION:  In production, deploy the orchestrator on Cloud Run, persist assets in Cloud Storage, and stream real-time progress back to users.
+VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) expanding into a clean cloud topology diagram. Action: 0-3s Modular Stage Block snaps into a glowing Cloud Run container icon; 3-7s clean animated arrows connect Cloud Run to Vertex AI and Cloud Storage buckets; 7-10s subtle progress pulse streams cleanly to the client viewport. Ends on: Production Google Cloud topology.
+SOUND:      Clean container lock snap and soft ascending network ping.
+
+---
+SCENE 23: HUMAN VOICEOVER & GCT AUDIO QUALITY  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio and Assembly Console (Interior), Illuminated Callout Ring
+ON-SCREEN:  STUDIO AUDIO QUALITY
+DELIVERY:   Practical creator best-practice advice on clean voiceover workflow.
+NARRATION:  Pro tip for publishing: prototype timing with text-to-speech, then swap in clean recorded human voiceover before your final public render.
+VISUAL:     Start frame: Audio and Assembly Console (Interior) displaying Bus 2 draft audio track. Action: 0-3s animated waveform card labeled `Draft TTS` slides cleanly upward; 3-7s crisp `Recorded Mic WAV` waveform drops into the exact same time slot; 7-10s Illuminated Callout Ring highlights clean noise-gate and compression meters. Ends on: Broadcast-ready vocal chain.
+SOUND:      Smooth audio swap click and crisp clean mic-check tap.
+
+---
+SCENE 24: VERIFYING CAPTIONS FOR MUTED VIEWERS  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Demo Preview Stage (Interior)
+ON-SCREEN:  EXPORT .SRT CAPTIONS
+DELIVERY:   Thoughtful developer-empathy reminder about accessibility and silent viewing.
+NARRATION:  Many developers watch technical videos muted. Export an accurate SRT subtitle file directly from your script timestamps alongside your MP4.
+VISUAL:     Start frame: Cropped Demo Preview Stage (Interior) showing a borderless technical frame. Action: 0-3s clean high-contrast subtitle strip animates smoothly along the lower third; 3-7s subtle callout arrow points to exact millisecond sync markers; 7-10s crisp `.SRT` file badge locks neatly beside `.MP4`. Ends on: Paired video and caption outputs.
+SOUND:      Soft caption pop tick and gentle confirmation chime.
+
+---
+SCENE 25: FULL END-TO-END TRACE  [04:00 - 04:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Five-Stage Lightboard Canvas (Interior)
+ON-SCREEN:  END-TO-END TRACE
+DELIVERY:   Energetic synthesis tying all five stages into one memorable flow.
+NARRATION:  Put it together: Gemini plans, Imagen locks assets, audio sets timing, Veo renders conditioned motion, and PyAV streams your final cut.
+VISUAL:     Start frame: Wide crisp view of Five-Stage Lightboard Canvas (Interior). Action: 0-3s bright cyan signal races smoothly through pedestals one, two, and three; 3-7s signal passes audio timing and Veo motion on pedestal four; 7-10s final luminous pulse reaches pedestal five lighting a finished `16:9 MP4` badge. Ends on: Illuminated five-stage flow.
+SOUND:      Ascending five-note marimba-like glass sequence ending in a crisp lock.
+
+---
+SCENE 26: PITFALL #1 — SKIPPING REFERENCE LOCKS  [04:10 - 04:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Visual Asset Inspection Desk (Interior), Illuminated Callout Ring
+ON-SCREEN:  PITFALL • NO STYLE LOCK
+DELIVERY:   Sharp cautionary takeaway — clear and actionable.
+NARRATION:  Two pitfalls to avoid. First, never jump straight from text to video. Locking style and cast references upfront saves countless retries.
+VISUAL:     Start frame: Visual Asset Inspection Desk (Interior) showing a direct text-to-video shortcut arrow pulsing amber warning. Action: 0-3s Illuminated Callout Ring marks the unstable shortcut with an `X`; 3-7s clean cyan reroute curves smoothly through Style Key and Asset Lock nodes; 7-10s green stability bar fills cleanly. Ends on: Rerouted reference-first path.
+SOUND:      Soft muted error thud followed by crisp clean reroute chime.
+
+---
+SCENE 27: PITFALL #2 — IGNORING AUDIO DURATION  [04:20 - 04:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio and Assembly Console (Interior)
+ON-SCREEN:  PITFALL • AUDIO OVERFLOW
+DELIVERY:   Clear second takeaway rounding out the architecture recap.
+NARRATION:  Second, never guess clip length before hearing the script. Measuring audio first guarantees every single line lands with natural rhythm.
+VISUAL:     Start frame: Audio and Assembly Console (Interior) comparing an overflowed red track above a calibrated green track. Action: 0-3s red clip edges highlight the cut-off word; 3-7s camera glides down to the audio-first calibrated track with exact headroom; 7-10s green check badge seals the waveform. Ends on: Synchronized calibrated timeline.
+SOUND:      Brief clipped static tap transitioning into a smooth clean chime.
+
+---
+SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Code Studio (Interior), Illuminated Callout Ring
+ON-SCREEN:  TRY IT YOURSELF
+DELIVERY:   Encouraging developer challenge tone inviting hands-on action.
+NARRATION:  Here's your five-minute challenge: open the starter repo, change one premise, and generate a three-scene JSON blueprint with Gemini.
+VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing a clean 18pt starter snippet with `premise = "..."` highlighted. Action: 0-3s Illuminated Callout Ring circles the editable premise string; 3-7s terminal pane below smoothly prints three valid JSON scene blocks; 7-10s crisp green `3 SCENES READY` badge animates in. Ends on: Clean hands-on starter code.
+SOUND:      Brisk keyboard tap burst and upbeat terminal success chime.
+
+---
+SCENE 29: CODE REPO & GOOGLE CLOUD DOCS  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Five-Stage Lightboard Canvas (Interior), Modular Stage Block
+ON-SCREEN:  CODE & DOCS BELOW
+DELIVERY:   Helpful, concise resource pointer — no raw URLs on screen.
+NARRATION:  Grab the complete sample architecture, schemas, and Vertex AI documentation links down in the description so you can build along.
+VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) clean and centered with zero browser URLs visible. Action: 0-3s Modular Stage Block glows softly beneath a clean downward animated arrow icon; 3-7s sleek resource icons for `Sample Code` and `Vertex AI Docs` illuminate side by side; 7-10s subtle zoom settles cleanly. Ends on: Clean resource card visual.
+SOUND:      Soft downward chime and clean subtle hover click.
+
+---
+SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Five-Stage Lightboard Canvas (Interior)
+ON-SCREEN:  NEXT • JSON STORYBOARDS
+DELIVERY:   Warm, confident closing CTA building excitement for Episode Two.
+NARRATION:  In Episode Two, we'll write Gemini JSON storyboards that eliminate scene drift. Subscribe, try the demo, and tell us what you build.
+VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) fully illuminated. Action: 0-3s glowing cyan spotlight focuses cleanly on Stage One (`JSON Storyboards`); 3-7s smooth animated arrow glides forward toward an `S1 E 02` preview badge; 7-10s minimal clean end frame holds steady with generous breathing room. Ends on: Crisp Series 1 Episode 2 teaser.
+SOUND:      Warm resolving final chord chime tapering cleanly to silence.

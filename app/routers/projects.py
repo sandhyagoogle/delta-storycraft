@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -12,7 +13,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 
-from app.config import MAX_BACKUP_UPLOAD_BYTES
+from app.config import BASE_DIR, MAX_BACKUP_UPLOAD_BYTES
 from app.db import db
 from app.models import (
     AnalyzeScriptRequest,
@@ -288,6 +289,50 @@ async def analyze_pasted_script(
     clean_name = sanitize_script_filename(body.filename) if body.filename else "Pasted Script"
     intel = await asyncio.to_thread(analyze_script_intelligence, body.text, clean_name)
     return intel
+
+
+SEASON1_SCRIPTS_DIR = (BASE_DIR / "examples" / "scripts" / "season1").resolve()
+SEASON1_SCRIPT_FILES: dict[str, str] = {
+    "s1-e01": "s1_e01_idea_to_video_pipeline.txt",
+    "s1-e02": "s1_e02_story_blueprints_and_playbooks.txt",
+    "s1-e03": "s1_e03_visual_style_dna.txt",
+    "s1-e04": "s1_e04_consistent_cast_lock.txt",
+    "s1-e05": "s1_e05_single_perspective_sets.txt",
+    "s1-e06": "s1_e06_audio_first_narration.txt",
+    "s1-e07": "s1_e07_three_bus_sound_and_music.txt",
+    "s1-e08": "s1_e08_start_frames_continuity.txt",
+    "s1-e09": "s1_e09_vision_qa_guardrail_rulebooks.txt",
+    "s1-e10": "s1_e10_shipping_genmedia_cloud_run.txt",
+}
+
+
+@router.get("/season1-scripts/{episode_id}")
+async def get_season1_example_script(
+    episode_id: str,
+    request: Request,
+    _session: SessionRecord = Depends(require_authenticated_session),
+):
+    """Return a bundled Season 1 educational explainer example script by strict allow-listed episode ID."""
+    rate_limiter.check(request.client.host if request.client else "local", "read", 60)
+    filename = SEASON1_SCRIPT_FILES.get(episode_id.strip().lower())
+    if not filename:
+        raise HTTPException(status_code=404, detail="Season 1 episode script not found.")
+    target = (SEASON1_SCRIPTS_DIR / filename).resolve()
+    if not target.is_relative_to(SEASON1_SCRIPTS_DIR) or not target.is_file():
+        raise HTTPException(status_code=404, detail="Season 1 episode script file unavailable.")
+    text = await asyncio.to_thread(target.read_text, "utf-8")
+    word_count = len(re.findall(r"\b[\w']+\b", text))
+    scene_count = len(re.findall(r"^SCENE\s+\d+:", text, re.MULTILINE))
+    return {
+        "episode_id": episode_id.strip().lower(),
+        "filename": filename,
+        "format": "txt",
+        "text": text,
+        "word_count": word_count,
+        "estimated_scenes": scene_count or 30,
+        "explicit_scene_count": scene_count or 30,
+        "truncated": False,
+    }
 
 
 @router.get("")

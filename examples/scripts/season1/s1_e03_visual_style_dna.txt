@@ -1,0 +1,351 @@
+========================================
+TITLE:          S1 E 03: LOCK VISUAL STYLE ACROSS 30 AI VIDEO SHOTS WITHOUT FINE-TUNING
+PLAYBOOK:       vox_collage_doc (Vox Paper-Collage Documentary)
+LOGLINE:        Stop visual style drift across multi-scene AI videos without training custom weights by anchoring one Master Style Key and extracting subject-free Visual DNA in Gemini.
+AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+ASPECT RATIO:   16:9
+RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
+NARRATOR VOICE: Leda (Clear, curious analytical developer-explainer cadence; zero filler)
+GCT FORMAT:     Lightboard + Demo (Educational Visual Architecture Walkthrough — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
+GCT THUMBNAIL:  1 KEY. 30 SHOTS. (Single Master Style Key framing three matching shots — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
+VISUAL STYLE:   Crisp analytical dark-charcoal lightboard and tactile architectural swatch collage, high-contrast 18pt syntax-highlighted Python panels (browser URLs cropped out), hand-drawn cyan and amber callout arrows, circles, and palette chips moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
+TEMPORAL STYLE: Continuous kinetic diagram choreography with visual shifts every three to five seconds — sliding color swatches, code line highlights, animated arrows, and clean cropped side-by-side outputs with zero dead air.
+MUSIC SCORE:    Crisp analytical documentary groove, 115 BPM, warm upright bass pluck, soft brushed percussion, subtle marimba motif; transparent under narration and lifting smoothly during the two brief live demo preview beats.
+========================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- PROPS:
+  * Master Style Key Frame — Crisp framed architectural reference card displaying warm amber rim lighting and slate textures on dark matte graphite, isolated and unoccupied.
+  * Cyan Callout Arrow — Clean luminous cyan pointer arrow resting flat over a dark analytical workspace, isolated and unoccupied.
+- SETS:
+  * Style Comparison Lightboard (Interior) — Eye-level dark-slate analytical lightboard holding color swatch strips, lighting angle arcs, and side-by-side image frame slots, unoccupied.
+  * Dark Mode Vision Code Desk (Interior) — Eye-level high-contrast dark-mode code editor displaying 18pt Python Vertex AI Gemini and Imagen conditioning code with browser chrome and URLs cropped out, unoccupied.
+  * Cropped Filmstrip Preview Bay (Interior) — Eye-level borderless 16:9 multi-shot filmstrip comparison screen showing Shot 1 through Shot 30 color consistency with zero browser address bars, unoccupied.
+
+---
+SCENE 1: HOOK — LOCK STYLE WITHOUT FINE-TUNING  [00:00 - 00:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
+ON-SCREEN:  LOCK STYLE • ZERO TRAINING
+DELIVERY:   Immediate outcome hook at second zero; energetic and clear.
+NARRATION:  In this video, we'll lock one visual style across thirty AI video shots using Gemini and Imagen — zero fine-tuning required.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing Master Style Key Frame glowing left. Action: 0-3s three crisp cyan threads shoot out from Master Style Key Frame; 3-7s threads lock matching amber-and-slate color palettes across thirty miniature shot tiles; 7-10s smooth zoom highlights a green `STYLE LOCKED` seal. Ends on: Unified thirty-shot style grid.
+SOUND:      Crisp thread-snap whoosh, cascading soft chimes, clean lock detent.
+
+---
+SCENE 2: WHY ADJECTIVE PROMPTS DRIFT APART  [00:10 - 00:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Filmstrip Preview Bay (Interior), Cyan Callout Arrow
+ON-SCREEN:  THE STYLE DRIFT BUG
+DELIVERY:   Sharp diagnostic clarity calling out the common text-only failure.
+NARRATION:  Repeating words like cinematic lighting in every prompt still fails. Shot one looks glossy, shot twelve looks flat, shot twenty turns neon.
+VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) displaying three adjacent shots from text-only prompts. Action: 0-3s Cyan Callout Arrow points to warm film grain on Shot 1; 3-7s arrow sweeps right highlighting harsh cold plastic sheen on Shot 12; 7-10s amber warning ring circles neon glare on Shot 20. Ends on: Obvious visual inconsistency across shots.
+SOUND:      Three discordant light-switch clicks and subtle low mismatch hum.
+
+---
+SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Filmstrip Preview Bay (Interior)
+ON-SCREEN:  FINISHED RESULT FIRST
+DELIVERY:   Upbeat demo-first reveal introducing the locked multi-shot comparison.
+NARRATION:  Look at the finished result first: indoor labs, outdoor plazas, and close-up diagrams all sharing identical palette, grain, and lens physics.
+VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) cleanly cropped with zero URL bar. Action: 0-3s smooth wipe reveals three wildly different locations locked to one warm amber-slate palette; 3-7s animated color-histogram bar stays rock-steady beneath all three frames; 7-10s subtle zoom showcases crisp matched lighting. Ends on: Visually cohesive filmstrip.
+SOUND:      Smooth glass wipe whoosh and calm resonant confirmation chime.
+
+---
+SCENE 4: LIVE MULTI-SHOT STYLE LOCK DEMO  [00:30 - 00:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Filmstrip Preview Bay (Interior), Style Comparison Lightboard (Interior)
+ON-SCREEN:  DEMO • 30 MATCHING SHOTS
+VISUAL:     Start frame: Borderless playback on Cropped Filmstrip Preview Bay (Interior). Action: 0-3s playback glides from exterior establishing shot to close-up studio bench with matching rim light; 3-7s animated cyan spectrum bars compare palette values across Shots 1, 15, and 30 showing near-identical balance; 7-10s view slides cleanly onto Style Comparison Lightboard (Interior). Ends on: Verified style-locked sequence.
+SOUND:      Brisk kinetic film-strip glide and three crisp ascending lock tones.
+
+---
+SCENE 5: STACK & WHAT STYLE CONDITIONING MEANS  [00:40 - 00:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
+ON-SCREEN:  STYLE CONDITIONING
+DELIVERY:   Plain-English definition avoiding dense machine-learning jargon.
+NARRATION:  Instead of training custom model weights, we combine Vertex AI Imagen, Gemini vision, and Veo using visual conditioning — showing, not describing.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) highlighting two clear branches. Action: 0-3s slow red `Fine-Tuning` loop fades cleanly out left; 3-7s Master Style Key Frame slides center feeding clean arrows into Imagen and Veo nodes; 7-10s Gemini vision badge glows cleanly beside the arrow. Ends on: Zero-training conditioning architecture.
+SOUND:      Soft fade click followed by three crisp ascending diagram pings.
+
+---
+SCENE 6: TWO HALVES OF VISUAL LOCKING  [00:50 - 01:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Cyan Callout Arrow
+ON-SCREEN:  IMAGE + TEXT DNA
+DELIVERY:   Clear two-part mental model developers remember immediately.
+NARRATION:  Reliable locking uses two anchors together: one Master Style Key image for pixels, plus a subject-free Visual DNA JSON for prompts.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) split cleanly into two glowing pads. Action: 0-3s Cyan Callout Arrow illuminates left pad (`Master Style Key Image`); 3-7s arrow sweeps right to illuminate (`Visual DNA JSON`); 7-10s glowing bridge merges both anchors into one unified conditioning pipe. Ends on: Dual-anchor conditioning model.
+SOUND:      Two crisp mechanical snaps merging into one steady hum.
+
+---
+SCENE 7: STEP 1 — GENERATING THE MASTER STYLE KEY  [01:00 - 01:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior)
+ON-SCREEN:  STEP 1 • STYLE KEY
+DELIVERY:   Focused code walkthrough starting the hands-on build.
+NARRATION:  Step one: generate one clean Master Style Key in Imagen representing your target medium, lighting direction, lens depth, and color palette.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying an 18pt Python `generate_style_key` function. Action: 0-3s cyan bar highlights `model="imagen-3.0-generate-002"`; 3-7s amber underline sweeps `lighting`, `palette`, and `texture` fields; 7-10s generated Master Style Key thumbnail renders cleanly in the right preview pane. Ends on: Crisp generated Style Key.
+SOUND:      Quick keystroke tap, soft shutter click, gentle render chime.
+
+---
+SCENE 8: WHAT MAKES A GREAT STYLE KEY  [01:10 - 01:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
+ON-SCREEN:  KEEP STYLE KEY CLEAN
+DELIVERY:   Practical visual-craft tip preventing noisy reference artifacts.
+NARRATION:  Keep your Style Key uncluttered — zero text overlays, zero watermarks, and zero extreme close-ups so every downstream shot inherits clean atmosphere.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) comparing a noisy text-heavy image against Master Style Key Frame. Action: 0-3s red ring flags watermark corners and floating UI text on the bad sample; 3-7s clean swipe focuses on Master Style Key Frame's balanced light and clean surface grain; 7-10s green `CLEAN ANCHOR` badge snaps on. Ends on: Uncluttered reference frame.
+SOUND:      Quick muted warning click followed by crisp clean approval ping.
+
+---
+SCENE 9: LETTING CREATORS UPLOAD EXISTING BRAND FRAMES  [01:20 - 01:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior)
+ON-SCREEN:  CUSTOM STYLE UPLOAD
+DELIVERY:   Practical architecture flexibility for teams with brand guides.
+NARRATION:  Already have an approved brand illustration or studio photo? Accept user uploads into the exact same Style Key slot after validation.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) showing an 18pt `validate_style_upload` endpoint. Action: 0-3s teal highlight marks magic-byte PNG/JPEG validation; 3-7s animated arrow drops an uploaded frame neatly into `style_key.png`; 7-10s downstream extraction pipeline triggers identically. Ends on: Unified generated-or-uploaded path.
+SOUND:      Smooth upload drop click and clean validation chime.
+
+---
+SCENE 10: STEP 2 — EXTRACTING SUBJECT-FREE VISUAL DNA  [01:30 - 01:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior), Cyan Callout Arrow
+ON-SCREEN:  STEP 2 • VISUAL DNA
+DELIVERY:   Exciting core technique — separating style from scene objects.
+NARRATION:  Step two is the secret weapon: pass your Style Key to Gemini vision and extract a Visual DNA JSON describing style only.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying an 18pt `extract_visual_dna` call. Action: 0-3s Cyan Callout Arrow points to `contents=[style_key_image, EXTRACT_PROMPT]`; 3-7s amber highlight marks `response_schema=VisualDNA`; 7-10s clean JSON block slides out showing `medium`, `palette_hex`, `lighting_rig`, and `surface_grain`. Ends on: Structured Visual DNA output.
+SOUND:      Crisp scan sweep and four soft ascending field chimes.
+
+---
+SCENE 11: WHY SUBJECT-FREE EXTRACTION MATTERS  [01:40 - 01:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
+ON-SCREEN:  STRIP OUT SUBJECTS
+DELIVERY:   Clear analogy explaining scene bleed so any developer gets it immediately.
+NARRATION:  If your Style Key shows a coffee mug, naive descriptions copy that mug into every scene. Explicitly strip all physical objects out.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing Master Style Key Frame next to extracted tags. Action: 0-3s amber warning circle flags `"wooden desk"` and `"ceramic mug"` inside a naive caption; 3-7s glowing cyan filter sweeps across, deleting concrete nouns while preserving `"warm rim light"` and `"matte slate"`; 7-10s green `SUBJECT-FREE` seal locks. Ends on: Pure atmospheric style descriptor.
+SOUND:      Soft filter sweep whoosh and clean snap confirmation.
+
+---
+SCENE 12: INTERMEDIATE RECAP — DUAL STYLE ANCHOR  [01:50 - 02:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior)
+ON-SCREEN:  RECAP • KEY + DNA
+DELIVERY:   Tight rhythmic checkpoint transitioning into anti-bleed conditioning.
+NARRATION:  Checkpoint: we have one clean Style Key image and one subject-free Visual DNA JSON. Now let's condition Imagen and Veo without bleed.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing both anchors glowing solid green. Action: 0-3s green check badges lock onto `Style Key` and `Visual DNA`; 3-7s glowing teal arrow launches right into the `Conditioning Engine` module; 7-10s camera glides cleanly forward. Ends on: Ready for conditioning code.
+SOUND:      Two crisp check pings and smooth forward slide whoosh.
+
+---
+SCENE 13: STEP 3 — ANTI-SCENE-BLEED SYSTEM RULES  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior)
+ON-SCREEN:  ANTI-SCENE-BLEED
+DELIVERY:   Sharp prompt-architecture technique solving reference leakage.
+NARRATION:  Passing a reference image directly can cause scene bleed — copying the reference background into new locations. Add an explicit anti-bleed instruction.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) highlighting an 18pt `STYLE_CONDITIONING_GUARD` constant. Action: 0-3s amber glow illuminates `"Transfer lighting, palette, and rendering medium ONLY"`; 3-7s cyan underline highlights `"NEVER copy background architecture or objects from Style Key"`; 7-10s clean shield badge locks beside the prompt builder. Ends on: Guarded conditioning prompt.
+SOUND:      Crisp highlight sweeps and solid guard lock chime.
+
+---
+SCENE 14: CONDITIONING IMAGEN ASSETS WITH STYLE KEY  [02:10 - 02:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior), Style Comparison Lightboard (Interior)
+ON-SCREEN:  CONDITION IMAGEN CALLS
+DELIVERY:   Clean code-to-visual mapping showing how cast and sets inherit style.
+NARRATION:  Inject the Style Key image plus Visual DNA prefix into every Imagen character, prop, and location call so your entire cast shares one universe.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying an 18pt `render_asset_image` helper. Action: 0-3s cyan bar highlights `style_reference=style_key_bytes`; 3-7s smooth pan shifts right onto Style Comparison Lightboard (Interior); 7-10s character, prop, and room plates illuminate matching exact warm lighting. Ends on: Cohesive styled asset roster.
+SOUND:      Keystroke tap followed by three matching shutter chimes.
+
+---
+SCENE 15: CONDITIONING VEO VIDEO SHOTS  [02:20 - 02:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior)
+ON-SCREEN:  SLOT 1 = STYLE KEY
+DELIVERY:   Clear API slot discipline for consistent video rendering.
+NARRATION:  Reserve slot one of every Veo reference list for your Master Style Key, followed by the current scene's location and hero assets.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) focused on an 18pt `reference_images` Python array. Action: 0-3s amber badge pins `reference_images[0] = style_key`; 3-7s cyan badges fill slots `[1]` (`set_plate`) and `[2]` (`hero_prop`); 7-10s glowing lock verifies slot ordering across all thirty scenes. Ends on: Fixed slot-one convention.
+SOUND:      Three crisp magnetic slot snaps in rapid rhythm.
+
+---
+SCENE 16: LOCKING TEMPORAL STYLE TOO  [02:30 - 02:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Cyan Callout Arrow
+ON-SCREEN:  TEMPORAL STYLE DNA
+DELIVERY:   Valuable pro insight most developers overlook: motion consistency.
+NARRATION:  Style isn't just color — it's motion. Lock a short Temporal Style rule defining camera speed and movement cadence across every shot.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) comparing shaky handheld lines against a smooth steady curve. Action: 0-3s Cyan Callout Arrow flags erratic jitter spikes in red; 3-7s clean teal spline demonstrates calibrated dolly glides matching 115 BPM pacing; 7-10s `TEMPORAL DNA` pill snaps beside `VISUAL DNA`. Ends on: Matched visual and motion style.
+SOUND:      Brief jitter tick transitioning into a smooth fluid glide tone.
+
+---
+SCENE 17: HANDLING LOCATION LIGHTING SHIFTS  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Filmstrip Preview Bay (Interior)
+ON-SCREEN:  DAY TO NIGHT COHESION
+DELIVERY:   Practical edge-case guidance showing how locked DNA flexes naturally.
+NARRATION:  What when your story moves from bright daylight to a dark studio? Visual DNA preserves lens grain and palette ratios while shifting exposure.
+VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) showing a daylight exterior beside a dusk interior with zero URL chrome. Action: 0-3s cyan exposure slider drops smoothly from sunny bright to moody warm slate; 3-7s matching amber rim accents and texture meters stay aligned across both frames; 7-10s green `COHESIVE SHIFT` badge appears. Ends on: Believable lighting transition.
+SOUND:      Smooth dimmer slide hum and crisp harmonic ping.
+
+---
+SCENE 18: MID-BUILD LIVE STYLE AUDIT DEMO  [02:50 - 03:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Filmstrip Preview Bay (Interior), Dark Mode Vision Code Desk (Interior)
+ON-SCREEN:  DEMO • STYLE CONSISTENCY
+VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) cycling cleanly through Shots 1, 10, 20, and 30. Action: 0-3s crisp animated color bars sample each shot's highlight and shadow hue showing tight match; 3-7s view slides onto Dark Mode Vision Code Desk (Interior) displaying `style_drift_score: 0.04 (PASS)`; 7-10s green check badge stamps the entire 30-shot batch. Ends on: Verified consistent style pipeline.
+SOUND:      Rhythmic rapid inspection ticks finishing with a clean resonant chord.
+
+---
+SCENE 19: AUTOMATED SIDE-BY-SIDE STYLE QA  [03:00 - 03:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior), Cyan Callout Arrow
+ON-SCREEN:  SIDE-BY-SIDE STYLE QA
+DELIVERY:   Sharp quality-assurance code pattern using Gemini vision.
+NARRATION:  Verify style automatically before shipping: send the Master Style Key and each generated asset together to Gemini vision for side-by-side scoring.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying an 18pt `score_style_match(style_key, candidate)` function. Action: 0-3s Cyan Callout Arrow highlights both image inputs side by side; 3-7s amber highlight marks `palette_match`, `medium_match`, and `bleed_detected` booleans; 7-10s clean JSON scorecard returns `pass: true`. Ends on: Automated visual QA gate.
+SOUND:      Quick camera scan chirp and crisp pass chime.
+
+---
+SCENE 20: DETECTING AND RETRYING STYLE DRIFT  [03:10 - 03:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
+ON-SCREEN:  BOUNDED 1-RETRY FIX
+DELIVERY:   Disciplined engineering pattern keeping latency and cost predictable.
+NARRATION:  When Gemini spots drift, append its one-sentence visual fix to the prompt and retry once — never loop endlessly burning quota.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing one overly glossy candidate frame pulsing amber. Action: 0-3s Gemini QA note injects `"reduce specular glare; match matte slate"`; 3-7s bounded retry renders a clean matched plate right beside Master Style Key Frame; 7-10s retry counter locks at `1/1 PASS`. Ends on: Self-healed style plate.
+SOUND:      Brief amber blip, single crisp shutter click, warm green chime.
+
+---
+SCENE 21: VERSIONING STYLE KEYS IN CLOUD STORAGE  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior)
+ON-SCREEN:  VERSIONED STYLE HASH
+DELIVERY:   Clean cloud-architecture pattern for collaborative production teams.
+NARRATION:  Store every approved Style Key and Visual DNA JSON in Cloud Storage tagged with a hash so teammates reproduce identical renders weeks later.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) showing an 18pt Cloud Storage save helper. Action: 0-3s cyan highlight illuminates `style_hash = sha256(style_key_bytes)[:12]`; 3-7s animated arrow uploads `style_key.png` and `visual_dna.json` to a glowing Cloud Storage bucket icon; 7-10s green `REPRODUCIBLE` tag locks. Ends on: Immutable versioned style bundle.
+SOUND:      Crisp hash calculation tick and smooth upload lock ping.
+
+---
+SCENE 22: HANDLING RESTYLE INVALIDATION CLEANLY  [03:30 - 03:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior)
+ON-SCREEN:  SMART STALE TRACKING
+DELIVERY:   Thoughtful developer-UX pattern avoiding wasted regeneration.
+NARRATION:  If a creator swaps the Style Key later, compare hashes to flag only stale assets for review — never silently wipe approved work.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing four approved asset tiles. Action: 0-3s new Style Key updates `style_hash_v2`; 3-7s soft amber `Review` badges appear gently on older tiles while preserving existing thumbnails; 7-10s clean `Keep` or `Restyle` action toggles highlight smoothly. Ends on: Non-destructive restyle workflow.
+SOUND:      Gentle state-change tap and crisp toggle detent click.
+
+---
+SCENE 23: MATCHING ON-SCREEN GRAPHICS TO STYLE DNA  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Filmstrip Preview Bay (Interior), Cyan Callout Arrow
+ON-SCREEN:  MATCH CALLOUT COLORS
+DELIVERY:   Design-engineering detail making technical videos look unified.
+NARRATION:  Feed the exact hex colors from your Visual DNA JSON into your overlay arrows and title cards so graphics blend natively.
+VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) showing extracted hex tokens beside a clean diagram frame. Action: 0-3s Cyan Callout Arrow links `#38BDF8` and `#F59E0B` from JSON straight to on-screen callout strokes; 3-7s harsh mismatched red label transforms cleanly into matched cyan; 7-10s unified frame looks broadcast-ready. Ends on: Palette-harmonized callouts.
+SOUND:      Smooth palette swatch snap and clean harmonic ping.
+
+---
+SCENE 24: COST COMPARISON — CONDITIONING VS FINE-TUNING  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior)
+ON-SCREEN:  MINUTES VS HOURS
+DELIVERY:   Crisp practical trade-off builders appreciate immediately.
+NARRATION:  Fine-tuning custom weights requires curated datasets and hours of GPU time. Visual DNA conditioning ships in thirty seconds and swaps styles instantly.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) comparing two visual gauge bars with zero bullet lists. Action: 0-3s left bar (`Custom Training`) stretches tall with clock icon spinning; 3-7s right bar (`Style Key + DNA`) stays compact, lighting green in seconds; 7-10s quick swap flips style cleanly to a new palette. Ends on: Fast flexible conditioning win.
+SOUND:      Quick timer tick followed by crisp snappy chime.
+
+---
+SCENE 25: COMPLETE STYLE-LOCK PIPELINE RECAP  [04:00 - 04:10]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
+ON-SCREEN:  END-TO-END STYLE FLOW
+DELIVERY:   Crisp synthesis tying every step into one clear mental picture.
+NARRATION:  That's the complete loop: anchor one Master Style Key, extract subject-free Visual DNA in Gemini, add anti-bleed guards, and audit side by side.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing four clean connected icons. Action: 0-3s bright cyan signal flows from Master Style Key Frame through Gemini DNA extraction; 3-7s signal sweeps through Anti-Bleed Conditioning into Side-by-Side QA; 7-10s green ring locks all four nodes. Ends on: Four-step visual flow.
+SOUND:      Four clean ascending notes ending in a solid lock tone.
+
+---
+SCENE 26: PITFALL #1 — LEAKING OBJECTS INTO DNA  [04:10 - 04:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior), Cyan Callout Arrow
+ON-SCREEN:  PITFALL • OBJECT LEAK
+DELIVERY:   Sharp memorable warning for the first common bug.
+NARRATION:  Two pitfalls to avoid. First, inspect your extracted Visual DNA JSON once. Delete any accidental nouns like trees, desks, or specific clothes.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying a Visual DNA JSON block in 18pt font. Action: 0-3s Cyan Callout Arrow catches `"oak desk"` highlighted amber; 3-7s clean deletion removes the noun leaving pure lighting and grain tokens; 7-10s green `PURE STYLE` check illuminates. Ends on: Audited clean DNA string.
+SOUND:      Brief warning tap, quick backspace click, clean confirmation ping.
+
+---
+SCENE 27: PITFALL #2 — COMPETING STYLE ADJECTIVES  [04:20 - 04:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior)
+ON-SCREEN:  PITFALL • CONFLICTING TERMS
+DELIVERY:   Crisp second takeaway keeping prompts clean and conflict-free.
+NARRATION:  Second, never layer conflicting style buzzwords on top of your Style Key. Let one single source of truth own every pixel's look.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing clashing floating tags (`watercolor`, `8k photoreal`, `neon`) over one frame. Action: 0-3s animated sweep clears conflicting buzzwords away; 3-7s single clean `Style Key + DNA` badge settles center; 7-10s frame snaps immediately into sharp cohesive focus. Ends on: Single source of visual truth.
+SOUND:      Clean brush-clear whoosh and crisp lens focus lock.
+
+---
+SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Vision Code Desk (Interior)
+ON-SCREEN:  TRY IT YOURSELF
+DELIVERY:   Inviting hands-on challenge developers can run in five minutes.
+NARRATION:  Try it yourself: pick one favorite frame, run our Gemini Visual DNA extractor, and generate three totally different locations sharing that look.
+VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) highlighting `python extract_dna.py reference.png` in 18pt font. Action: 0-3s terminal prints crisp subject-free JSON fields; 3-7s three generated preview tiles — studio, rooftop, server room — pop in with identical amber-slate lighting; 7-10s green `3/3 MATCHED` badge glows. Ends on: Completed developer challenge.
+SOUND:      Crisp command tap and three upbeat matching shutter chimes.
+
+---
+SCENE 29: CODE & DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
+ON-SCREEN:  CODE & DOCS BELOW
+DELIVERY:   Clear pointer to sample repo and official Vertex AI docs without URLs on screen.
+NARRATION:  Grab the Visual DNA schema, anti-bleed prompt template, and Vertex AI Imagen documentation linked down in the description.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) clean and unobstructed with zero browser URLs. Action: 0-3s Master Style Key Frame aligns beside a clean downward animated arrow; 3-7s crisp icons for `DNA Extractor Code` and `Vertex AI Docs` glow steadily; 7-10s subtle zoom centers neatly. Ends on: Minimal clean resource card.
+SOUND:      Soft downward chime and subtle tactile click.
+
+---
+SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Style Comparison Lightboard (Interior)
+ON-SCREEN:  NEXT • CONSISTENT CAST
+DELIVERY:   Warm upbeat closing CTA setting up Episode Four.
+NARRATION:  Next episode, we'll keep AI characters identical across all thirty scenes using a two-image lock. Subscribe and try the challenge below.
+VISUAL:     Start frame: Style Comparison Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow advances from `S1 E 03` tile to `S1 E 04 • 2-Image Cast Lock`; 3-7s clean silhouette portrait and full-body lock icons animate beside the Episode Four card; 7-10s minimal clean end frame holds steady. Ends on: Crisp Episode Four teaser.
+SOUND:      Warm resolving acoustic-electronic chord fading cleanly to silence.

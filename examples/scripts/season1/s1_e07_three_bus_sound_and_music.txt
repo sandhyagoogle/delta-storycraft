@@ -1,0 +1,351 @@
+========================================
+TITLE:          S1 E 07: MIX VOICE, SOUND EFFECTS & LYRIA MUSIC CLEANLY WITH PYTHON
+PLAYBOOK:       educational_explainer (Visual Explainer)
+LOGLINE:        Stop generative background music from restarting on every cut by architecting a three-bus float32 audio mixer in Python using PyAV, Lyria on Vertex AI, and automatic sidechain ducking.
+AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+ASPECT RATIO:   16:9
+RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
+NARRATOR VOICE: Despina (Warm, crisp audio-systems engineer tone; zero filler)
+GCT FORMAT:     Demo + DevByte (Educational Developer Architecture Walkthrough — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
+GCT THUMBNAIL:  3 AUDIO BUSES (Three illuminated stereo stems feeding one clean master mix — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
+VISUAL STYLE:   Clean dark-mode audio mastering studio and illuminated three-bus mixing lightboard on matte charcoal slate, high-contrast 18pt syntax-highlighted Python and NumPy panels (browser URLs cropped out), distinct cyan, amber, and emerald audio stem curves moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
+TEMPORAL STYLE: Smooth continuous engineering camera and signal motion with visual shifts every three to five seconds — gliding faders, highlighted DSP code lines, animated ducking envelopes, and cropped waveform demos with zero dead air.
+MUSIC SCORE:    Warm precision electronic-acoustic score, 114 BPM, clean Rhodes chords, crisp muted bass, subtle studio pulse; stays softly ducked under voiceover and rises transparently during the two brief live mix preview beats.
+========================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- PROPS:
+  * Anodized Mixing Fader Block — Minimal matte-black studio fader module with glowing cyan gain indicator on matte charcoal slate, isolated and unoccupied.
+  * Three-Bus Signal Prism — Clean frosted acrylic splitter separating sound waves into cyan, emerald, and amber channels on matte charcoal slate, isolated and unoccupied.
+- SETS:
+  * Three-Bus Mixing Lightboard (Interior) — Eye-level dark charcoal architectural glass lightboard showing three horizontal stereo buses (`Bus 1 Foley`, `Bus 2 Voice`, `Bus 3 Lyria`) converging into a float32 master output meter, unoccupied.
+  * Dark Mode DSP Code Studio (Interior) — Eye-level high-contrast dark-mode code editor showing 18pt Python NumPy, PyAV, and Vertex AI Lyria mixing functions with all browser URLs cropped out, unoccupied.
+  * Cropped Audio Master Monitor (Interior) — Eye-level borderless 16:9 audio-waveform and loudness-meter viewport comparing jagged per-clip music restarts against continuous three-bus mixing with zero browser chrome, unoccupied.
+
+---
+SCENE 1: HOOK — FIX CHOPPY AI MUSIC WITH 3 AUDIO BUSES  [00:00 - 00:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior), Three-Bus Signal Prism
+ON-SCREEN:  3-BUS PYTHON AUDIO MIX
+DELIVERY:   Immediate outcome hook right at second zero; crisp and engaging.
+NARRATION:  In this video, we'll mix scene effects, voiceover, and continuous Lyria music cleanly in Python with zero jarring cut restarts.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) with Three-Bus Signal Prism glowing center-left. Action: 0-3s prism splits audio cleanly into cyan Foley, emerald Voice, and unbroken amber Lyria streams; 3-7s animated ducking curve dips amber smoothly beneath emerald speech; 7-10s unified master meter glows green. Ends on: Balanced three-bus signal map.
+SOUND:      Crisp fader glide, soft harmonic triad, steady clean studio lock.
+
+---
+SCENE 2: WHY PER-CLIP MUSIC SOUNDS BROKEN  [00:10 - 00:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Audio Master Monitor (Interior)
+ON-SCREEN:  THE RESTARTING-MUSIC BUG
+DELIVERY:   Direct diagnostic clarity highlighting the classic multi-clip glitch.
+NARRATION:  Let every ten-second video clip generate its own background music and the tempo, key, and instruments crash awkwardly on every single cut.
+VISUAL:     Start frame: Cropped Audio Master Monitor (Interior) showing three clashing jagged music blocks stitched end to end. Action: 0-3s red flash circles hard tempo snap between Clip 1 and Clip 2; 3-7s amber warning highlights a harsh volume jump drowning out speech; 7-10s red clipping peak meter spikes hard. Ends on: Clear visual of per-clip audio clash.
+SOUND:      Brief discordant splice jump and muted clipping tap.
+
+---
+SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Audio Master Monitor (Interior)
+ON-SCREEN:  FINISHED MIX FIRST
+DELIVERY:   Upbeat demo-first framing introducing the continuous three-bus master.
+NARRATION:  Hear and see the finished master first: crisp voice upfront, subtle room clicks intact, and one continuous Lyria score gliding across cuts.
+VISUAL:     Start frame: Cropped Audio Master Monitor (Interior) cleanly cropped with zero URL bar. Action: 0-3s clean glass wipe reveals three smooth color-coded horizontal stems locked across four cuts; 3-7s emerald voice peaks sit proudly above gently curved amber music; 7-10s master loudness meter holds steady green `-14 LUFS`. Ends on: Clean broadcast-grade audio master.
+SOUND:      Smooth glass wipe whoosh and balanced warm studio resonance.
+
+---
+SCENE 4: LIVE THREE-BUS MIX COMPARISON DEMO  [00:30 - 00:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Audio Master Monitor (Interior), Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  DEMO • CONTINUOUS SCORE
+VISUAL:     Start frame: Borderless playback on Cropped Audio Master Monitor (Interior). Action: 0-3s playhead sweeps cleanly across three visual cuts while the amber Lyria wave never breaks stride; 3-7s automatic `-14 dB` ducking pocket opens smoothly under a crisp voice cue and lifts seamlessly on a visual beat; 7-10s view glides onto Three-Bus Mixing Lightboard (Interior). Ends on: Verified continuous score flow.
+SOUND:      Seamless fader swell, crisp subtle foley ticks, warm resolving pulse.
+
+---
+SCENE 5: STACK & WHAT AN AUDIO BUS IS  [00:40 - 00:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior), Three-Bus Signal Prism
+ON-SCREEN:  WHAT IS A BUS?
+DELIVERY:   Plain-English audio-engineering analogy avoiding dense studio jargon.
+NARRATION:  Think of an audio bus like a highway lane. Keeping effects, voice, and Lyria music in separate lanes lets Python balance each cleanly.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) illuminating three parallel highway-like signal tracks. Action: 0-3s Three-Bus Signal Prism tags Lane 1 (`Veo Scene Foley`) in cyan; 3-7s Lane 2 (`Voiceover`) glows emerald and Lane 3 (`Vertex AI Lyria`) glows amber; 7-10s clean merge bridge sums all three into `Master MP4`. Ends on: Three-lane mixing analogy.
+SOUND:      Three crisp ascending studio clicks merging cleanly.
+
+---
+SCENE 6: WHY WE GENERATE ONE CONTINUOUS LYRIA SCORE  [00:50 - 01:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  1 FILM-WIDE SCORE
+DELIVERY:   Clear architectural principle unlocking professional musical cohesion.
+NARRATION:  Instead of thirty disconnected music clips, compose one cohesive score upfront using Lyria on Vertex AI, then mix it beneath every cut.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing thirty tiny fragmented music blocks dissolving away. Action: 0-3s one sleek glowing amber ribbon generated by `Lyria on Vertex AI` unrolls left to right; 3-7s animated cut lines pass straight over the ribbon without breaking its pulse; 7-10s green `CONTINUOUS KEY & BPM` badge locks. Ends on: Unbroken film-wide score track.
+SOUND:      Smooth ribbon unfurl whoosh and clean steady rhythmic chime.
+
+---
+SCENE 7: STEP 1 — GENERATING THE LYRIA SCORE ON VERTEX AI  [01:00 - 01:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  STEP 1 • LYRIA SCORE
+DELIVERY:   Hands-on Python walkthrough showing clean instrumental music prompting.
+NARRATION:  Step one: call Lyria on Vertex AI with your genre, tempo, and explicit instrumental-only negative prompts so lyrics never fight your narrator.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) displaying an 18pt Python `generate_lyria_score` call. Action: 0-3s amber highlight marks `prompt="114 BPM clean muted bass and Rhodes underscore"`; 3-7s cyan highlight marks `negative_prompt="vocals, singing, harsh percussion"`; 7-10s stereo `48kHz` WAV file populates cleanly right. Ends on: Clean instrumental Lyria stem.
+SOUND:      Crisp keystroke tap and warm gentle Rhodes chord ping.
+
+---
+SCENE 8: SEAMLESS LOOPING FOR 5-MINUTE RUNTIMES  [01:10 - 01:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior), Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  EQUAL-POWER CROSSFADE
+DELIVERY:   Practical DSP trick making long five-minute music beds completely seamless.
+NARRATION:  Need a five-minute music bed from thirty-second stems? Join segments with an equal-power crossfade — fading volume along smooth sine curves without dips.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `equal_power_crossfade(stem_a, stem_b, fade_sec=2.0)` function. Action: 0-3s cyan highlight marks `np.cos(t * np.pi / 2)` and `np.sin(t * np.pi / 2)`; 3-7s Three-Bus Mixing Lightboard (Interior) animates two waves overlapping seamlessly with flat energy; 7-10s green `SEAMLESS 5:00 BED` locks. Ends on: Smooth zero-dip extended score.
+SOUND:      Smooth continuous stereo crossfade swell with zero click.
+
+---
+SCENE 9: STEP 2 — KEEPING BUS 1 FOLEY MUSIC-FREE  [01:20 - 01:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  STEP 2 • PURE FOLEY BUS
+DELIVERY:   Crucial prompt discipline preventing hidden music inside video clips.
+NARRATION:  Step two: prompt Veo strictly for physical room tone and foley clicks — explicitly banning background music so Bus One never clashes with Lyria.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) highlighting an 18pt Veo audio directive string. Action: 0-3s cyan underline highlights `"diegetic sound only: crisp clicks, studio air"`; 3-7s amber strike blocks `"background soundtrack or music"`; 7-10s clean Bus 1 waveform shows crisp sparse foley peaks only. Ends on: Music-free scene foley bus.
+SOUND:      Crisp isolated keyboard tap and gentle room air breath.
+
+---
+SCENE 10: DECODING ALL THREE STEMS INTO FLOAT32 ARRAYS  [01:30 - 01:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior), Anodized Mixing Fader Block
+ON-SCREEN:  48KHZ FLOAT32 PCM
+DELIVERY:   Clean Python DSP architecture preventing rounding distortion during mixing.
+NARRATION:  Decode all three buses via PyAV into aligned 48-kilohertz stereo float32 NumPy arrays — giving huge mathematical headroom before final export.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `decode_stem_float32` helper using `av.AudioResampler`. Action: 0-3s cyan highlight marks `format="fltp", layout="stereo", rate=48000`; 3-7s Anodized Mixing Fader Block aligns three matching float32 array blocks `(-1.0 to +1.0)`; 7-10s green `ZERO CLIP HEADROOM` glows. Ends on: Unified float32 mixing canvas.
+SOUND:      Three crisp alignment snaps and subtle clean digital hum.
+
+---
+SCENE 11: WHY FLOAT32 BEATS INTEGER MIXING  [01:40 - 01:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  FLOAT32 HEADROOM
+DELIVERY:   Plain-English explanation of why float math protects studio sound quality.
+NARRATION:  Add two loud 16-bit integer waves together and numbers overflow into ugly digital crackle. Float32 absorbs peaks cleanly until our final limiter.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) comparing a squared-off red clipped `int16` wave above a smooth cyan `float32` wave. Action: 0-3s red warning circles harsh flat-topped distortion on the integer wave; 3-7s smooth `float32` peak rises gracefully above `1.0` without flattening; 7-10s final soft limiter shapes it cleanly. Ends on: Distortion-free DSP math.
+SOUND:      Brief tiny crackle immediately replaced by pure smooth clean tone.
+
+---
+SCENE 12: INTERMEDIATE RECAP — ALIGNED STEMS  [01:50 - 02:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  CHECKPOINT • 3 STEMS READY
+DELIVERY:   Crisp halfway transition keeping tempo energetic with zero dead air.
+NARRATION:  Checkpoint: we have pure foley on Bus One, clean voice on Bus Two, and continuous Lyria on Bus Three. Now let's code automatic ducking.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing all three horizontal float32 stems glowing crisp green. Action: 0-3s green checkmarks stamp Bus 1, Bus 2, and Bus 3 sequentially; 3-7s bright amber arrow launches right into the `Sidechain Ducking` block; 7-10s camera glides smoothly forward. Ends on: Ready for ducking math.
+SOUND:      Three crisp confirmation pings and swift forward slide whoosh.
+
+---
+SCENE 13: STEP 3 — BUILDING THE SIDECHAIN ENVELOPE  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior), Anodized Mixing Fader Block
+ON-SCREEN:  STEP 3 • DUCKING ENVELOPE
+DELIVERY:   Clear code walkthrough demystifying sidechain ducking in twelve lines of NumPy.
+NARRATION:  Step three: detect where voice is active on Bus Two by computing a sliding root-mean-square energy envelope across fifty-millisecond windows.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `compute_voice_envelope(voice_pcm)` NumPy helper. Action: 0-3s cyan highlight illuminates `rms = np.sqrt(uniform_filter1d(voice_pcm ** 2, window))`; 3-7s emerald curve traces smoothly across the spoken waveform outline; 7-10s Anodized Mixing Fader Block mirrors the envelope smoothly. Ends on: Clean vocal activity detector.
+SOUND:      Crisp keystroke tap and smooth gliding fader whisper.
+
+---
+SCENE 14: ATTACK & RELEASE SMOOTHING  [02:10 - 02:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  SMOOTH ATTACK & RELEASE
+DELIVERY:   Plain-English audio craft explaining why ramps sound musical, not robotic.
+NARRATION:  Never slam music down instantaneously. Ramp gain down over eighty milliseconds before words start, then release gracefully over four hundred milliseconds afterward.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) zooming closely onto a gain curve. Action: 0-3s harsh square step drops abruptly flashing amber (`Jarring`); 3-7s smooth curved teal ramp (`80ms attack / 400ms release`) glides beneath the emerald vocal phrase; 7-10s green `NATURAL DUCK` indicator lights cleanly. Ends on: Musical transparent ducking curve.
+SOUND:      Smooth gentle volume swell glide with crisp studio clarity.
+
+---
+SCENE 15: CALIBRATING EXACT GAIN TARGETS BY MODE  [02:20 - 02:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  MODE-AWARE GAIN TABLE
+DELIVERY:   Practical engineering constants developers can copy directly into production.
+NARRATION:  Set calibrated gain targets per scene mode: music sits minus-eighteen decibels under narration, then lifts to minus-six decibels during visual demo beats.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `MUSIC_GAIN_DB` dictionary. Action: 0-3s emerald bar highlights `"narration": -18.0`; 3-7s amber bar highlights `"music_action": -6.0` and `"ambient_only": -96.0`; 7-10s live fader graphic animates smoothly between positions cleanly. Ends on: Calibrated scene-mode gain table.
+SOUND:      Three crisp studio fader detent clicks in clean sequence.
+
+---
+SCENE 16: MIXING BUS 1 FOLEY WITHOUT CLASHING  [02:30 - 02:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior), Anodized Mixing Fader Block
+ON-SCREEN:  SUBTLE FOLEY BALANCE
+DELIVERY:   Subtle mixing refinement keeping UI clicks tactile without distraction.
+NARRATION:  Keep Bus One foley tucked gently around minus-ten decibels under narration so clicks and swooshes add polish without ever masking spoken consonants.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) balancing cyan Bus 1 beneath emerald Bus 2. Action: 0-3s Anodized Mixing Fader Block glides Bus 1 smoothly down to `-10 dB`; 3-7s crisp cyan foley peaks sit neatly beneath bright emerald voice peaks; 7-10s green `INTELLIGIBILITY HIGH` meter glows. Ends on: Crisp speech-first balance.
+SOUND:      Soft fader slide and crisp subtle click sitting calmly underneath.
+
+---
+SCENE 17: PREVENTING CLICKS AT SCENE BOUNDARIES  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  15ms EDGE MICRO-FADES
+DELIVERY:   Classic digital-audio bug fix preventing annoying boundary pops.
+NARRATION:  Always apply a tiny fifteen-millisecond fade-in and fade-out to every stitched scene foley clip so waveform discontinuities never produce harsh digital pops.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) displaying an 18pt `apply_micro_fades(clip, fade_ms=15)` helper. Action: 0-3s amber magnifying glass zooms onto an ugly jagged splice click; 3-7s cyan ramp smooths both clip edges gracefully to zero; 7-10s green `ZERO POPS` check lights cleanly. Ends on: Click-free stitched audio boundary.
+SOUND:      Single tiny snap click smoothed immediately into clean silence.
+
+---
+SCENE 18: MID-BUILD LIVE MIXER CHECKPOINT  [02:50 - 03:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Cropped Audio Master Monitor (Interior), Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  DEMO • 3-BUS MASTER LIVE
+VISUAL:     Start frame: Cropped Audio Master Monitor (Interior) showing live stereo meters dancing smoothly across a narration-to-demo transition with zero URL chrome. Action: 0-3s amber Lyria bus rises smoothly from `-18 dB` to `-6 dB` right as narration concludes; 3-7s crisp cyan foley accents hit cleanly on visual motion beats; 7-10s view glides onto Three-Bus Mixing Lightboard (Interior) glowing solid green. Ends on: Studio-polished dynamic mix.
+SOUND:      Warm transparent musical swell paired with crisp tactile foley clicks.
+
+---
+SCENE 19: SOFT-CLIPPING LIMITER & -14 LUFS MASTERING  [03:00 - 03:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  SOFT LIMITER + LUFS
+DELIVERY:   Crisp mastering code step protecting every speaker and headphone.
+NARRATION:  Sum all three float32 buses, run a gentle `tanh` soft limiter to catch sudden transients, and target YouTube's minus-fourteen LUFS standard.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `master_three_buses` Python function. Action: 0-3s cyan highlight illuminates `mixed = bus1 + bus2 + (bus3 * duck_gain)`; 3-7s amber highlight marks `limited = np.tanh(mixed * 0.95) * 0.92`; 7-10s master output meter holds crisp green `-1.0 dBTP` ceiling. Ends on: Protected broadcast master signal.
+SOUND:      Crisp keystroke tap and warm solid master-lock chime.
+
+---
+SCENE 20: ENCODING AAC AUDIO DIRECTLY WITH PYAV  [03:10 - 03:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  STREAM AAC VIA PYAV
+DELIVERY:   Clean muxing code uniting mixed audio with H.264 video frames.
+NARRATION:  Stream the mastered float32 buffer straight into a 192-kilobit AAC track inside your PyAV MP4 container — no temporary multi-gigabyte intermediate files.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) displaying an 18pt `out.add_stream("aac", rate=48000)` snippet. Action: 0-3s teal highlight marks `audio_stream.bit_rate = 192_000`; 3-7s glowing arrow streams float32 chunks cleanly beside video packets into `final_episode.mp4`; 7-10s disk usage bar stays lean and green. Ends on: Clean single-pass MP4 muxing.
+SOUND:      Smooth rhythmic packet-stream ticks and clean lock ping.
+
+---
+SCENE 21: HIGH-PASS FILTERING MUDDY LOW FREQUENCIES  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  80HZ HIGH-PASS VOICE
+DELIVERY:   Pro broadcast-audio trick making laptop and phone playback crystal clear.
+NARRATION:  Add an 80-hertz high-pass filter on Bus Two to clear desk rumble and leave clean bass room for your Lyria underscore.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing a clean spectrum graph under `Bus 2 Voice`. Action: 0-3s amber curve rolls off muddy sub-80Hz rumble cleanly; 3-7s bright emerald vocal clarity band stands out crisply while amber Lyria bass fills neatly below; 7-10s `CLEAN SEPARATION` badge glows. Ends on: Non-competing frequency balance.
+SOUND:      Subtle low rumble lifting cleanly into airy studio clarity.
+
+---
+SCENE 22: VERIFYING MONO COMPATIBILITY FOR PHONES  [03:30 - 03:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Audio Master Monitor (Interior)
+ON-SCREEN:  CHECK MONO PLAYBACK
+DELIVERY:   Thoughtful real-world developer check covering mobile listeners.
+NARRATION:  Always spot-check your mastered mix summed to mono. Centering voiceover ensures crystal clarity whether developers listen on headphones or laptop speakers.
+VISUAL:     Start frame: Cropped Audio Master Monitor (Interior) toggling cleanly between Stereo `L/R` and `Mono Sum` meters with zero URL chrome. Action: 0-3s correlation meter stays rock-steady near `+1.0` green; 3-7s emerald voice stays dead-center without phase thinning; 7-10s green `MONO SAFE` seal locks cleanly. Ends on: Cross-device playback verification.
+SOUND:      Crisp switch toggle click and steady pure center tone.
+
+---
+SCENE 23: STORING STEMS SEPARATELY FOR FAST RE-MIXES  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  KEEP STEMS IN STORAGE
+DELIVERY:   Smart cloud-production architecture enabling instant re-exports.
+NARRATION:  Persist the three raw stems separately in Cloud Storage. Want louder music or a translated voiceover next month? Re-mix in two seconds.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) highlighting clean Cloud Storage paths `bus1_foley.wav`, `bus2_voice.wav`, and `bus3_lyria.wav`. Action: 0-3s three stem icons snap cleanly into a Cloud Storage bucket; 3-7s rapid voiceover swap triggers instant two-second PyAV re-mux without re-rendering Veo; 7-10s green `2s RE-MIX` glows. Ends on: Modular non-destructive audio archive.
+SOUND:      Three crisp upload pings and brisk re-mix completion chime.
+
+---
+SCENE 24: WATCHING FOR VOCAL-RANGE MUSIC INSTRUMENTS  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior), Three-Bus Signal Prism
+ON-SCREEN:  LEAVE VOCAL SPACE
+DELIVERY:   Practical Lyria prompt craft preventing instrument-vs-voice collisions.
+NARRATION:  When prompting Lyria for educational videos, ask for warm bass and soft pads — avoiding shrill lead guitars right in the human vocal range.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) displaying overlapping amber spikes inside the `1kHz–4kHz` vocal band. Action: 0-3s warning ring highlights competing lead synth notes; 3-7s Three-Bus Signal Prism swaps to warm bass and subtle Rhodes chords leaving an open emerald pocket; 7-10s voice glides through effortlessly. Ends on: Open intelligible vocal pocket.
+SOUND:      Busy chime clearing into warm understated studio chords.
+
+---
+SCENE 25: COMPLETE 3-BUS MASTERING FLOW  [04:00 - 04:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  END-TO-END 3-BUS MIX
+DELIVERY:   Crisp wrap-up summarizing the full architecture visually.
+NARRATION:  Put it together: one continuous Lyria bed, music-free Veo foley, float32 sidechain ducking, micro-fades, soft limiting, and streaming PyAV AAC export.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing the full horizontal pipeline. Action: 0-3s bright signal flows through all three stems into `Float32 Sum`; 3-7s signal sweeps `Sidechain Duck` and `Soft Limiter`; 7-10s final luminous pulse lights `192kbps AAC • -14 LUFS` solid green. Ends on: Complete verified mixing pipeline.
+SOUND:      Crisp ascending studio chord locking smoothly into place.
+
+---
+SCENE 26: PITFALL #1 — FORGETTING NEGATIVE VOCAL PROMPTS  [04:10 - 04:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  PITFALL • STRAY VOCALS
+DELIVERY:   Sharp memorable recap for pitfall number one.
+NARRATION:  Two mixing pitfalls to avoid. First, always exclude vocals in your Lyria prompt — phantom choir or hums distract instantly from technical explanations.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) highlighting a Lyria prompt missing `negative_prompt`. Action: 0-3s amber flag marks stray vocal hum inside Bus 3; 3-7s cyan edit inserts `negative_prompt="vocals, singing, humming"`; 7-10s pure instrumental amber wave glows clean green. Ends on: Strictly instrumental score guard.
+SOUND:      Soft warning tap followed by crisp keystroke and clean pass chime.
+
+---
+SCENE 27: PITFALL #2 — OVER-DUCKING TO DEAD SILENCE  [04:20 - 04:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior), Anodized Mixing Fader Block
+ON-SCREEN:  PITFALL • PUMPING AUDIO
+DELIVERY:   Second sharp mixing insight keeping transitions smooth and natural.
+NARRATION:  Second, avoid extreme fast ducking that makes music pump up and down between words. Smooth 400-millisecond release holds steady musical warmth.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing jittery sawtooth pumping on Bus 3 flashing amber. Action: 0-3s Anodized Mixing Fader Block slows release smoothly to `400ms`; 3-7s sawtooth jitter flattens into a calm gentle studio glide; 7-10s green `SMOOTH GLIDE` seal locks. Ends on: Natural transparent ducking curve.
+SOUND:      Brief choppy pulse resolving into a calm steady chord.
+
+---
+SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode DSP Code Studio (Interior)
+ON-SCREEN:  TRY IT YOURSELF
+DELIVERY:   Encouraging five-minute hands-on Python audio experiment.
+NARRATION:  Try it yourself: grab a narration WAV and one Lyria stem, run our thirty-line NumPy ducker, and compare raw versus three-bus output.
+VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) highlighting `python mix_three_buses.py --voice vo.wav --music lyria.wav` in 18pt font. Action: 0-3s terminal prints `RMS ducking applied (-18dB) • Peak -1.0 dBTP`; 3-7s clean before/after waveform strip animates smoothly below; 7-10s bright green `MASTER READY` badge lights. Ends on: Completed Python audio challenge.
+SOUND:      Crisp Enter-key tap and smooth celebratory master chime.
+
+---
+SCENE 29: CODE & VERTEX AI DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior), Three-Bus Signal Prism
+ON-SCREEN:  CODE & DOCS BELOW
+DELIVERY:   Helpful resource pointer with zero browser URLs on screen.
+NARRATION:  Grab the complete Python three-bus mixer, PyAV resampler helper, and Vertex AI Lyria documentation linked right down in the description.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) clean and minimal with zero browser URLs visible. Action: 0-3s Three-Bus Signal Prism centers beside a smooth downward animated arrow; 3-7s crisp icons for `3-Bus Mixer Code` and `Lyria Docs` glow evenly; 7-10s subtle zoom settles cleanly. Ends on: Clean resource pointer visual.
+SOUND:      Soft downward digital chime and crisp subtle hover click.
+
+---
+SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Three-Bus Mixing Lightboard (Interior)
+ON-SCREEN:  NEXT • SEAMLESS CUTS
+DELIVERY:   Warm upbeat closing CTA introducing Episode Eight seamlessly.
+NARRATION:  Next episode, we'll chain seamless multi-shot Veo transitions using start-frame continuity and master blocking plates. Subscribe and try the mixer below.
+VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow glides from `S1 E 07` tile to `S1 E 08 • Start-Frame Continuity`; 3-7s two linked film frames bridging with a glowing cyan continuity arrow animate beside Episode Eight; 7-10s clean end frame holds steady. Ends on: Crisp Episode Eight teaser.
+SOUND:      Warm resolving electronic-acoustic chord fading cleanly to silence.

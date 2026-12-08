@@ -8,6 +8,7 @@ import { apiGet, apiPost, apiUpload, clearClientAuth, setCsrfToken, setSessionRe
 import { createInfoTrigger, openSkillsLibraryModal } from "./craft_info.js?v=20261203c";
 import { clear, el } from "./dom.js?v=20261201b";
 import { closeModal, confirmDialog, openImageLightbox, openModal, showToast } from "./modals.js?v=20261202d";
+import { openSeason1CalendarModal } from "./season1_calendar.js?v=20261208d";
 import { openVoiceStudioModal } from "./voice_studio.js?v=20261202b";
 
 const STAGES = [
@@ -73,6 +74,7 @@ const state = {
   imageQuality: "fast",
   editingDirection: false,
   creatingNew: false,
+  pendingNewFilmDraft: null,
   eventSource: null,
   sseReconnectTimer: null,
   sseReconnectAttempt: 0,
@@ -84,8 +86,39 @@ const state = {
   pendingWorkspaceRefresh: false,
 };
 
+function openPublishingCalendar() {
+  openSeason1CalendarModal({
+    onLaunchEpisode: (ep, scriptData = null) => {
+      const st = (ep && ep.starter) || {};
+      const code = (ep && ep.code) || `S1 E ${String((ep && ep.episodeNum) || 1).padStart(2, "0")}`;
+      state.pendingNewFilmDraft = {
+        code,
+        episodeNum: ep.episodeNum,
+        title: st.title || `${code}: ${ep.title || ""}`,
+        premise: st.premise || ep.hook || "",
+        template: st.template || "educational_explainer",
+        duration: Number(st.duration) || 300,
+        aspectRatio: st.aspectRatio || "16:9",
+        audience: st.audience || "Developers, Cloud Builders & Creative Technologists",
+        voice: st.voice || "",
+        scriptData: scriptData || null,
+      };
+      state.creatingNew = true;
+      state.activeProjectId = null;
+      state.workspace = null;
+      state.activeSceneId = null;
+      state.editingDirection = false;
+      disconnectEvents();
+      renderAll();
+      const loadedKind = scriptData && scriptData.text ? "full 5-minute (30-scene) script" : "episode brief";
+      showToast(`Loaded ${code} ${loadedKind} — click Continue → to generate storyboard.`);
+    },
+  });
+}
+
 async function init() {
   document.getElementById("btn-new-film").addEventListener("click", () => {
+    state.pendingNewFilmDraft = null;
     state.creatingNew = true;
     state.activeProjectId = null;
     state.workspace = null;
@@ -125,6 +158,10 @@ async function init() {
   const skillsNavBtn = document.getElementById("btn-open-skills");
   if (skillsNavBtn) {
     skillsNavBtn.addEventListener("click", () => openSkillsLibraryModal(state.session));
+  }
+  const calendarNavBtn = document.getElementById("btn-open-calendar");
+  if (calendarNavBtn) {
+    calendarNavBtn.addEventListener("click", openPublishingCalendar);
   }
   document.getElementById("btn-open-settings").addEventListener("click", openStudioStatusModal);
   const lockStudioBtn = document.getElementById("btn-lock-studio");
@@ -2094,7 +2131,14 @@ function buildNewFilmHeroView() {
           tplSel.value = ex.template;
         },
       })
-    )
+    ),
+    el("button", {
+      type: "button",
+      className: "chip chip-calendar",
+      text: "Season 1: GenMedia Calendar (10 Episodes) →",
+      title: "Explore the 10-episode Season 1 Building with Generative Media publishing calendar & scripts",
+      onClick: openPublishingCalendar,
+    })
   );
 
   const moreOpts = el(
@@ -2114,6 +2158,62 @@ function buildNewFilmHeroView() {
       )
     )
   );
+
+  if (state.pendingNewFilmDraft) {
+    const draft = state.pendingNewFilmDraft;
+    state.pendingNewFilmDraft = null;
+    if (draft.scriptData && draft.scriptData.text) {
+      attachedScript = {
+        filename: draft.scriptData.filename || `${draft.code || "season1"}.txt`,
+        format: draft.scriptData.format || "txt",
+        text: draft.scriptData.text,
+        word_count: draft.scriptData.word_count || 0,
+        estimated_scenes: draft.scriptData.estimated_scenes || 30,
+        explicit_scene_count: draft.scriptData.explicit_scene_count || 30,
+        suggested_pacing_template: draft.template,
+        suggested_duration_sec: draft.duration,
+        suggested_audience: draft.audience,
+        suggested_narrator_voice: draft.voice,
+        truncated: false,
+      };
+      scriptTextArea.value = draft.scriptData.text;
+      refreshScriptAttachUI();
+    }
+    if (draft.premise) {
+      premiseInp.value = draft.premise;
+      userModified.premise = true;
+    }
+    if (draft.duration) {
+      const hasDur = Array.from(durSel.options).some((o) => o.value === String(draft.duration));
+      if (hasDur) {
+        durSel.value = String(draft.duration);
+      } else {
+        selectDurationValue(draft.duration, 0);
+      }
+      userModified.duration = true;
+    }
+    if (draft.aspectRatio && Array.from(aspectSel.options).some((o) => o.value === draft.aspectRatio)) {
+      aspectSel.value = draft.aspectRatio;
+      userModified.aspect = true;
+    }
+    if (draft.template && Array.from(tplSel.options).some((o) => o.value === draft.template)) {
+      tplSel.value = draft.template;
+      userModified.template = true;
+    }
+    if (draft.title) {
+      titleInp.value = draft.title;
+      userModified.title = true;
+    }
+    if (draft.audience) {
+      audInp.value = draft.audience;
+      userModified.audience = true;
+    }
+    if (draft.voice && Array.from(voiceSel.options).some((o) => o.value === draft.voice)) {
+      voiceSel.value = draft.voice;
+      userModified.voice = true;
+    }
+    moreOpts.open = true;
+  }
 
   const heroPipelineInfo = infoIcon(() => {
     const m = activeModels();

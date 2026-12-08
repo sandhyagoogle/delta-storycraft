@@ -1,0 +1,352 @@
+========================================
+TITLE:          S1 E 02: STOP AI VIDEO DRIFT WITH STRUCTURED STORY BLUEPRINTS IN GEMINI
+PLAYBOOK:       faceless_2d_explainer (2D Illustrated & Infographic Explainer)
+LOGLINE:        Eliminate multi-scene AI video drift by replacing long essay prompts with strict Gemini JSON story blueprints, ten-second visual beats, and explicit asset rosters.
+AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+ASPECT RATIO:   16:9
+RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
+NARRATOR VOICE: Kore (Crisp, energetic technical educator cadence; zero filler)
+GCT FORMAT:     Lightboard + Demo (Educational Developer Walkthrough — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
+GCT THUMBNAIL:  JSON > RAW PROMPTS (Structured JSON card snapping into video timeline — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
+VISUAL STYLE:   Crisp dark-mode technical infographic and lightboard animation on deep navy-charcoal canvas, high-contrast 18pt syntax-highlighted JSON and Python panels (browser URLs cropped out), clean teal and amber animated arrows and highlight circles, zero bullet-point slides, zero watermarks.
+TEMPORAL STYLE: Brisk animated motion with visual shifts every three to five seconds — morphing diagrams, line-by-line schema highlights, zoomed timeline beats, and clean cropped demo previews with zero dead air.
+MUSIC SCORE:    Upbeat analytical tech-explainer pulse, 118 BPM, light marimba ticks, crisp bass groove, clean synth plucks; transparent under voiceover and lifting smoothly on the two brief demo showcase beats.
+========================================
+
+ASSET ROSTER (Single-Perspective Assets)
+- PROPS:
+  * JSON Blueprint Card — Crisp translucent dark-slate infographic card displaying glowing teal curly braces and field slots on deep charcoal, isolated and unoccupied.
+  * Ten-Second Beat Frame — Minimal glowing amber rectangular video frame stamped with a clean `10s` badge on deep charcoal, isolated and unoccupied.
+- SETS:
+  * Dark Mode Schema Editor (Interior) — Eye-level high-contrast dark-mode code editor showing 18pt Pydantic and Gemini structured-output Python code with all browser URLs cropped out, unoccupied.
+  * Animated Lightboard Grid (Interior) — Eye-level deep navy-charcoal vector lightboard grid with clean illuminated flow lines, animated arrows, and glowing timeline tracks, unoccupied.
+  * Cropped Comparison Viewport (Interior) — Eye-level dark borderless 16:9 side-by-side comparison viewport showing raw prose output versus JSON-planned output with zero browser bars, unoccupied.
+  * Audio Cadence Visualizer (Interior) — Eye-level dark waveform monitor showing crisp spoken-word breath chunks aligned above a ten-second progress bar, unoccupied.
+
+---
+SCENE 1: HOOK — REPLACE RAW PROMPTS WITH JSON BLUEPRINTS  [00:00 - 00:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), JSON Blueprint Card
+ON-SCREEN:  JSON STORY BLUEPRINTS
+DELIVERY:   Punchy immediate hook at second zero; direct outcome statement.
+NARRATION:  In this video, we'll stop AI video drift by compiling raw scripts into structured JSON story blueprints using Gemini.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) showing a chaotic wall of prose text. Action: 0-3s glowing teal beam sweeps across the text block; 3-7s prose folds cleanly into JSON Blueprint Card snapping onto the center grid; 7-10s crisp animated arrows fan into six aligned video frames. Ends on: Structured blueprint layout.
+SOUND:      Crisp data-fold whoosh, magnetic snap, clean digital lock chime.
+
+---
+SCENE 2: WHY ESSAY PROSE BREAKS VIDEO MODELS  [00:10 - 00:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Comparison Viewport (Interior)
+ON-SCREEN:  THE PROSE TRAP
+DELIVERY:   Sharp diagnostic clarity showing the developer pain point.
+NARRATION:  Feed a dense blog post straight to a video model and it cram-packs five camera moves into one blurry shot.
+VISUAL:     Start frame: Cropped Comparison Viewport (Interior) showing a dense paragraph feeding into one video box. Action: 0-3s red warning circle highlights three competing scene ideas colliding inside one frame; 3-7s animated progress meter stutters erratically; 7-10s frame fractures into mismatched color blocks. Ends on: Clear visual of prompt overload.
+SOUND:      Quick cluttered static tick and muted warning thud.
+
+---
+SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Cropped Comparison Viewport (Interior), Ten-Second Beat Frame
+ON-SCREEN:  BEFORE VS AFTER
+DELIVERY:   Confident demo-first reveal introducing the clean structured output.
+NARRATION:  Look at the finished result first: the exact same concept, now compiled into crisp ten-second scenes with zero visual chaos.
+VISUAL:     Start frame: Cropped Comparison Viewport (Interior) with browser chrome completely cropped out. Action: 0-3s clean swipe bar sweeps left to right over the cluttered frame; 3-7s Ten-Second Beat Frame locks onto a clean single-focus technical shot; 7-10s animated green check badge pops cleanly in the corner. Ends on: Clean single-job demo frame.
+SOUND:      Smooth swipe whoosh and crisp confirmation ping.
+
+---
+SCENE 4: LIVE BLUEPRINT-TO-TIMELINE DEMO  [00:30 - 00:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Animated Lightboard Grid (Interior), JSON Blueprint Card, Ten-Second Beat Frame
+ON-SCREEN:  DEMO • 30 CLEAN BEATS
+VISUAL:     Start frame: JSON Blueprint Card glowing left on Animated Lightboard Grid (Interior). Action: 0-3s bright teal streams launch from JSON fields into Ten-Second Beat Frame slots one through ten; 3-7s camera glides rapidly across aligned scenes eleven through twenty with matching asset tags pulsing; 7-10s full five-minute timeline locks solid green. Ends on: Thirty locked scenes ready to render.
+SOUND:      Crisp cascading magnetic ticks building into a smooth harmonic chime.
+
+---
+SCENE 5: WHAT IS A STRUCTURED OUTPUT SCHEMA  [00:40 - 00:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  GEMINI JSON SCHEMA
+DELIVERY:   Clear plain-English definition avoiding jargon overload.
+NARRATION:  We'll use Gemini on Vertex AI with structured outputs — a schema that forces the model to return guaranteed typed JSON.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) displaying large 18pt Python Pydantic imports. Action: 0-3s teal highlight illuminates `from pydantic import BaseModel`; 3-7s glowing amber arrow points to `response_mime_type="application/json"`; 7-10s smooth zoom centers on `response_schema=StoryBlueprint`. Ends on: Guaranteed typed contract.
+SOUND:      Crisp keystroke tap and clean highlight sweep chime.
+
+---
+SCENE 6: FOUR FIELDS EVERY SCENE NEEDS  [00:50 - 01:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior), JSON Blueprint Card
+ON-SCREEN:  CORE SCENE CONTRACT
+DELIVERY:   Structured teaching rhythm naming the essential contract fields.
+NARRATION:  Every scene object needs four core fields: one visual action, exact asset IDs, an audio mode, and tight spoken narration.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) showing an 18pt `SceneSpec` model. Action: 0-3s amber glow illuminates `visual_action` and `asset_ids`; 3-7s teal glow shifts cleanly to `audio_mode` and `narration`; 7-10s JSON Blueprint Card animates beside the code mirroring those four exact slots. Ends on: Clean four-field schema.
+SOUND:      Four crisp ascending UI highlight ticks.
+
+---
+SCENE 7: LAW ONE — ONE SHOT EQUALS ONE JOB  [01:00 - 01:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), Ten-Second Beat Frame
+ON-SCREEN:  1 SHOT = 1 JOB
+DELIVERY:   Memorable architectural rule delivered with crisp conviction.
+NARRATION:  Rule one of filmable blueprints: one shot equals one job. Never ask a single ten-second clip to explain three concepts.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) showing three overlapping icons inside one box. Action: 0-3s animated cyan dividers pop the icons apart into three distinct Ten-Second Beat Frame cards; 3-7s glowing circle confirms one focal action per card; 7-10s clean flow arrows connect card one to card three. Ends on: Focused single-job beats.
+SOUND:      Clean triple separation click and subtle soft chime.
+
+---
+SCENE 8: WRITING START-ACTION-END VISUALS  [01:10 - 01:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  START • ACTION • END
+DELIVERY:   Practical prompt-engineering tip shown directly in schema code.
+NARRATION:  Enforce concrete visuals inside your schema using three beats: where the frame starts, what physically moves, and where it ends.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) focused on the `visual_action` field description in 18pt font. Action: 0-3s amber underline highlights `Start frame:`; 3-7s teal underline sweeps across `Action:`; 7-10s crisp green arrow highlights `Ends on:` alongside a mini animated motion bar. Ends on: Structured physical choreography rule.
+SOUND:      Three crisp soft pen-stroke clicks on glass.
+
+---
+SCENE 9: KILLING CAMERA CUT WORDS INSIDE CLIPS  [01:20 - 01:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  NO IN-CLIP JUMP CUTS
+DELIVERY:   Direct engineering guardrail warning against montage wording.
+NARRATION:  Watch out for words like montage or quick cuts inside one scene prompt. Those trigger erratic jumps inside video models.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) showing a validator function in 18pt font. Action: 0-3s red strike highlights `"montage"` and `"rapid cut"` inside a banned-pattern check; 3-7s animated arrow swaps them cleanly to `"continuous tracking glide"`; 7-10s green validator badge lights up. Ends on: Sanitized single-take visual rule.
+SOUND:      Quick low reject beep followed by crisp green accept chime.
+
+---
+SCENE 10: CONTINUITY MODES BETWEEN SHOTS  [01:30 - 01:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), Ten-Second Beat Frame
+ON-SCREEN:  3 CONTINUITY MODES
+DELIVERY:   Clear explanation of how adjacent shots link together.
+NARRATION:  Add a `continuity_mode` enum to link scenes cleanly: establish a new room, cut inside the same room, or chain frames.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) displaying three linked Ten-Second Beat Frame cards. Action: 0-3s teal icon marks `establish` opening a fresh set; 3-7s amber bridge marks `cut_anchor` pivoting camera angle; 7-10s bright link icon marks `continuous_start_frame` chaining seamlessly. Ends on: Explicit shot-continuity graph.
+SOUND:      Three crisp interlocking relay clicks.
+
+---
+SCENE 11: CHOOSING PACING TEMPLATES BY GOAL  [01:40 - 01:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  PACING TEMPLATES
+DELIVERY:   Practical guidance connecting format templates to audience needs.
+NARRATION:  Parameterize pacing with reusable templates — defining target clip length, opening hook style, and words per clip in one config dictionary.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) showing a clean 18pt Python `PACING_TEMPLATES` dict. Action: 0-3s teal bar highlights `"educational_explainer"`; 3-7s amber circle highlights `"scene_duration_target_sec": 10` and `"words_per_10s": 18`; 7-10s smooth pan reveals clean modular config parameters. Ends on: Data-driven pacing config.
+SOUND:      Crisp config switch click and smooth mechanical tick.
+
+---
+SCENE 12: INTERMEDIATE RECAP — VISUAL CONTRACT  [01:50 - 02:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), JSON Blueprint Card
+ON-SCREEN:  CHECKPOINT • VISUALS
+DELIVERY:   Tight midway recap keeping energy moving with zero dead air.
+NARRATION:  Checkpoint one: our Gemini schema now guarantees single-job ten-second visuals and clean shot continuity. Next, let's lock assets and narration.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) displaying JSON Blueprint Card half-filled glowing green. Action: 0-3s green check animates over `visual_action` and `continuity_mode`; 3-7s glowing amber arrow points cleanly to the empty `asset_ids` and `narration` slots; 7-10s camera glides right toward module two. Ends on: Ready for asset budgeting.
+SOUND:      Crisp double confirmation chime and brisk slide whoosh.
+
+---
+SCENE 13: BUDGETING ASSETS PER SCENE  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  MAX 5 ASSETS / SCENE
+DELIVERY:   Clear hardware-and-model constraint explanation.
+NARRATION:  Conditioning models accept limited reference images per call. Cap every scene's `asset_ids` array to at most five prioritized IDs.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) displaying an 18pt Pydantic `Field(max_length=5)` constraint. Action: 0-3s glowing amber circle highlights `max_length=5`; 3-7s animated slots fill in strict priority order: Style Key, Location, Character, Prop; 7-10s extra sixth tag bounces cleanly away. Ends on: Enforced reference budget.
+SOUND:      Crisp slot-counting ticks and clean boundary bounce tone.
+
+---
+SCENE 14: SEPARATING EXTERIOR AND INTERIOR IDS  [02:10 - 02:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), JSON Blueprint Card
+ON-SCREEN:  SPLIT SET IDS UPFRONT
+DELIVERY:   Crisp architectural best practice preventing asset confusion.
+NARRATION:  Require Gemini to declare separate asset IDs whenever a script moves from outside to inside — like `lab_exterior` and `lab_interior`.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) showing one ambiguous `lab` node pulsing amber. Action: 0-3s glowing splitter bar divides the node into two clean icons; 3-7s JSON Blueprint Card records `lab_exterior` on Scene 1 and `lab_interior` on Scene 2; 7-10s green validation arrows lock both IDs. Ends on: Clean single-view asset IDs.
+SOUND:      Clean splitting snap and dual lock chimes.
+
+---
+SCENE 15: WRITING SPOKEN-FOR-THE-EAR NARRATION  [02:20 - 02:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio Cadence Visualizer (Interior)
+ON-SCREEN:  11–19 WORDS / 10s
+DELIVERY:   Warm, rhythmic cadence demonstrating crisp spoken pacing itself.
+NARRATION:  Great technical narration sounds spoken, not read from documentation. Cap ten-second scenes at nineteen crisp words in short breath units.
+VISUAL:     Start frame: Audio Cadence Visualizer (Interior) showing a dense 38-word sentence overflowing a ten-second rail. Action: 0-3s glowing teal scissors trim redundant filler words; 3-7s clean sixteen-word line snaps comfortably inside the ten-second bracket; 7-10s bright waveform pulses evenly with green margin. Ends on: Breathable spoken timing.
+SOUND:      Crisp snip click and rhythmic smooth waveform pulse.
+
+---
+SCENE 16: ENFORCING WORD CAPS IN PYTHON  [02:30 - 02:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  SERVER-SIDE WORD CAP
+DELIVERY:   Sharp defensive-coding mindset — never trust prompts alone.
+NARRATION:  Never rely on prompt instructions alone. Validate word counts right in Python, and ask Gemini to tighten any overflowing scene.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) showing an 18pt `validate_narration_length` function. Action: 0-3s cyan highlight illuminates `if word_count > 20:`; 3-7s glowing arrow triggers a concise `tighten_line(scene)` call; 7-10s live return value drops cleanly from `27 words` to `16 words`. Ends on: Automated length guard.
+SOUND:      Quick keystroke highlight, brief alert ping, clean pass chime.
+
+---
+SCENE 17: AUDIO MODE DISCIPLINE PER SCENE  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio Cadence Visualizer (Interior)
+ON-SCREEN:  1 AUDIO MODE / SCENE
+DELIVERY:   Clear explanation preventing competing voices in one clip.
+NARRATION:  Assign every scene one exclusive `audio_mode` — narration, on-screen dialogue, or pure visual demo — so voices never talk over each other.
+VISUAL:     Start frame: Audio Cadence Visualizer (Interior) showing colliding waveforms flashing amber. Action: 0-3s clean selector switch snaps to `narration` muting on-screen speech; 3-7s switch clicks to `music_action` clearing voice completely for a demo cut; 7-10s crisp green `NO COLLISION` indicator glows. Ends on: Clean single-mode track.
+SOUND:      Crisp rotary selector clicks and clean studio silence clarity.
+
+---
+SCENE 18: MID-BUILD LIVE PARSER CHECKPOINT  [02:50 - 03:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: music_action
+ASSETS:     Dark Mode Schema Editor (Interior), Animated Lightboard Grid (Interior)
+ON-SCREEN:  DEMO • PARSER + SCHEMA
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) executing `parse_and_plan(script_file)` with browser URL cropped out. Action: 0-3s clean terminal ticks off `30 scenes parsed • 0 truncated • max 19 words`; 3-7s view glides smoothly onto Animated Lightboard Grid (Interior); 7-10s all thirty JSON Blueprint Cards light up in a clean synchronized wave. Ends on: Validated 30-scene blueprint.
+SOUND:      Rapid crisp terminal validation ticks culminating in a bright clean chord.
+
+---
+SCENE 19: PARSING EXISTING SCRIPTS 1-TO-1  [03:00 - 03:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  1-TO-1 SCENE FIDELITY
+DELIVERY:   Practical developer pattern for creators bringing existing drafts.
+NARRATION:  When creators upload an existing script, extract numbered scene blocks deterministically in Python first — never let the model silently drop scenes.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) showing an 18pt `extract_script_scene_blocks` regex parser. Action: 0-3s amber highlight marks `^SCENE\s+\d+:`; 3-7s animated counter confirms `input_scenes == 30` and `output_scenes == 30`; 7-10s glowing green lock binds parsed blocks into Gemini's prompt context. Ends on: Guaranteed scene count parity.
+SOUND:      Crisp mechanical counter ticks and solid lock chime.
+
+---
+SCENE 20: HEADER METADATA AUTO-DETECTION  [03:10 - 03:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior), JSON Blueprint Card
+ON-SCREEN:  PARSE HEADER FIELDS
+DELIVERY:   Crisp workflow-ergonomics tip saving manual configuration clicks.
+NARRATION:  Parse lightweight script headers like `ASPECT RATIO`, `RUNTIME`, and `PLAYBOOK` upfront so your pipeline auto-configures itself without tedious forms.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) showing a clean script header block in 18pt font. Action: 0-3s teal highlight reads `ASPECT RATIO: 16:9` and `RUNTIME: 5:00`; 3-7s animated arrows populate clean settings pills inside JSON Blueprint Card; 7-10s smooth zoom shows zero manual input needed. Ends on: Auto-configured pipeline header.
+SOUND:      Three brisk soft pop clicks as settings populate automatically.
+
+---
+SCENE 21: SAFE UPLOAD SANITIZATION  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  HARDEN SCRIPT PARSING
+DELIVERY:   Serious, practical security-minded cloud engineering tone.
+NARRATION:  Always harden your parser for production: allow-list file extensions, cap upload size, strip control characters, and block XML entity attacks.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) highlighting a compact 18pt `guard_safe_upload` helper. Action: 0-3s cyan highlight illuminates `ALLOWED_EXTENSIONS = {".txt", ".md"}`; 3-7s amber shield icon lights over `MAX_SCRIPT_CHARS = 30_000`; 7-10s red XML entity payload bounces cleanly off the security check. Ends on: Hardened parser gate.
+SOUND:      Crisp metallic shield lock and brief deflected error ping.
+
+---
+SCENE 22: CALLING GEMINI WITH STRUCTURED OUTPUT  [03:30 - 03:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  VERTEX AI GEMINI CALL
+DELIVERY:   Clean step-by-step code walkthrough of the API invocation.
+NARRATION:  Here's the complete Vertex AI call: pass your parsed blocks, system contract, and Pydantic schema into `generate_content`.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) displaying a modular 18pt Google Gen AI SDK call. Action: 0-3s teal highlight marks `client.models.generate_content(`; 3-7s amber callout arrow highlights `model="gemini-2.5-pro"` and `config=GenerateContentConfig(response_schema=StoryBlueprint)`; 7-10s clean typed Python object returns immediately. Ends on: Minimal production API call.
+SOUND:      Smooth keystroke rhythm and bright API response chime.
+
+---
+SCENE 23: VALIDATING THE BLUEPRINT BEFORE SPENDING COMPUTE  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), JSON Blueprint Card
+ON-SCREEN:  PRE-FLIGHT VALIDATION
+DELIVERY:   Smart cost-and-quality optimization mindset.
+NARRATION:  Text generation costs fractions of a cent compared to video. Validate scene counts, asset references, and word caps before rendering pixels.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) showing a glowing pre-flight gate ahead of Imagen and Veo. Action: 0-3s JSON Blueprint Card passes through three crisp green validation rings; 3-7s animated cost meter shows tiny green bar for Gemini versus taller bar for video; 7-10s gate opens cleanly. Ends on: Verified low-cost checkpoint.
+SOUND:      Three rapid verification pings and clean gate release click.
+
+---
+SCENE 24: HUMAN REVIEW BEFORE GENERATION  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Cropped Comparison Viewport (Interior)
+ON-SCREEN:  HUMAN-IN-THE-LOOP EDIT
+DELIVERY:   Practical UX insight balancing AI automation with creator control.
+NARRATION:  Keep a human in the loop right here. Editing one line in a JSON storyboard takes two seconds; re-rendering video takes minutes.
+VISUAL:     Start frame: Cropped Comparison Viewport (Interior) showing a clean borderless scene card editor with zero browser URL bar. Action: 0-3s cursor highlights one narration phrase in 18pt text; 3-7s quick edit trims three words and updates the word counter green; 7-10s clean `Approve Blueprint` button lights solid teal. Ends on: Fast human-approved storyboard.
+SOUND:      Quick keyboard tap, crisp save chime, calm approval click.
+
+---
+SCENE 25: EXPORTING TIMELINE METADATA FOR CAPTIONS  [04:00 - 04:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Audio Cadence Visualizer (Interior), JSON Blueprint Card
+ON-SCREEN:  BLUEPRINT → .SRT
+DELIVERY:   Connecting blueprint structure directly to YouTube captions.
+NARRATION:  Bonus payoff: because every scene holds exact narration text and timestamps, exporting clean SRT YouTube captions becomes a ten-line Python loop.
+VISUAL:     Start frame: JSON Blueprint Card aligned beside Audio Cadence Visualizer (Interior). Action: 0-3s animated teal arrows map `scene.narration` and `start_sec` into SRT timestamp rows; 3-7s clean `.SRT` caption strip previews beneath a waveform; 7-10s green `CAPTIONS READY` badge snaps into place. Ends on: Automated accurate subtitles.
+SOUND:      Crisp data-stream tick and clean completion chime.
+
+---
+SCENE 26: PITFALL #1 — OVERPACKED SCENES  [04:10 - 04:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), Ten-Second Beat Frame
+ON-SCREEN:  PITFALL • PACKED SCENES
+DELIVERY:   Crisp recap tone highlighting mistake number one clearly.
+NARRATION:  Two blueprint pitfalls to watch. First, cramming multiple ideas into one scene forces messy cuts. Split concepts into clean ten-second beats.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) showing a crowded flashing amber card. Action: 0-3s animated circle flags the overcrowded text; 3-7s card splits cleanly into two crisp Ten-Second Beat Frame tiles; 7-10s both tiles glow calm green. Ends on: Clean visual recap diagram.
+SOUND:      Soft alert tap followed by clean split snap and chime.
+
+---
+SCENE 27: PITFALL #2 — UNBOUNDED ASSET REFS  [04:20 - 04:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), JSON Blueprint Card
+ON-SCREEN:  PITFALL • STALE IDS
+DELIVERY:   Clear second recap takeaway reinforcing deterministic validation.
+NARRATION:  Second, never let models invent stray asset names mid-script. Validate every scene's `asset_ids` strictly against your upfront asset roster.
+VISUAL:     Start frame: JSON Blueprint Card highlighting a mismatched asset string glowing amber. Action: 0-3s validator beam catches the unknown ID instantly; 3-7s animated snap maps it to the canonical roster ID; 7-10s green integrity shield locks around the entire storyboard. Ends on: Referential integrity confirmed.
+SOUND:      Quick error buzz turning immediately into a crisp clean lock tone.
+
+---
+SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Dark Mode Schema Editor (Interior)
+ON-SCREEN:  TRY IT YOURSELF
+DELIVERY:   Upbeat developer challenge inviting immediate hands-on experimentation.
+NARRATION:  Try it yourself: grab a three-hundred-word blog section and run our Gemini schema script to compile a clean six-scene JSON blueprint.
+VISUAL:     Start frame: Dark Mode Schema Editor (Interior) showing a compact 18pt CLI command `python compile_blueprint.py article.md`. Action: 0-3s teal highlight runs the command; 3-7s terminal cleanly outputs six validated scene objects with word counts; 7-10s green `6/6 SCENES VALID` badge illuminates. Ends on: Working developer mini-challenge.
+SOUND:      Crisp Enter-key tap and rapid rhythmic success chimes.
+
+---
+SCENE 29: CODE & VERTEX AI DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior), JSON Blueprint Card
+ON-SCREEN:  SCHEMA & DOCS BELOW
+DELIVERY:   Helpful pointer to the repo and official Google Cloud documentation.
+NARRATION:  The Pydantic schema, parser guardrails, and Gemini structured output docs are all linked right below in the video description.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) clean and minimal with zero browser URLs visible. Action: 0-3s JSON Blueprint Card centers beside a smooth downward animated arrow; 3-7s crisp icons for `Pydantic Schema` and `Vertex AI Docs` glow evenly; 7-10s subtle zoom settles cleanly. Ends on: Minimal clean resource pointer.
+SOUND:      Soft downward digital chime and crisp subtle click.
+
+---
+SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Animated Lightboard Grid (Interior)
+ON-SCREEN:  NEXT • LOCK VISUAL STYLE
+DELIVERY:   Energetic closing CTA setting up Episode Three naturally.
+NARRATION:  Next episode, we'll lock one visual style across all thirty shots without fine-tuning. Subscribe and share your JSON blueprint below.
+VISUAL:     Start frame: Animated Lightboard Grid (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow glides from `S1 E 02` tile to `S1 E 03 • Style Key`; 3-7s vivid color swatches fan out around the Episode Three card; 7-10s crisp minimal end frame holds with balanced breathing room. Ends on: Clean Episode Three teaser.
+SOUND:      Warm resolving synth-marimba chord tapering cleanly to silence.

@@ -1,12 +1,48 @@
 # StoryCraft Repository Rules
 
-## Slide Decks — TED-Talk Visual & Pointer Standard
-All slide decks created or edited for this repository (Google Slides, keynote decks, product overviews, or pitch decks) MUST follow a **TED-Talk presentation style**:
+## Slide Decks — StoryCraft Cinema Dark & TED-Talk Google Slides Standard
 
-1. **One Core Idea Per Slide**: Never pack multiple themes, paragraphs, or dense tables onto a slide.
-2. **Visuals-First or Ultra-Short Pointers Only**:
-   - Prefer **full-bleed visuals, clean diagrams, iconography, or big stat callouts (36pt–64pt)** paired with a short headline (≤ 8 words).
-   - When using text pointers, limit each slide to **at most 3–5 short pointers of ≤ 7 words each** (no full sentences, no paragraphs, no prose walls).
-3. **Generous Whitespace & Strong Visual Hierarchy**: Keep at least 35–40% open breathing room; use crisp typography and a cohesive palette rather than cramped boxes.
-4. **Put All Detail in Speaker Notes**: Detailed narrative, data explanations, examples, metrics, architecture context, and talking points belong in **comprehensive Speaker Notes** (`set-notes`) — never on the slide canvas.
-5. **Visual Verification**: After building or editing slides, export thumbnails and inspect them visually to ensure zero text overflow, overlap, or clutter before delivering.
+All slide decks created or edited for this repository (Google Slides, keynote decks, product overviews, or pitch decks) MUST follow the **StoryCraft Cinema Dark TED-Talk visual standard** modeled on our canonical reference deck ([StoryCraft — Product Overview](https://docs.google.com/presentation/d/16M0vrCK6HqPLQ0ifGb3RWvAB2LRAv5kL0OnpIFZL-FE/edit)): **100% deep obsidian dark canvas, ultra-little text, high visual impact, full narrative in Speaker Notes**.
+
+### 1. Canonical Design System (Exact Palette, Typography & Components)
+- **100% Deep Cinema Dark Canvas (No Stark White Flashes):**
+  - Background on every slide: **`#0B0F19`** (Deep Cinema Obsidian)
+  - Elevated Rounded Cards (`ROUND_RECTANGLE`): **`#131A2A`** and **`#162033`**
+  - Warm Studio Gold Accent: **`#F2B84B`** (kickers, top bars, primary callouts, dividers)
+  - Signature Studio Teal Accent: **`#3EC6B2`** (solutions, positive states, secondary highlights)
+  - Problem / Contrast Coral-Red Accent: **`#F06A6A`** (gaps, pain points, "without" contrasts)
+  - Tinted Status Pills: Coral pill **`#2A161C`** (`#F06A6A` text) vs. Teal pill **`#11282A`** (`#3EC6B2` text)
+  - Text Hierarchy: Primary **`#F5F7FA`** • Body **`#D4DCE8`** • Muted/Taglines **`#9BA6B8` / `#A8B3C5`** • Giant Subtle Watermark Numbers **`#1E2940`**
+- **Typography (Explicit `color` and `font_family` on EVERY textbox):**
+  - Headlines, kickers, stats & card titles: **`Montserrat` Bold** (`11pt` ALL-CAPS kicker → `24pt–34pt` headline → `48pt–52pt` hero stats; cover `40pt–52pt`).
+  - Subtitles, captions & takeaway strips: **`Roboto` Regular** (`11pt–15pt`; subtle italicized `#9BA6B8` bottom taglines).
+- **Signature Layout Components (`720 × 405 pt` 16:9 Canvas, `48pt` Safe Margins `x: 48..672`):**
+  - **Rounded Stat & Pillar Cards:** `#131A2A` `ROUND_RECTANGLE` topped by a razor-thin `3.5pt–4pt` alternating Gold (`#F2B84B`), Teal (`#3EC6B2`), or Coral (`#F06A6A`) `RECTANGLE` accent bar.
+  - **Visual Showcase Slides:** `11pt` Gold kicker (`y=22`) + `24pt` `#F5F7FA` headline (`y=42`) + tinted status pills (`y=84`) + large centered `16:9` bespoke dark-slate visual (`y=108`) + **twin left-striped bottom takeaway bars** (`#131A2A`/`#162033` `ROUND_RECTANGLE` at `y=348, h=40` with a `4pt` vertical Gold, Coral, or Teal bar on the left edge).
+  - **Section / Split Cards:** Subtle giant `#1E2940` section/episode number watermark top-right + thin Gold divider bar (`w=48..110, h=3.5–4`).
+  - **Closing Impact Slides:** 3 rounded hero cards with alternating Gold/Teal top bars + centered `140×3pt` Gold divider + muted bottom sign-off line.
+
+### 2. Non-Negotiable TED-Talk Content Rules
+1. **One Core Idea Per Slide:** Never cram multiple themes, prose paragraphs, or dense tables onto a slide.
+2. **Visuals-First, Ultra-Short Text Only:**
+   - Lead with **bespoke `16:9` text-free visuals generated on `#0B0F19` obsidian** (zero embedded letters, watermarks, or browser URLs) or oversized stat cards (`48pt–52pt`).
+   - Cap headlines at `<= 7 words` and pointers/strips at **ultra-short scannable phrases (`<= 6 words` each)** — zero full prose sentences on canvas.
+3. **Generous Whitespace (`>= 35%`) & Layout Rhythm:** Rotate cover, 3-card hero stats, 3-card pillars, horizontal stage flow, centered cinema showcase + left-striped bars, and split visual + watermark layouts across slides.
+4. **All Detail Goes in Speaker Notes (`set-notes`):** Full narrative, metrics, architecture explanations, links, and transition cues belong in comprehensive **Speaker Notes** on every slide.
+
+### 3. Google Slides (`gslides` CLI) Execution & Visual QA Workflow
+1. **Generate Dark-Mode `16:9` Visuals First:** Render cohesive text-free visuals on `#0B0F19` obsidian via `image-generator` / Imagen and archive under `slides/<deck-name>/assets/`.
+2. **Create Deck & Clear Default Placeholders:** Run `gslides mutate create --title "<Title>"`, delete slide `p` placeholders `i0` and `i1`, and insert the full-bleed cover image (`x=0, y=0, width=720, height=405`) *before* adding cover textboxes.
+3. **Single-Batch Build (`--json`):** Build all `BLANK` slides (`id: "SLIDE_2"`...), `#0B0F19` backgrounds, `ROUND_RECTANGLE` cards, accent bars, textboxes, and `set-notes` in one `gslides mutate batch PRES_ID -f batch.json --json` call and save `resolved_ids`.
+4. **Insert Local Visuals:** Place each image via `gslides mutate insert-image-from-file PRES_ID --slide <ID> --file <PATH> --x ... --y ... --width ... --height ...`, strictly preserving `16:9` aspect ratio (`width / height ≈ 1.778`).
+5. **Safe Polish Rule:** Never use `resize-element` with `x/y` changes on styled textboxes (Slides affine transforms can shift/scale them off-canvas). Style in place (`update-text` / `style-text`) or cleanly replace that single textbox (`delete-element` + `add-textbox`). Never delete unrequested slides; never share decks broadly/publicly unless explicitly instructed.
+6. **Mandatory Visual QA:** Export **every** slide via `gslides readonly export-thumbnail PRES_ID <out.png> --slide <OBJECT_ID>` and inspect every PNG visually before sharing the URL.
+
+### 4. Season 1 GCC Marketing Pitch Deck (Scoped to Season 1 Only)
+Do **not** apply GCT YouTube publishing rules globally to non-Season-1 StoryCraft films — keep them scoped strictly to Season 1 GCC episodes:
+- **Live Deck:** https://docs.google.com/presentation/d/1cMniLvOgaHBr2ufVc5gXeI29YxE5T9H3doGqxWy4fyo/edit
+- **Source Calendar, Scripts & Builder:** `examples/season1_publishing_calendar.md`, `examples/scripts/season1/s1_e01_*.txt`–`s1_e10_*.txt`, `slides/season1-gcc-marketing/build_deck.py`
+- **18-Slide Narrative Arc:**
+  - **Act I — Strategy & Plan (Slides 1–5):** Cover → **The Gap Today** (`0` practitioner GenMedia series published by GCC today) → **Why GCC Must Lead** (Technical Authority, Organic Demand, Reusable IP) → **Overarching 10-Week Plan** (4 tracks, `10` episodes, `5:00` each, `16:9` YouTube only) → **Already Built Proof** (live Cloud Run demo, 4 prototype films, 10 ready scripts).
+  - **Act II — Episode Visual Previews (Slides 6–15):** One visual slide per episode (`S1 E 01`–`S1 E 10`) showing what each video looks like, official `go/cloud-branding-list` Google Cloud stack, and minimal `go/cloud-video-template` thumbnail concept.
+  - **Act III — Publishing Best Practices & Ask (Slides 16–18):** Adherence to `go/gct-youtube-publishing-guidelines` (DevByte/Demo/Lightboard only, 10s hook + demo first, 3–5s motion, 18pt dark code with cropped URLs, `.srt` captions, official naming) → **Audio Quality & AI Voice Governance** (unlisted TTS draft prototyping → studio human voiceover or advance GCT channel-manager LGTM) → **Partnership Ask & Next Steps**.
