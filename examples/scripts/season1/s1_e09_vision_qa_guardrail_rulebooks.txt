@@ -1,351 +1,352 @@
 ========================================
-TITLE:          S1 E 09: AUTO-DETECT & FIX AI VIDEO GLITCHES WITH GEMINI VISION QA
-PLAYBOOK:       vox_collage_doc (Vox Paper-Collage Documentary)
-LOGLINE:        Stop fixing the same AI visual defects twice by building a structured Gemini Vision QA gate, bounded one-retry auto-healing, and a deterministic Guardrail Rulebook that compiles lessons into future runs.
-AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+TITLE:          S1 E 09: THE DIRECTOR'S EYE — CATCHING EVERY TINY FLAW BEFORE RELEASE
+PLAYBOOK:       vox_collage_doc (Filmmaker Craft & Editorial Continuity Essay)
+LOGLINE:        Build an eagle-eyed script supervisor's habit — spotting tiny continuity slips in faces, light, sets, and motion early, refining cleanly once, and turning hard-won lessons into your studio's taste book.
+AUDIENCE:       Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)
 ASPECT RATIO:   16:9
 RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
-NARRATOR VOICE: Sadaltager (Sharp, lucid systems-reliability engineer tone; zero filler)
-GCT FORMAT:     DevByte + Demo (Educational Developer Architecture Walkthrough — Non-Advertorial)
-GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
-GCT THUMBNAIL:  AUTO-HEAL AI VIDEO (Green Gemini QA shield scanning frame cleanly — use go/cloud-video-template)
-GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
-VISUAL STYLE:   Crisp analytical dark-charcoal lightboard and QA inspection workbench, high-contrast 18pt syntax-highlighted Python and JSON panels (browser URLs cropped out), luminous green pass shields, amber defect highlight rings, and animated callout arrows moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
-TEMPORAL STYLE: Snappy continuous engineering diagram motion with visual beat shifts every three to five seconds — scanning overlays, highlighted modular code lines, animated rulebook compilation paths, and cropped QA demos with zero dead air.
-MUSIC SCORE:    Crisp methodical studio-tech documentary pulse, 116 BPM, muted plucked bass, subtle glass arpeggios, precision tactile rhythm; transparent beneath voiceover and lifting gently during the two brief live demo preview beats.
+NARRATOR VOICE: Sadaltager (Discerning, calm master-editor wisdom; thoughtful and sharp; zero filler)
+GCT FORMAT:     Filmmaker Continuity & Quality Craft Walkthrough (Educational — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted table-read rehearsal with studio preview voice only. Before public YouTube release, record warm studio human voiceover (quality mic, clean room tone, gentle compression) and swap per-scene audio in Stage 4, OR obtain advance channel-manager LGTM.
+GCT THUMBNAIL:  THE DIRECTOR'S EYE. (Illuminated 35mm celluloid film strips beneath a vintage brass optical loupe on a darkened editor's light table — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube captions.
+VISUAL STYLE:   Tactile 35mm master film editor's screening room on deep obsidian walnut, glowing matte light table holding translucent strips of unmarked 35mm celluloid film stills under a vintage brass optical loupe, crisp before-and-after cinema frames bathed in golden candlelight and twilight mountain mist, deliberate visual motion every 3-5 seconds, zero text walls, zero computer screens, zero watermarks.
+TEMPORAL STYLE: Unhurried discerning editorial cadence with visual shifts every three to five seconds — brass loupe gliding across glowing film frames, rough dailies snapping cleanly into polished cinema prints, gentle focus pulls, and tactile analog craft with zero dead air.
+MUSIC SCORE:    Thoughtful prestige-documentary underscore, 108 BPM, delicate plucked strings, warm felt piano, soft resonant bass pulse; sits gracefully beneath narration and resolves cleanly during the two wordless inspection beats.
 ========================================
 
 ASSET ROSTER (Single-Perspective Assets)
 - PROPS:
-  * Vision QA Inspection Lens — Crisp glowing cyan optical inspection ring etched with micro-calibration ticks on dark matte slate, isolated and unoccupied.
-  * Guardrail Rulebook Module — Matte-graphite modular rule cartridge glowing with warm amber lock indicators on dark matte slate, isolated and unoccupied.
+  * Vintage Brass Optical Loupe — Heavy machined-brass and matte-black magnifying film loupe resting gracefully over glowing 35mm celluloid strips, isolated and unoccupied.
+  * Fine Soft Editor's Brush — Classic wooden-handled camel-hair film dusting brush beside slender matte tweezers on dark walnut wood, isolated and unoccupied.
 - SETS:
-  * Vision QA Pipeline Lightboard (Interior) — Eye-level dark charcoal architectural lightboard showing a closed-loop Gemini Vision QA scanner, 1-retry auto-heal arc, and Guardrail Rulebook compiler, unoccupied.
-  * Dark Mode QA Code Studio (Interior) — Eye-level high-contrast dark-mode code editor showing 18pt Python Gemini Vision QA schemas, bounded retry loops, and prompt compiler code with all browser URLs cropped out, unoccupied.
-  * Cropped Defect Audit Monitor (Interior) — Eye-level borderless 16:9 side-by-side image and video frame review bay comparing failed defective frames against auto-healed green frames with zero browser chrome, unoccupied.
+  * Editor's Illuminated Light Table (Interior) — Overhead angled darkened walnut film-editing bench holding three unmarked glowing 35mm celluloid film strips across a softly lit frosted glass panel fading into obsidian shadow, unoccupied.
+  * Candlelit Banquet Hall Set (Interior) — Eye-level grand Renaissance stone dining hall illuminated by long rows of warm glowing beeswax tapers beneath vaulted arches, unoccupied.
+  * Misty Blue Mountain Ridge (Exterior) — Eye-level sweeping twilight mountain valley layered in soft silver fog and cool indigo peaks catching gentle dawn light, unoccupied.
+  * Quiet Velvet Screening Room (Interior) — Eye-level hushed intimate theater booth glowing softly with a pristine borderless widescreen projection screen, unoccupied.
 
 ---
-SCENE 1: HOOK — AUTO-DETECT & FIX AI VIDEO GLITCHES  [00:00 - 00:10]  (10 sec)
+SCENE 1: HOOK — TASTE MAKES CINEMA  [00:00 - 00:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Vision QA Inspection Lens, Guardrail Rulebook Module
-ON-SCREEN:  AUTO-HEAL WITH GEMINI QA
-DELIVERY:   Immediate outcome hook right at second zero; sharp and clear.
-NARRATION:  In this video, we'll automatically catch and repair AI video glitches using Gemini Vision QA and a reusable guardrail rulebook.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) showing a subtle defective frame left. Action: 0-3s Vision QA Inspection Lens sweeps across flagging an extra background figure amber; 3-7s bounded retry arc regenerates a clean frame glowing green; 7-10s lesson locks straight into Guardrail Rulebook Module. Ends on: Self-healing QA architecture.
-SOUND:      Crisp optical scan chirp, single shutter retry, solid lock chime.
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  THE DIRECTOR'S EYE
+DELIVERY:   Measured, magnetic master-editor opening.
+NARRATION:  Taste separates an experiment from true cinema. Let's sharpen your eye to catch every tiny flaw before lights go down.
+VISUAL:     Start frame: Editor's Illuminated Light Table (Interior) in dark walnut. Action: 0-3s frosted light reveals glowing 35mm strips; 3-7s Vintage Brass Optical Loupe glides over a warm still; 7-10s shallow focus holds brass rim. Ends on: Editorial focus.
+SOUND:      Cello pluck, soft brass glide, warm piano.
 
 ---
-SCENE 2: WHY MANUAL VISUAL QA DOESN'T SCALE  [00:10 - 00:20]  (10 sec)
+SCENE 2: ONE SLIP BREAKS THE SPELL  [00:10 - 00:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Defect Audit Monitor (Interior)
-ON-SCREEN:  THE REPEATED-BUG TAX
-DELIVERY:   Direct engineering diagnosis highlighting the real scaling bottleneck.
-NARRATION:  Reviewing thirty scenes manually catches one defect today — then next week's film hits the exact same watermark or extra-limb bug again.
-VISUAL:     Start frame: Cropped Defect Audit Monitor (Interior) displaying a grid of thirty small scene thumbnails. Action: 0-3s amber warning circle catches stray watermark text on Scene 4; 3-7s second amber ring flags a warped split-screen on Scene 17; 7-10s red manual-review clock ticks upward rapidly. Ends on: Clear visual of manual QA toil.
-SOUND:      Quick double alert taps and impatient mechanical clock ticks.
+ASSETS:     Candlelit Banquet Hall Set (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  ONE SLIP BREAKS BELIEF
+DELIVERY:   Observant tone on fragile immersion.
+NARRATION:  Audiences rarely name what felt off, yet a vanished scarf, an extra cup, or a flickering wall pulls them straight out of emotion.
+VISUAL:     Start frame: Candlelit Banquet Hall Set (Interior) aglow with tapers. Action: 0-3s slow push passes pewter plates; 3-7s cut spots an extra cup by a shimmering arch; 7-10s Vintage Brass Optical Loupe isolates the slip. Ends on: Spell exposed.
+SOUND:      Hall hush, faint cup clink, taut piano note.
 
 ---
-SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Cropped Defect Audit Monitor (Interior), Vision QA Inspection Lens
-ON-SCREEN:  FINISHED QA LOOP FIRST
-DELIVERY:   Confident demo-first reveal introducing the automated self-healing loop.
-NARRATION:  Look at the finished pipeline first: Gemini scores every asset and clip automatically, auto-heals failures once, and prevents regressions forever.
-VISUAL:     Start frame: Cropped Defect Audit Monitor (Interior) cleanly cropped with zero URL bar. Action: 0-3s Vision QA Inspection Lens glides across four assets turning three immediately green; 3-7s fourth asset auto-retries once with Gemini's exact repair prompt and turns solid green; 7-10s rulebook counter increments cleanly. Ends on: Verified self-healing QA run.
-SOUND:      Smooth optical sweep and four ascending clean confirmation chimes.
-
----
-SCENE 4: LIVE AUTO-HEALING QA DEMO  [00:30 - 00:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: music_action
-ASSETS:     Cropped Defect Audit Monitor (Interior), Vision QA Pipeline Lightboard (Interior)
-ON-SCREEN:  DEMO • DETECT → FIX → LOCK
-VISUAL:     Start frame: Borderless playback on Cropped Defect Audit Monitor (Interior). Action: 0-3s scanner isolates a floating cutaway edge in `1.2s`, printing `status: FAIL -> retry 1/1`; 3-7s regenerated single-view frame passes all checks solid green; 7-10s view slides cleanly onto Vision QA Pipeline Lightboard (Interior) lighting the closed feedback loop. Ends on: Operational self-healing pipeline.
-SOUND:      Brisk radar ping, crisp single shutter snap, warm resonant chord.
-
----
-SCENE 5: STACK & WHAT MULTIMODAL VISION QA MEANS  [00:40 - 00:50]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Vision QA Inspection Lens
-ON-SCREEN:  MULTIMODAL VISION QA
-DELIVERY:   Plain-English explanation defining multimodal QA clearly without jargon.
-NARRATION:  We use Gemini on Vertex AI as an automated unit test for pixels — sending both the generated frame and strict JSON pass criteria.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) showing a clean `pytest`-style unit test icon beside Vision QA Inspection Lens. Action: 0-3s cyan arrow feeds `generated_image.png` into `Gemini Vision`; 3-7s amber arrow feeds `VisualContract` JSON beside it; 7-10s deterministic boolean scorecard prints `PASS / FAIL`. Ends on: Unit-testing pixels analogy.
-SOUND:      Two crisp input ticks resolving into a bright pass tone.
-
----
-SCENE 6: THREE LAYERS OF SELF-HEALING GENMEDIA  [00:50 - 01:00]  (10 sec)
+SCENE 3: WATCH THE REEL FIRST  [00:20 - 00:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Guardrail Rulebook Module
-ON-SCREEN:  DETECT • HEAL • PREVENT
-DELIVERY:   Crisp three-part mental framework developers can implement in an afternoon.
-NARRATION:  A resilient pipeline combines three layers: structured Gemini vision checks, bounded one-retry auto-healing, and a compiled guardrail rulebook preventing repeats.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) illuminating three sleek linked nodes (zero bullet lists). Action: 0-3s cyan node activates `1. Detect (Gemini QA)`; 3-7s amber node lights `2. Heal (1 Bounded Retry)`; 7-10s Guardrail Rulebook Module locks `3. Prevent (Compiled Rules)`. Ends on: Three-layer reliability architecture.
-SOUND:      Three crisp ascending studio chimes locking sequentially.
+ASSETS:     Quiet Velvet Screening Room (Interior), Candlelit Banquet Hall Set (Interior), Misty Blue Mountain Ridge (Exterior)
+ON-SCREEN:  THE FINISHED REEL FIRST
+DELIVERY:   Confident reveal of the finished print.
+NARRATION:  Watch our finished festival print first inside the screening room — steady light, faithful faces, and effortless grace from opening frame to fade.
+VISUAL:     Start frame: Quiet Velvet Screening Room (Interior) facing borderless screen. Action: 0-3s Candlelit Banquet Hall Set (Interior) shines steady; 3-7s cut opens Misty Blue Mountain Ridge (Exterior) in mist; 7-10s push toward spotless print. Ends on: Festival glow.
+SOUND:      35mm projector purr, warm piano, velvet hush.
 
 ---
-SCENE 7: STEP 1 — DESIGNING A STRICT VISION QA SCHEMA  [01:00 - 01:10]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior)
-ON-SCREEN:  STEP 1 • QA SCHEMA
-DELIVERY:   Hands-on Python code walkthrough enforcing crisp boolean pass checks.
-NARRATION:  Step one: never ask Gemini vague questions like does this look good. Require strict booleans plus one concise repair instruction.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) showing an 18pt `VisionQAResult` Pydantic model. Action: 0-3s cyan highlight illuminates `passed: bool` and `defect_category: Literal[...]`; 3-7s amber highlight marks `repair_instruction: str = Field(max_length=160)`; 7-10s clean JSON output card locks green. Ends on: Unambiguous typed QA schema.
-SOUND:      Crisp keystroke tap and bright schema validation ping.
-
----
-SCENE 8: FIVE HIGH-ROI DEFECT CHECKS  [01:10 - 01:20]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior), Vision QA Inspection Lens
-ON-SCREEN:  5 HIGH-VALUE CHECKS
-DELIVERY:   Focused practical checklist built straight into typed fields.
-NARRATION:  Score five concrete failures on every image: style drift, unwanted text or watermarks, split-screen views, extra limbs, and stray background people.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) displaying five boolean fields inside `AssetChecklist` in 18pt font. Action: 0-3s Vision QA Inspection Lens scans `style_match` and `zero_text_watermarks`; 3-7s cyan highlight sweeps `single_perspective`, `clean_anatomy`, and `unoccupied_set`; 7-10s green `5/5 CHECKS` badge snaps on. Ends on: Concrete defect checklist.
-SOUND:      Five crisp rapid confirmation ticks in rhythm.
-
----
-SCENE 9: AUDITING VIDEO CLIPS WITH SAMPLED KEYFRAMES  [01:20 - 01:30]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior)
-ON-SCREEN:  SAMPLE 4 VIDEO FRAMES
-DELIVERY:   Smart cost-and-latency optimization for checking Veo video outputs.
-NARRATION:  How do you QA a ten-second Veo clip quickly? Extract four crisp keyframes with PyAV — start, third, two-thirds, and end — and score them together.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) showing an 18pt `sample_qa_keyframes(mp4_path)` PyAV function. Action: 0-3s cyan highlight extracts frames at `0.5s, 3.5s, 6.5s, 9.5s`; 3-7s four crisp PNG thumbnails stream into one single Gemini multimodal call; 7-10s latency gauge reads `1.4s total`. Ends on: Fast multi-frame clip audit.
-SOUND:      Four brisk camera shutter clicks and clean completion chime.
-
----
-SCENE 10: STEP 2 — BOUNDED ONE-RETRY AUTO-HEALING  [01:30 - 01:40]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior)
-ON-SCREEN:  STEP 2 • 1-RETRY HEAL
-DELIVERY:   Disciplined production engineering capping retry cost cleanly.
-NARRATION:  Step two: when QA fails, inject `repair_instruction` directly into a fresh Imagen or Veo prompt, retry exactly once, then re-score cleanly.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) highlighting an 18pt `render_with_self_heal` loop. Action: 0-3s amber underline marks `MAX_AUTO_RETRIES = 1`; 3-7s glowing cyan arrow concatenates `f"{base_prompt}. FIX: {qa.repair_instruction}"`; 7-10s retry succeeds green without looping infinitely. Ends on: Cost-bounded auto-heal loop.
-SOUND:      Single crisp retry snap followed by warm confirmation ping.
-
----
-SCENE 11: WHY HARD-CAPPING RETRIES MATTERS  [01:40 - 01:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior)
-ON-SCREEN:  NEVER INFINITE-LOOP
-DELIVERY:   Clear engineering trade-off protecting quotas and latency.
-NARRATION:  An unbounded retry loop can burn your entire cloud budget on one ambiguous prompt. Cap auto-healing at one retry and escalate cleanly.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) showing a spinning red infinite loop draining a quota meter. Action: 0-3s clean cyan circuit breaker snaps open stopping the loop at `Attempt 2`; 3-7s amber `Needs Human Review` flag routes cleanly to the creator dashboard; 7-10s budget meter stays green and protected. Ends on: Safe circuit-breaker escalation.
-SOUND:      Brief warning whir snapping abruptly into a clean breaker click.
-
----
-SCENE 12: INTERMEDIATE RECAP — DETECT + HEAL  [01:50 - 02:00]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Guardrail Rulebook Module
-ON-SCREEN:  CHECKPOINT • AUTO-HEAL
-DELIVERY:   Crisp midway recap keeping pace brisk with zero dead air.
-NARRATION:  Checkpoint: Gemini Vision QA now catches defects and auto-heals them safely in one retry. Next, let's build a rulebook so bugs never return.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) showing green checks across `Detect` and `Bounded Heal`. Action: 0-3s bright cyan signal flows out of the repair log; 3-7s signal lands right onto Guardrail Rulebook Module pulsing warm amber; 7-10s camera glides smoothly forward. Ends on: Ready for rulebook engineering.
-SOUND:      Double confirmation chime and swift forward transition whoosh.
-
----
-SCENE 13: STEP 3 — THE GUARDRAIL RULEBOOK CONCEPT  [02:00 - 02:10]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Guardrail Rulebook Module
-ON-SCREEN:  STEP 3 • RULEBOOK
-DELIVERY:   Clear memorable concept bridging reactive fixes to proactive prevention.
-NARRATION:  Think of a Guardrail Rulebook like regression tests for prompts: every recurring visual failure becomes a permanent rule compiled into future renders.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) centering Guardrail Rulebook Module. Action: 0-3s past bug tag (`"Stray hands in empty props"`) glides into the module; 3-7s module emits a crisp positive directive (`"Isolated object on matte slate, zero hands"`); 7-10s green `REGRESSION BLOCKED` shield locks across future projects. Ends on: Regression-proof prompt system.
-SOUND:      Crisp cartridge insertion click and warm protective chime.
-
----
-SCENE 14: DISTILLING BUG REPORTS INTO CLEAN RULES  [02:10 - 02:20]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior), Guardrail Rulebook Module
-ON-SCREEN:  DISTILL BUGS TO RULES
-DELIVERY:   Practical Gemini workflow turning plain-English feedback into reusable rules.
-NARRATION:  When a creator reports a visual bug in plain English, let Gemini distill it into a crisp category, symptom, and positive instruction.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) showing an 18pt `distill_rule_from_bug(report)` Gemini structured call. Action: 0-3s cyan highlight feeds `"King portrait kept turning into Santa Claus"`; 3-7s Gemini outputs `{category: "character", rule: "Specify exact period tunic colors; avoid red-white fur trim"}`; 7-10s Guardrail Rulebook Module stores the JSON row. Ends on: Distilled reusable rule entry.
-SOUND:      Crisp keystroke tap and bright distillation chime.
-
----
-SCENE 15: POSITIVE RULES BEAT NEGATIVE "DON'T" LISTS  [02:20 - 02:30]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior)
-ON-SCREEN:  STATE WHAT TO DRAW
-DELIVERY:   High-impact generative-media insight every developer should apply.
-NARRATION:  Image models struggle with negative phrasing like don't draw clutter. Frame guardrail rules positively — specify matte slate, clean framing, and exact lighting.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) comparing a red `"Don't draw red fur or clutter"` prompt beside a green positive rule. Action: 0-3s red negative phrasing triggers stray visual noise in a test thumbnail; 3-7s positive `"matte charcoal slate, clean brushed steel"` renders razor-clean; 7-10s green `POSITIVE FRAMING` badge locks. Ends on: Clean positive prompt discipline.
-SOUND:      Soft error blip turning into a crisp clean shutter ping.
-
----
-SCENE 16: DETERMINISTIC RULEBOOK PROMPT COMPILER  [02:30 - 02:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior), Guardrail Rulebook Module
-ON-SCREEN:  DETERMINISTIC COMPILER
-DELIVERY:   Clean Python architecture keeping prompt injection predictable and bounded.
-NARRATION:  Compile active guardrail rules deterministically in Python by asset category — injecting character rules only into character prompts and set rules into sets.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) showing an 18pt `compile_prompt_with_rules(prompt, category)` function. Action: 0-3s cyan highlight filters `[r for r in rules if r.category == category and r.enabled]`; 3-7s Guardrail Rulebook Module snaps three targeted lines cleanly onto the prompt tail; 7-10s token budget stays tiny and green. Ends on: Category-scoped deterministic compiler.
-SOUND:      Three crisp magnetic clicks locking cleanly into code.
-
----
-SCENE 17: VERSIONING & TOGGLING RULES CLEANLY  [02:40 - 02:50]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Cropped Defect Audit Monitor (Interior)
-ON-SCREEN:  TOGGLEABLE RULEBOOK
-DELIVERY:   Practical developer-UX control preventing over-constrained prompts.
-NARRATION:  Store rules in a clean table with enable toggles and usage counters so teams can retire outdated rules as newer models improve.
-VISUAL:     Start frame: Cropped Defect Audit Monitor (Interior) showing a clean dark rulebook table with zero URL chrome. Action: 0-3s toggle switch smoothly disables an obsolete rule cleanly; 3-7s active rule badge shows `Prevented 14 retries`; 7-10s green `LEAN RULEBOOK` meter holds comfortably under ten rules. Ends on: Maintainable evolving rulebook.
-SOUND:      Crisp toggle switch click and calm subtle studio chime.
-
----
-SCENE 18: MID-BUILD LIVE RULEBOOK PREVENTION DEMO  [02:50 - 03:00]  (10 sec)
+SCENE 4: WORDLESS REVEAL — FLAWLESS STRIPS  [00:30 - 00:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Defect Audit Monitor (Interior), Vision QA Pipeline Lightboard (Interior)
-ON-SCREEN:  DEMO • FIRST-PASS PASS
-VISUAL:     Start frame: Cropped Defect Audit Monitor (Interior) comparing Run 1 (`3 QA retries needed`) against Run 2 with Guardrail Rulebook compiled (`0 retries needed`). Action: 0-3s six fresh Imagen and Veo assets scan cleanly through Vision QA Inspection Lens turning solid green on first pass; 3-7s view glides onto Vision QA Pipeline Lightboard (Interior); 7-10s green `FIRST-PASS RATE: 96%` metric glows. Ends on: Proven retry reduction.
-SOUND:      Six rapid upbeat confirmation pings finishing in a clean chord.
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe, Misty Blue Mountain Ridge (Exterior), Candlelit Banquet Hall Set (Interior)
+ON-SCREEN:  PURE CINEMA PRECISION
+VISUAL:     Start frame: Overhead Editor's Illuminated Light Table (Interior) holding three glowing strips. Action: 0-3s Vintage Brass Optical Loupe glides over Misty Blue Mountain Ridge (Exterior) stills; 3-7s loupe tracks across Candlelit Banquet Hall Set (Interior) stills gleaming flaw-free; 7-10s rise over walnut. Ends on: Spotless strips.
+SOUND:      Swelling strings, felt piano rise, brass glide.
 
 ---
-SCENE 19: STRUCTURED TELEMETRY FOR QA PASS RATES  [03:00 - 03:10]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior)
-ON-SCREEN:  TRACK QA METRICS
-DELIVERY:   Data-driven engineering habit turning QA logs into measurable reliability.
-NARRATION:  Log every QA verdict, defect category, and retry count as structured JSON so Cloud Logging dashboards immediately reveal your top recurring failures.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) showing an 18pt structured JSON log event. Action: 0-3s cyan highlight illuminates `"defect_category": "split_screen", "retry_succeeded": true`; 3-7s clean animated trend bar shows retry rate dropping week over week; 7-10s green `OBSERVABILITY ON` seal locks. Ends on: Measurable visual quality telemetry.
-SOUND:      Crisp log-stream ticks and calm ascending metric chime.
-
----
-SCENE 20: USING GEMINI FLASH FOR FAST LOW-COST QA  [03:10 - 03:20]  (10 sec)
+SCENE 5: YOUR SCRIPT SUPERVISOR  [00:40 - 00:50]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Vision QA Inspection Lens
-ON-SCREEN:  FAST LOW-COST MODEL
-DELIVERY:   Smart model-tiering tip optimizing speed and cloud spend.
-NARRATION:  Use Gemini Flash for routine image and keyframe QA — fast sub-two-second verdicts at tiny token cost — saving Pro models for complex planning.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) showing a two-tier model selector diagram. Action: 0-3s cyan pulse routes `Story Planning` to `Gemini Pro`; 3-7s bright speed bolt routes `Vision QA` through `Gemini Flash` completing in `1.1s`; 7-10s green efficiency gauge fills cleanly. Ends on: Optimal Gemini model tiering.
-SOUND:      Brisk swift swoosh and crisp fast verification ping.
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  A SECOND PAIR OF EYES
+DELIVERY:   Warm explanation of Gemini on set.
+NARRATION:  Every great film set relies on an eagle-eyed script supervisor. Gemini acts as that tireless second pair of eyes across every shot.
+VISUAL:     Start frame: Angled Editor's Illuminated Light Table (Interior). Action: 0-3s Vintage Brass Optical Loupe slides from frame one to two; 3-7s golden rim light traces crisp details; 7-10s loupe settles centered in shadow. Ends on: Quiet vigilance.
+SOUND:      Soft brass tap, steady plucked strings returning.
 
 ---
-SCENE 21: PREVENTING FALSE-POSITIVE QA REJECTIONS  [03:20 - 03:30]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior)
-ON-SCREEN:  CALM STRICT THRESHOLDS
-DELIVERY:   Battle-tested engineering nuance avoiding picky false-alarm retries.
-NARRATION:  Calibrate your QA rubric carefully. Fail only hard defects like extra limbs or split-screens — let subtle artistic choices pass cleanly without nitpicking.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) highlighting an 18pt `SEVERITY_GATE` rule inside the Gemini QA system prompt. Action: 0-3s red severity tag highlights `HARD FAIL: extra limbs, watermarks, cutaway`; 3-7s green tag highlights `PASS: natural lighting nuance`; 7-10s false-retry gauge drops cleanly to near zero. Ends on: Well-calibrated QA sensitivity.
-SOUND:      Crisp scale-balance click and steady clean studio chime.
-
----
-SCENE 22: HUMAN KEEP-ASSET ESCAPE HATCH  [03:30 - 03:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Cropped Defect Audit Monitor (Interior)
-ON-SCREEN:  KEEP-ASSET OVERRIDE
-DELIVERY:   Creator-friendly UX detail keeping humans in full control.
-NARRATION:  Always give humans a one-click Keep override on flagged frames. Automated QA should assist creative judgment, never block a great shot.
-VISUAL:     Start frame: Cropped Defect Audit Monitor (Interior) showing a sleek borderless flagged card with zero URL chrome. Action: 0-3s cursor inspects a crisp generated frame marked amber `Review`; 3-7s single click on `Keep` flips status immediately to solid green `Approved`; 7-10s production continues seamlessly without rerendering. Ends on: Respectful human override UX.
-SOUND:      Crisp button tap and warm immediate approval chime.
-
----
-SCENE 23: SCOPING SERIES-SPECIFIC VS GLOBAL RULES  [03:40 - 03:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Guardrail Rulebook Module
-ON-SCREEN:  SCOPE YOUR RULES
-DELIVERY:   Clean architectural separation preventing channel rules from leaking everywhere.
-NARRATION:  Keep universal craft rules separate from series-specific publishing guidelines so developer tutorial rules never accidentally override an unrelated creative film.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) displaying two distinct glowing rule drawers. Action: 0-3s Guardrail Rulebook Module locks `Global Craft Rules` (single-view, clean audio); 3-7s separate teal slot locks `Series / Channel Rules` applied only to matching projects; 7-10s clean boundary line confirms zero unintended bleed. Ends on: Cleanly scoped rule layers.
-SOUND:      Two distinct cabinet-lock snaps confirming clear separation.
-
----
-SCENE 24: RUNNING GOLDEN-SET QA REGRESSION TESTS  [03:50 - 04:00]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior)
-ON-SCREEN:  GOLDEN QA TEST SUITE
-DELIVERY:   Software-engineering rigor applied cleanly to multimodal prompts.
-NARRATION:  Keep ten known-bad and ten known-good images in a pytest suite. Whenever you edit your QA prompt, verify accuracy stays above ninety-five percent.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) running `pytest tests/test_vision_qa.py` in an 18pt terminal pane. Action: 0-3s ten known-defect fixtures trigger `EXPECTED FAIL` cleanly; 3-7s ten clean fixtures pass solid green; 7-10s terminal prints `20/20 passed • 100% accuracy`. Ends on: Regression-tested QA rubric.
-SOUND:      Rapid rhythmic pytest pass ticks finishing with a bright chime.
-
----
-SCENE 25: COMPLETE SELF-HEALING LOOP RECAP  [04:00 - 04:10]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior)
-ON-SCREEN:  THE SELF-HEALING LOOP
-DELIVERY:   Energetic synthesis uniting all three reliability pillars cleanly.
-NARRATION:  Put it together: Gemini Flash scores strict booleans, bounded auto-heal fixes misses once, and your Guardrail Rulebook prevents repeats automatically.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) illuminating the closed architectural ring. Action: 0-3s bright cyan signal flows through `Strict QA` and `1-Retry Heal`; 3-7s signal sweeps through `Distill Rule` and `Scoped Compiler`; 7-10s entire closed loop glows steady emerald green. Ends on: Complete verified feedback architecture.
-SOUND:      Four crisp ascending glass tones locking into a clean chord.
-
----
-SCENE 26: PITFALL #1 — VAGUE SUBJECTIVE QA PROMPTS  [04:10 - 04:20]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior), Vision QA Inspection Lens
-ON-SCREEN:  PITFALL • VAGUE RUBRICS
-DELIVERY:   Sharp memorable recap for pitfall number one.
-NARRATION:  Two QA pitfalls to skip. First, never ask a model to rate quality one to ten — binary pass checks give consistent repeatable gates.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) showing a noisy oscillating `"score: 7/10"` metric flashing amber. Action: 0-3s Vision QA Inspection Lens crosses out vague numeric scoring; 3-7s clean boolean fields (`passed: true/false`) snap solidly into place; 7-10s green `DETERMINISTIC GATE` badge lights. Ends on: Clear binary QA rule.
-SOUND:      Brief oscillating buzz snapping cleanly into one solid ping.
-
----
-SCENE 27: PITFALL #2 — BLOATED RULEBOOKS  [04:20 - 04:30]  (10 sec)
+SCENE 6: INSPECT EARLY WHILE FRESH  [00:50 - 01:00]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Guardrail Rulebook Module
-ON-SCREEN:  PITFALL • RULE BLOAT
-DELIVERY:   Clear second takeaway keeping compiled prompts lean and effective.
-NARRATION:  Second, keep your active rulebook lean — five to ten crisp positive rules per category. Fifty conflicting rules drown out your actual scene prompt.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) showing an overstuffed stack of fifty glowing cards pulsing amber. Action: 0-3s clean prune sweep trims duplicates down to six crisp rules inside Guardrail Rulebook Module; 3-7s prompt signal clarity meter jumps sharply green; 7-10s clean compact badge locks. Ends on: Lean high-signal rulebook.
-SOUND:      Brisk declutter sweep followed by a pure crisp chime.
+ASSETS:     Editor's Illuminated Light Table (Interior), Fine Soft Editor's Brush
+ON-SCREEN:  CATCH SLIPS EARLY
+DELIVERY:   Seasoned counsel on early inspection.
+NARRATION:  Inspect shots early while references and dailies stay fresh. Catching one drifted collar today saves hours of heartbreak in final edit.
+VISUAL:     Start frame: Overhead Editor's Illuminated Light Table (Interior). Action: 0-3s Fine Soft Editor's Brush sweeps fresh 35mm stills; 3-7s matte tweezers align portrait beside interior still; 7-10s focus matches warmth. Ends on: Early habit.
+SOUND:      Camel-hair sweep, wood tap, calm bass pulse.
 
 ---
-SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+SCENE 7: POINT 1 — FACE & WARDROBE  [01:00 - 01:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode QA Code Studio (Interior)
-ON-SCREEN:  TRY IT YOURSELF
-DELIVERY:   Inviting hands-on developer exercise for immediate implementation.
-NARRATION:  Try it yourself: build a twenty-line Gemini Flash vision checker with three boolean fields and test it on one clean and one flawed image.
-VISUAL:     Start frame: Dark Mode QA Code Studio (Interior) highlighting `python vision_qa_check.py good.png flawed.png` in 18pt font. Action: 0-3s terminal prints `good.png -> PASS (0.9s)`; 3-7s terminal prints `flawed.png -> FAIL: split_screen detected + repair_instruction`; 7-10s bright green `QA GATE WORKING` badge lights. Ends on: Working developer QA challenge.
-SOUND:      Crisp Enter tap and clean pass-then-catch confirmation chimes.
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  1 • FACE & WARDROBE
+DELIVERY:   Crisp start to the five-point eye.
+NARRATION:  First of five checks: face and wardrobe faithfulness. Cheekbones, hairline, wool weave, and clasp must stay unmistakably one living person.
+VISUAL:     Start frame: Macro Editor's Illuminated Light Table (Interior) showing two portraits. Action: 0-3s Vintage Brass Optical Loupe inspects wool collar left; 3-7s loupe glides right confirming matching brow and clasp; 7-10s focus unites both. Ends on: True casting.
+SOUND:      Brass slide on glass, crisp cello pluck.
 
 ---
-SCENE 29: CODE & VERTEX AI DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
+SCENE 8: POINT 2 — COLOR & LIGHT  [01:10 - 01:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior), Guardrail Rulebook Module
-ON-SCREEN:  CODE & DOCS BELOW
-DELIVERY:   Helpful resource pointer with zero browser URLs on screen.
-NARRATION:  Grab the Gemini Vision QA schema, bounded auto-heal loop, and Vertex AI multimodal documentation linked right down in the description.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) clean and minimal with zero browser URLs visible. Action: 0-3s Guardrail Rulebook Module aligns beside a smooth downward animated arrow; 3-7s sleek icons for `Vision QA Repo` and `Gemini Docs` glow evenly; 7-10s subtle zoom settles cleanly. Ends on: Minimal clean resource pointer.
-SOUND:      Soft downward digital chime and subtle tactile click.
+ASSETS:     Candlelit Banquet Hall Set (Interior), Misty Blue Mountain Ridge (Exterior)
+ON-SCREEN:  2 • COLOR & LIGHT
+DELIVERY:   Lyrical voice on tonal cohesion.
+NARRATION:  Second: signature color and light harmony. A golden beeswax hall should never chill into harsh noon, nor twilight indigo fade to gray.
+VISUAL:     Start frame: Eye-level Candlelit Banquet Hall Set (Interior) in amber glow. Action: 0-3s tapers bathe rough stone warmly; 3-7s cut opens Misty Blue Mountain Ridge (Exterior) in cool indigo dusk; 7-10s dawn light touches far peaks. Ends on: Unified light.
+SOUND:      Candle hush fading to breeze, warm piano.
 
 ---
-SCENE 30: SUBSCRIBE & SEASON FINALE CTA  [04:50 - 05:00]  (10 sec)
+SCENE 9: POINT 3 — GROUNDED SETS  [01:20 - 01:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Candlelit Banquet Hall Set (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  3 • GROUNDED SETS
+DELIVERY:   Architectural poise trusting real gravity.
+NARRATION:  Third: grounded architecture. Trace every doorway, stone column, and tabletop edge. Vaulted arches must meet solid stone with real weight.
+VISUAL:     Start frame: Symmetrical Candlelit Banquet Hall Set (Interior). Action: 0-3s push traces tall stone columns into vaults; 3-7s Vintage Brass Optical Loupe inspects celluloid arches and level timber; 7-10s focus locks straight lines. Ends on: Solid world.
+SOUND:      Stone-hall resonance, low bass, brass rest.
+
+---
+SCENE 10: POINT 4 — CLEAN FRAMES  [01:30 - 01:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Editor's Illuminated Light Table (Interior), Fine Soft Editor's Brush
+ON-SCREEN:  4 • CLEAN FRAMES
+DELIVERY:   Discerning clarity on spotless framing.
+NARRATION:  Fourth: clean, uncluttered frames. Spot stray text, awkward extra hands, or wandering silhouettes before they steal focus from your story's heart.
+VISUAL:     Start frame: Overhead Editor's Illuminated Light Table (Interior). Action: 0-3s Fine Soft Editor's Brush clears glass as a busy still turns clean; 3-7s tweezers rest beside spotless interiors; 7-10s frosted light frames pure space. Ends on: Clean frame.
+SOUND:      Soft bristle sweep, quiet beat, pure piano.
+
+---
+SCENE 11: POINT 5 — NATURAL MOTION  [01:40 - 01:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Misty Blue Mountain Ridge (Exterior), Quiet Velvet Screening Room (Interior)
+ON-SCREEN:  5 • NATURAL MOTION
+DELIVERY:   Unhurried appreciation for organic motion.
+NARRATION:  Fifth: natural, smooth motion. Watch silver fog drift over ridges or candlelight breathe on stone — cinema moves with weight, never trembling.
+VISUAL:     Start frame: Wide Misty Blue Mountain Ridge (Exterior) in curling mist. Action: 0-3s smooth glide crosses twilight valleys; 3-7s cut to Quiet Velvet Screening Room (Interior) showing that vista on widescreen; 7-10s motion holds steady. Ends on: Fluid grace.
+SOUND:      Valley breeze into velvet hush, soft strings.
+
+---
+SCENE 12: CHECKPOINT — EARNING ITS KEEP  [01:50 - 02:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  FIVE EYES IN HARMONY
+DELIVERY:   Crisp midpoint pause celebrating clarity.
+NARRATION:  Hold a glowing celluloid strip to the light. With those five checkpoints ready, you know at a glance why a frame earns its keep.
+VISUAL:     Start frame: Low angle on Editor's Illuminated Light Table (Interior). Action: 0-3s glide traces five backlit frames on walnut; 3-7s Vintage Brass Optical Loupe sweeps past each spotless still; 7-10s focus widens across the full strip. Ends on: Midpoint poise.
+SOUND:      Five ascending plucks landing on warm bass.
+
+---
+SCENE 13: BEYOND THE OPENING STILL  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Quiet Velvet Screening Room (Interior), Misty Blue Mountain Ridge (Exterior)
+ON-SCREEN:  WATCH THE FULL SHOT
+DELIVERY:   Sharp pivot into moving-shot review.
+NARRATION:  A gorgeous opening still can unravel five seconds later. Subtle drifts surface only once a Veo clip truly begins to breathe.
+VISUAL:     Start frame: Quiet Velvet Screening Room (Interior) projecting Misty Blue Mountain Ridge (Exterior). Action: 0-3s calm opening vista gleams; 3-7s mid-shot motion betrays a faint ridge ripple; 7-10s projection pauses on that slip. Ends on: Drift spotted.
+SOUND:      Projector hum tapering to muted piano pause.
+
+---
+SCENE 14: START, MIDDLE & END CHECK  [02:10 - 02:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  START • MIDDLE • END
+DELIVERY:   Methodical cadence for three-moment checks.
+NARRATION:  Check every Veo clip at three moments — opening, middle, and closing breath — with Gemini verifying faces, light, and sets stay true.
+VISUAL:     Start frame: Overhead Editor's Illuminated Light Table (Interior) showing start, middle, and end stills. Action: 0-3s Vintage Brass Optical Loupe checks opening still; 3-7s loupe tracks across middle still; 7-10s loupe settles on closing still. Ends on: Full check.
+SOUND:      Three brass slides with warm cello notes.
+
+---
+SCENE 15: SPOTTING DRIFT TO THE CUT  [02:20 - 02:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Candlelit Banquet Hall Set (Interior), Quiet Velvet Screening Room (Interior)
+ON-SCREEN:  HOLD TO THE CUT
+DELIVERY:   Keen-eyed focus on steady candlelight.
+NARRATION:  Follow a slow dolly down this candlelit nave. Does a distant arch soften at second six, or does every taper hold faithful to black?
+VISUAL:     Start frame: Dolly inside Candlelit Banquet Hall Set (Interior). Action: 0-3s tapers glow evenly under stone vaults; 3-7s cut to Quiet Velvet Screening Room (Interior) watching that widescreen glide; 7-10s closing seconds hold masonry rock-steady. Ends on: Solid cut.
+SOUND:      Stone-hall tone, poised strings, deep bass.
+
+---
+SCENE 16: ONE THOUGHTFUL RESHOOT  [02:30 - 02:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Editor's Illuminated Light Table (Interior), Fine Soft Editor's Brush
+ON-SCREEN:  ONE CALM RESHOOT
+DELIVERY:   Steady discipline over frantic rerolls.
+NARRATION:  When a shot falters, never spiral into random rerolls. Give clearer positive visual direction for what belongs in frame, and call one thoughtful reshoot.
+VISUAL:     Start frame: Close Editor's Illuminated Light Table (Interior) beside tweezers. Action: 0-3s Fine Soft Editor's Brush clears glass as a hazy strip slides off; 3-7s one crisp replacement strip glides in; 7-10s light reveals sharp detail. Ends on: Calm reshoot.
+SOUND:      Brush whisper, celluloid slide, warm triad.
+
+---
+SCENE 17: KEEP OR SIMPLIFY STAGING  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Quiet Velvet Screening Room (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  TRUST YOUR TASTE
+DELIVERY:   Empowering reminder that taste leads.
+NARRATION:  If that single reshoot shines, lock it cleanly. If trouble lingers, simplify the staging itself — clarity always beats blind luck.
+VISUAL:     Start frame: Quiet Velvet Screening Room (Interior) bathed in soft glow. Action: 0-3s borderless widescreen holds an uncluttered ridge; 3-7s Vintage Brass Optical Loupe rests upright beside an approved strip; 7-10s theater lights dim gently. Ends on: Poised judgment.
+SOUND:      Calm piano chord fading into velvet hush.
+
+---
+SCENE 18: WORDLESS WIPE — ROUGH TO PRINT  [02:50 - 03:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: music_action
+ASSETS:     Quiet Velvet Screening Room (Interior), Candlelit Banquet Hall Set (Interior)
+ON-SCREEN:  ROUGH DAILY TO PRINT
+VISUAL:     Start frame: Quiet Velvet Screening Room (Interior) playing a flickering rough daily of Candlelit Banquet Hall Set (Interior). Action: 0-3s rough daily shimmers with dim uneven arches; 3-7s smooth wipe sweeps left to right into a warm, grounded Candlelit Banquet Hall Set (Interior) print; 7-10s golden glow fills velvet booth. Ends on: Festival print.
+SOUND:      Plucked strings lifting into rich piano swell.
+
+---
+SCENE 19: YOUR STUDIO TASTE BOOK  [03:00 - 03:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  YOUR STUDIO TASTE BOOK
+DELIVERY:   Visionary tone elevating fixes to house style.
+NARRATION:  Refining one shot saves today's scene. Turning hard-won lessons into your studio taste book makes Film Two start twice as strong as Film One.
+VISUAL:     Start frame: Overhead Editor's Illuminated Light Table (Interior) in calm shadow. Action: 0-3s Vintage Brass Optical Loupe rests beside three aligned strips; 3-7s warm rim light grazes walnut grain; 7-10s glide centers on glowing strip. Ends on: Studio legacy.
+SOUND:      Warm cello sustain, rhythmic plucked strings.
+
+---
+SCENE 20: DISTILL LESSONS INTO HABITS  [03:10 - 03:20]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Vision QA Pipeline Lightboard (Interior)
-ON-SCREEN:  NEXT • CLOUD RUN DEPLOY
-DELIVERY:   Warm energetic closing CTA teeing up the Episode Ten finale.
-NARRATION:  In our Season One finale, we'll containerize and deploy the entire generative video pipeline securely on Cloud Run. Subscribe and build along.
-VISUAL:     Start frame: Vision QA Pipeline Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow advances from `S1 E 09` tile to `S1 E 10 • Deploy on Cloud Run`; 3-7s clean container, Cloud Storage, and Vertex AI topology icons animate beside Episode Ten; 7-10s minimal end frame holds steady. Ends on: Crisp Episode Ten finale teaser.
-SOUND:      Warm resolving electronic-acoustic chord tapering cleanly to silence.
+ASSETS:     Editor's Illuminated Light Table (Interior), Fine Soft Editor's Brush
+ON-SCREEN:  DISTILL EVERY LESSON
+DELIVERY:   Practical voice turning snags into habits.
+NARRATION:  Whenever a small flaw visits twice — glassy skin, crowded tables, restless lenses — distill that lesson into one clear habit your studio shares.
+VISUAL:     Start frame: Close Editor's Illuminated Light Table (Interior) with Fine Soft Editor's Brush beside two stills. Action: 0-3s brush passes a crowded frame; 3-7s glide reveals a softly lit benchmark still; 7-10s warm light honors pure texture. Ends on: Shared habit.
+SOUND:      Soft brush stroke, crisp piano, quiet room.
+
+---
+SCENE 21: DESCRIBE THE WARM LAMP  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Candlelit Banquet Hall Set (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  POSITIVE VISUAL CLARITY
+DELIVERY:   Memorable insight spoken with warm conviction.
+NARRATION:  The golden secret of any taste book is positive vision. Describe the warm practical lamp you want — never endless fearful "don't" lists.
+VISUAL:     Start frame: Eye-level Candlelit Banquet Hall Set (Interior) by beeswax tapers. Action: 0-3s amber light washes limestone and linen; 3-7s rack focus reveals deep vaults behind flames; 7-10s Vintage Brass Optical Loupe gleams over that golden still. Ends on: Clear vision.
+SOUND:      Beeswax warmth, lyrical piano, subtle chime.
+
+---
+SCENE 22: HABITS BY CRAFT DEPARTMENT  [03:30 - 03:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Misty Blue Mountain Ridge (Exterior), Editor's Illuminated Light Table (Interior)
+ON-SCREEN:  HABITS BY DEPARTMENT
+DELIVERY:   Organized poise keeping craft lanes distinct.
+NARRATION:  Keep each craft habit in its lane — wardrobe poise for casting, open horizons for exteriors, gentle warmth for interiors — serving every scene cleanly.
+VISUAL:     Start frame: Sweeping dusk over Misty Blue Mountain Ridge (Exterior) in mist. Action: 0-3s twilight traces clean ridge silhouettes; 3-7s cut to Editor's Illuminated Light Table (Interior) showing three ordered lanes; 7-10s balanced glow unites all three. Ends on: Ordered craft.
+SOUND:      Dusk breeze into bench hush, three plucks.
+
+---
+SCENE 23: FILM TWO STARTS STRONGER  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Quiet Velvet Screening Room (Interior), Misty Blue Mountain Ridge (Exterior)
+ON-SCREEN:  EVERY FILM GROWS RICHER
+DELIVERY:   Uplifting tone celebrating creative momentum.
+NARRATION:  By your second short film, opening dailies arrive luminous, grounded, and faithful on take one — leaving your energy free for story and heart.
+VISUAL:     Start frame: Quiet Velvet Screening Room (Interior) bathed in crisp light. Action: 0-3s widescreen unveils Misty Blue Mountain Ridge (Exterior) gliding smoothly; 3-7s silver mist drifts across indigo peaks; 7-10s gentle push fills booth with dawn. Ends on: Richer dailies.
+SOUND:      Swelling cello, felt piano arpeggio, soft hum.
+
+---
+SCENE 24: STEPPING BACK FROM THE TABLE  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe, Fine Soft Editor's Brush
+ON-SCREEN:  THIRTY SPOTLESS FRAMES
+DELIVERY:   Quiet pride surveying thirty glowing frames.
+NARRATION:  Step back from the screening table and take in thirty cohesive, spotless frames — steady warmth, faithful faces, grounded sets, and zero distractions.
+VISUAL:     Start frame: Wide Editor's Illuminated Light Table (Interior) with three glowing strips aligned. Action: 0-3s rise reveals Vintage Brass Optical Loupe on walnut; 3-7s Fine Soft Editor's Brush rests poised beside tweezers; 7-10s frosted light honors thirty frames. Ends on: Complete reel.
+SOUND:      Sustained string chord, quiet walnut stillness.
+
+---
+SCENE 25: READY FOR PREMIERE NIGHT  [04:00 - 04:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Quiet Velvet Screening Room (Interior), Candlelit Banquet Hall Set (Interior), Misty Blue Mountain Ridge (Exterior)
+ON-SCREEN:  READY FOR THE SCREEN
+DELIVERY:   Poised synthesis uniting eye, reshoot, and taste.
+NARRATION:  With a five-point continuity eye, one calm reshoot, and a living taste book behind you, thirty spotless frames step proudly into premiere night.
+VISUAL:     Start frame: Eye-level Quiet Velvet Screening Room (Interior) glowing warmly. Action: 0-3s widescreen shines with Candlelit Banquet Hall Set (Interior); 3-7s dissolve glides into Misty Blue Mountain Ridge (Exterior) at dawn; 7-10s pull back over velvet seats. Ends on: Premiere polish.
+SOUND:      Three ascending piano chords into warm strings.
+
+---
+SCENE 26: PITFALL 1 — TEN VAGUE RE-ROLLS  [04:10 - 04:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Editor's Illuminated Light Table (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  SKIP • BLIND RE-ROLLS
+DELIVERY:   Candid warning on the first craft trap.
+NARRATION:  Skip two classic pitfalls. First, never re-roll the exact same vague direction ten times hoping for luck — pause, diagnose, and refine cleanly once.
+VISUAL:     Start frame: Overhead Editor's Illuminated Light Table (Interior) cluttered with rough strips. Action: 0-3s Vintage Brass Optical Loupe flags repeated flaws; 3-7s messy strips clear leaving one crisp aligned ribbon; 7-10s loupe settles over spotless frame. Ends on: Focus wins.
+SOUND:      Celluloid rustle quieting to one glass tap.
+
+---
+SCENE 27: PITFALL 2 — FEARFUL LISTS  [04:20 - 04:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Editor's Illuminated Light Table (Interior), Fine Soft Editor's Brush
+ON-SCREEN:  SKIP • FEARFUL LISTS
+DELIVERY:   Liberating advice favoring vivid positive clarity.
+NARRATION:  Second, never bury creative direction under endless negative "avoid" lists. Five vivid positive craft habits keep every scene luminous and unmistakably yours.
+VISUAL:     Start frame: Angled Editor's Illuminated Light Table (Interior) in shadow. Action: 0-3s Fine Soft Editor's Brush sweeps frosted glass clean; 3-7s five bright cinema frames glow down center strip; 7-10s warm light rests on wooden handle. Ends on: Joyful clarity.
+SOUND:      Bristle sweep melting into bright piano chord.
+
+---
+SCENE 28: MINI-CHALLENGE — THREE-FRAME NOTE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Quiet Velvet Screening Room (Interior), Vintage Brass Optical Loupe
+ON-SCREEN:  TRY THIS TONIGHT
+DELIVERY:   Playful hands-on filmmaker ritual for tonight.
+NARRATION:  Try this tonight: pause any favorite short film at three random frames and write a crisp three-line script supervisor's note on lighting, wardrobe, and background continuity.
+VISUAL:     Start frame: Quiet Velvet Screening Room (Interior) holding one frozen frame. Action: 0-3s glowing still invites study of fabric and shadow; 3-7s screen shifts across second and third paused frames; 7-10s cut frames Vintage Brass Optical Loupe on walnut. Ends on: Craft ritual.
+SOUND:      Three frame-pause clicks with plucked strings.
+
+---
+SCENE 29: WATCH THE SHOWCASE FILMS  [04:40 - 04:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Quiet Velvet Screening Room (Interior), Candlelit Banquet Hall Set (Interior), Misty Blue Mountain Ridge (Exterior)
+ON-SCREEN:  WATCH THE SHOWCASE
+DELIVERY:   Warm invitation to the showcase films below.
+NARRATION:  Want to study this craft in motion? Watch our polished showcase films — The Starlight Courier and Romeo & Juliet — linked down in the description.
+VISUAL:     Start frame: Quiet Velvet Screening Room (Interior) with zero on-screen links. Action: 0-3s widescreen glows with Misty Blue Mountain Ridge (Exterior) at dusk; 3-7s slow crossfade enters Candlelit Banquet Hall Set (Interior) in candlelight; 7-10s theater holds warm glow. Ends on: Showcase invite.
+SOUND:      Lush string swell, lyrical piano, clean hush.
+
+---
+SCENE 30: SUBSCRIBE & SEASON FINALE  [04:50 - 05:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Quiet Velvet Screening Room (Interior), Editor's Illuminated Light Table (Interior)
+ON-SCREEN:  NEXT • PREMIERE NIGHT
+DELIVERY:   Warm celebratory wrap teasing Episode Ten.
+NARRATION:  Next time, in Episode Ten, our Season One finale arrives: Premiere Night — bringing every reel, voice, and score to the big screen. Subscribe and step inside.
+VISUAL:     Start frame: Glide from Editor's Illuminated Light Table (Interior) glowing in obsidian dark. Action: 0-3s dissolve enters Quiet Velvet Screening Room (Interior) as lamps dim; 3-7s borderless widescreen glows warm gold; 7-10s poised frame fades to black. Ends on: Finale teaser.
+SOUND:      Felt piano and cello resolving to silence.

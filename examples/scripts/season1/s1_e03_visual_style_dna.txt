@@ -1,351 +1,352 @@
 ========================================
-TITLE:          S1 E 03: LOCK VISUAL STYLE ACROSS 30 AI VIDEO SHOTS WITHOUT FINE-TUNING
-PLAYBOOK:       vox_collage_doc (Vox Paper-Collage Documentary)
-LOGLINE:        Stop visual style drift across multi-scene AI videos without training custom weights by anchoring one Master Style Key and extracting subject-free Visual DNA in Gemini.
-AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+TITLE:          S1 E 03: ONE VISUAL SOUL FROM FIRST FRAME TO FINAL CREDITS
+PLAYBOOK:       vox_collage_doc (Editorial Visual Essay & Cinematography Lookbook)
+LOGLINE:        Anchor one unforgettable cinematic look — lighting, film grain, lens warmth, and shadow palette — and carry that unmistakable visual signature across thirty completely different movie locations.
+AUDIENCE:       Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)
 ASPECT RATIO:   16:9
 RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
-NARRATOR VOICE: Leda (Clear, curious analytical developer-explainer cadence; zero filler)
-GCT FORMAT:     Lightboard + Demo (Educational Visual Architecture Walkthrough — Non-Advertorial)
-GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
-GCT THUMBNAIL:  1 KEY. 30 SHOTS. (Single Master Style Key framing three matching shots — use go/cloud-video-template)
-GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
-VISUAL STYLE:   Crisp analytical dark-charcoal lightboard and tactile architectural swatch collage, high-contrast 18pt syntax-highlighted Python panels (browser URLs cropped out), hand-drawn cyan and amber callout arrows, circles, and palette chips moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
-TEMPORAL STYLE: Continuous kinetic diagram choreography with visual shifts every three to five seconds — sliding color swatches, code line highlights, animated arrows, and clean cropped side-by-side outputs with zero dead air.
-MUSIC SCORE:    Crisp analytical documentary groove, 115 BPM, warm upright bass pluck, soft brushed percussion, subtle marimba motif; transparent under narration and lifting smoothly during the two brief live demo preview beats.
+NARRATOR VOICE: Leda (Poetic, insightful cinematographer voice; warm and vivid; zero filler)
+GCT FORMAT:     Cinematography Lookbook Walkthrough & Showcase (Educational — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted table-read rehearsal with studio preview voice only. Before public YouTube release, record warm studio human voiceover (quality mic, clean room tone, gentle compression) and swap per-scene audio in Stage 4, OR obtain advance channel-manager LGTM.
+GCT THUMBNAIL:  ONE LOOK. THIRTY SHOTS. (Three distinct worlds — misty forest, rainy street, coastal lighthouse — united in one teal-and-amber 35mm film grade — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube captions.
+VISUAL STYLE:   Editorial 35mm cinema lookbook and darkened colorist's screening suite on deep obsidian matte black, rich tactile film stills bathed in twilight teal shadows and warm tungsten amber highlights, subtle Kodak film grain and soft lens halation, fluid visual comparisons shifting every 3-5 seconds, zero text walls, zero computer screens, zero watermarks.
+TEMPORAL STYLE: Graceful editorial cinema flow with visual shifts every three to five seconds — triptych reveals, lens-grade transitions, lighting shifts from cold flat glare to lush theatrical atmosphere, and calm breathing room with zero dead air.
+MUSIC SCORE:    Atmospheric art-house cinema underscore, 104 BPM, lush warm string swells, resonant acoustic guitar harmonics, soft analog texture; sits gracefully beneath narration and opens wide during the two wordless visual showcase beats.
 ========================================
 
 ASSET ROSTER (Single-Perspective Assets)
 - PROPS:
-  * Master Style Key Frame — Crisp framed architectural reference card displaying warm amber rim lighting and slate textures on dark matte graphite, isolated and unoccupied.
-  * Cyan Callout Arrow — Clean luminous cyan pointer arrow resting flat over a dark analytical workspace, isolated and unoccupied.
+  * 35mm Anamorphic Cinema Lens — Heavy matte-black vintage cinema prime lens catching subtle teal and amber rim light on dark velvet, isolated and unoccupied.
+  * Warm Amber Glass Filter — Round optical cinematography glass filter glowing softly with warm golden rim light on matte obsidian slate, isolated and unoccupied.
 - SETS:
-  * Style Comparison Lightboard (Interior) — Eye-level dark-slate analytical lightboard holding color swatch strips, lighting angle arcs, and side-by-side image frame slots, unoccupied.
-  * Dark Mode Vision Code Desk (Interior) — Eye-level high-contrast dark-mode code editor displaying 18pt Python Vertex AI Gemini and Imagen conditioning code with browser chrome and URLs cropped out, unoccupied.
-  * Cropped Filmstrip Preview Bay (Interior) — Eye-level borderless 16:9 multi-shot filmstrip comparison screen showing Shot 1 through Shot 30 color consistency with zero browser address bars, unoccupied.
+  * Colorist's Dark Screening Wall (Interior) — Eye-level velvet-dark film colorist's screening studio displaying large borderless widescreen cinema stills glowing richly in the shadows, unoccupied.
+  * Misty Pine Forest at Dawn (Exterior) — Eye-level towering blue-hour evergreen forest draped in low silver mist with a single warm golden cabin lantern glowing far among the trunks, unoccupied.
+  * Rain-Slicked Cobblestone Alley (Exterior) — Eye-level wet brick European street at twilight reflecting warm glowing amber brass streetlamps across dark glistening stones, unoccupied.
+  * Coastal Stone Lighthouse Cliff (Exterior) — Eye-level weathered stone lighthouse towering above dark crashing twilight ocean waves with a warm golden beacon beam piercing sea fog, unoccupied.
 
 ---
-SCENE 1: HOOK — LOCK STYLE WITHOUT FINE-TUNING  [00:00 - 00:10]  (10 sec)
+SCENE 1: HOOK — ONE VISUAL SOUL  [00:00 - 00:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
-ON-SCREEN:  LOCK STYLE • ZERO TRAINING
-DELIVERY:   Immediate outcome hook at second zero; energetic and clear.
-NARRATION:  In this video, we'll lock one visual style across thirty AI video shots using Gemini and Imagen — zero fine-tuning required.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing Master Style Key Frame glowing left. Action: 0-3s three crisp cyan threads shoot out from Master Style Key Frame; 3-7s threads lock matching amber-and-slate color palettes across thirty miniature shot tiles; 7-10s smooth zoom highlights a green `STYLE LOCKED` seal. Ends on: Unified thirty-shot style grid.
-SOUND:      Crisp thread-snap whoosh, cascading soft chimes, clean lock detent.
+ASSETS:     Colorist's Dark Screening Wall (Interior), 35mm Anamorphic Cinema Lens
+ON-SCREEN:  ONE VISUAL SOUL
+DELIVERY:   Warm, magnetic opening with calm poise.
+NARRATION:  Great movies never feel stitched together. See how cinematographers give thirty wildly different locations one unmistakable visual soul from opening frame to credits.
+VISUAL:     Start frame: Vintage cinema lens before the darkened screening wall. Action: 0-3s slow push past dark glass; 3-7s thirty borderless stills awaken in matched teal shadows and amber grain; 7-10s mosaic glows as one film. Ends on: Unified screening wall.
+SOUND:      Soft shutter breath, warm guitar harmonic, cello swell.
 
 ---
-SCENE 2: WHY ADJECTIVE PROMPTS DRIFT APART  [00:10 - 00:20]  (10 sec)
+SCENE 2: VISUAL DRIFT BREAKS IMMERSION  [00:10 - 00:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Filmstrip Preview Bay (Interior), Cyan Callout Arrow
-ON-SCREEN:  THE STYLE DRIFT BUG
-DELIVERY:   Sharp diagnostic clarity calling out the common text-only failure.
-NARRATION:  Repeating words like cinematic lighting in every prompt still fails. Shot one looks glossy, shot twelve looks flat, shot twenty turns neon.
-VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) displaying three adjacent shots from text-only prompts. Action: 0-3s Cyan Callout Arrow points to warm film grain on Shot 1; 3-7s arrow sweeps right highlighting harsh cold plastic sheen on Shot 12; 7-10s amber warning ring circles neon glare on Shot 20. Ends on: Obvious visual inconsistency across shots.
-SOUND:      Three discordant light-switch clicks and subtle low mismatch hum.
+ASSETS:     Colorist's Dark Screening Wall (Interior)
+ON-SCREEN:  WHEN THE LOOK DRIFTS
+DELIVERY:   Candid clarity naming what breaks the spell.
+NARRATION:  Nothing ruins movie immersion faster than visual drift. Shot one breathes like moody thirty-five-millimeter film, then shot two turns into glossy plastic video-game lighting.
+VISUAL:     Start frame: Three borderless stills across the dark screening wall. Action: 0-3s left still glows in Kodak grain; 3-7s center jolts into cold glossy plastic glare; 7-10s right frame washes chalky flat. Ends on: Broken visual spell.
+SOUND:      Harsh fluorescent hum, muted cello dip, stillness.
 
 ---
-SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+SCENE 3: THREE WORLDS, ONE FILM STOCK  [00:20 - 00:30]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Cropped Filmstrip Preview Bay (Interior)
-ON-SCREEN:  FINISHED RESULT FIRST
-DELIVERY:   Upbeat demo-first reveal introducing the locked multi-shot comparison.
-NARRATION:  Look at the finished result first: indoor labs, outdoor plazas, and close-up diagrams all sharing identical palette, grain, and lens physics.
-VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) cleanly cropped with zero URL bar. Action: 0-3s smooth wipe reveals three wildly different locations locked to one warm amber-slate palette; 3-7s animated color-histogram bar stays rock-steady beneath all three frames; 7-10s subtle zoom showcases crisp matched lighting. Ends on: Visually cohesive filmstrip.
-SOUND:      Smooth glass wipe whoosh and calm resonant confirmation chime.
+ASSETS:     Colorist's Dark Screening Wall (Interior)
+ON-SCREEN:  ONE LOOK • THREE WORLDS
+DELIVERY:   Warm reveal showing finished unity first.
+NARRATION:  Look at the finished unity first: a misty dawn forest, a rain-slicked alley, and a coastal lighthouse, all born from one roll of film.
+VISUAL:     Start frame: Three dormant frames across the dark screening wall. Action: 0-3s gold light wakes misty pines left; 3-7s sweep illuminates wet alley center and lighthouse right; 7-10s slow push reveals matched teal shadows. Ends on: Unified triptych.
+SOUND:      Silky sweep swell, sustained warm string chord.
 
 ---
-SCENE 4: LIVE MULTI-SHOT STYLE LOCK DEMO  [00:30 - 00:40]  (10 sec)
+SCENE 4: SHOWCASE — THREE WORLDS UNITED  [00:30 - 00:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Filmstrip Preview Bay (Interior), Style Comparison Lightboard (Interior)
-ON-SCREEN:  DEMO • 30 MATCHING SHOTS
-VISUAL:     Start frame: Borderless playback on Cropped Filmstrip Preview Bay (Interior). Action: 0-3s playback glides from exterior establishing shot to close-up studio bench with matching rim light; 3-7s animated cyan spectrum bars compare palette values across Shots 1, 15, and 30 showing near-identical balance; 7-10s view slides cleanly onto Style Comparison Lightboard (Interior). Ends on: Verified style-locked sequence.
-SOUND:      Brisk kinetic film-strip glide and three crisp ascending lock tones.
+ASSETS:     Misty Pine Forest at Dawn (Exterior), Rain-Slicked Cobblestone Alley (Exterior), Coastal Stone Lighthouse Cliff (Exterior)
+ON-SCREEN:  THREE WORLDS • ONE GRADE
+VISUAL:     Start frame: Misty pine forest bathed in blue-hour mist. Action: 0-3s slow glide toward golden cabin lantern; 3-7s match dissolve into rain-slicked alley beneath amber brass lamps; 7-10s sweep rises onto foggy coastal lighthouse cliff. Ends on: Three worlds in one Kodak grade.
+SOUND:      Soaring strings and guitar over wind, rain, and surf.
 
 ---
-SCENE 5: STACK & WHAT STYLE CONDITIONING MEANS  [00:40 - 00:50]  (10 sec)
+SCENE 5: CHOOSING YOUR NORTH STAR  [00:40 - 00:50]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
-ON-SCREEN:  STYLE CONDITIONING
-DELIVERY:   Plain-English definition avoiding dense machine-learning jargon.
-NARRATION:  Instead of training custom model weights, we combine Vertex AI Imagen, Gemini vision, and Veo using visual conditioning — showing, not describing.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) highlighting two clear branches. Action: 0-3s slow red `Fine-Tuning` loop fades cleanly out left; 3-7s Master Style Key Frame slides center feeding clean arrows into Imagen and Veo nodes; 7-10s Gemini vision badge glows cleanly beside the arrow. Ends on: Zero-training conditioning architecture.
-SOUND:      Soft fade click followed by three crisp ascending diagram pings.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Warm Amber Glass Filter
+ON-SCREEN:  THE MASTER LOOK FRAME
+DELIVERY:   Grounded guidance introducing one visual anchor.
+NARRATION:  Before filming a single scene, anchor your North Star. Use Imagen to craft one unforgettable Master Look Frame holding your film's exact light and mood.
+VISUAL:     Start frame: Warm amber glass filter on slate before the dark wall. Action: 0-3s golden rim kisses glass bevel; 3-7s solitary Master Look Frame blooms center in teal and amber; 7-10s camera eases toward centerpiece. Ends on: Luminous North Star frame.
+SOUND:      Delicate glass ring, warm guitar pluck, soft strings.
 
 ---
-SCENE 6: TWO HALVES OF VISUAL LOCKING  [00:50 - 01:00]  (10 sec)
+SCENE 6: WHAT A VISUAL SIGNATURE IS  [00:50 - 01:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Cyan Callout Arrow
-ON-SCREEN:  IMAGE + TEXT DNA
-DELIVERY:   Clear two-part mental model developers remember immediately.
-NARRATION:  Reliable locking uses two anchors together: one Master Style Key image for pixels, plus a subject-free Visual DNA JSON for prompts.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) split cleanly into two glowing pads. Action: 0-3s Cyan Callout Arrow illuminates left pad (`Master Style Key Image`); 3-7s arrow sweeps right to illuminate (`Visual DNA JSON`); 7-10s glowing bridge merges both anchors into one unified conditioning pipe. Ends on: Dual-anchor conditioning model.
-SOUND:      Two crisp mechanical snaps merging into one steady hum.
+ASSETS:     35mm Anamorphic Cinema Lens, Warm Amber Glass Filter
+ON-SCREEN:  ATMOSPHERE OVER OBJECTS
+DELIVERY:   Poetic insight separating mood from props.
+NARRATION:  A cinematographer's visual signature is never the objects inside the shot. It lives in light direction, color harmony, lens texture, and the air itself.
+VISUAL:     Start frame: Vintage cinema lens beside amber glass filter on velvet. Action: 0-3s macro arc traces teal light along black metal; 3-7s tungsten light refracts through golden glass; 7-10s focus melts background into oval bokeh. Ends on: Sculpted optics in mood.
+SOUND:      Focus-ring whisper, sustained warm viola note.
 
 ---
-SCENE 7: STEP 1 — GENERATING THE MASTER STYLE KEY  [01:00 - 01:10]  (10 sec)
+SCENE 7: SHADOW HUE VS. PRACTICAL LIGHT  [01:00 - 01:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior)
-ON-SCREEN:  STEP 1 • STYLE KEY
-DELIVERY:   Focused code walkthrough starting the hands-on build.
-NARRATION:  Step one: generate one clean Master Style Key in Imagen representing your target medium, lighting direction, lens depth, and color palette.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying an 18pt Python `generate_style_key` function. Action: 0-3s cyan bar highlights `model="imagen-3.0-generate-002"`; 3-7s amber underline sweeps `lighting`, `palette`, and `texture` fields; 7-10s generated Master Style Key thumbnail renders cleanly in the right preview pane. Ends on: Crisp generated Style Key.
-SOUND:      Quick keystroke tap, soft shutter click, gentle render chime.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Misty Pine Forest at Dawn (Exterior)
+ON-SCREEN:  SHADOW & PRACTICAL LIGHT
+DELIVERY:   Vivid clarity pairing shadows and warm lamps.
+NARRATION:  Build your Master Look Frame with one bold pairing: choose the quiet color resting inside your shadows, then answer it with warm practical light.
+VISUAL:     Start frame: Neutral pine forest still on the dark screening wall. Action: 0-3s twilight teal infuses evergreens and undergrowth; 3-7s distant lantern blooms tungsten amber across low silver mist; 7-10s cool shadow and amber glow balance. Ends on: Graded dawn forest.
+SOUND:      Low bowed bass answered by shimmering guitar harmonic.
 
 ---
-SCENE 8: WHAT MAKES A GREAT STYLE KEY  [01:10 - 01:20]  (10 sec)
+SCENE 8: MOTIVATED LIGHT OVER GLARE  [01:10 - 01:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
-ON-SCREEN:  KEEP STYLE KEY CLEAN
-DELIVERY:   Practical visual-craft tip preventing noisy reference artifacts.
-NARRATION:  Keep your Style Key uncluttered — zero text overlays, zero watermarks, and zero extreme close-ups so every downstream shot inherits clean atmosphere.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) comparing a noisy text-heavy image against Master Style Key Frame. Action: 0-3s red ring flags watermark corners and floating UI text on the bad sample; 3-7s clean swipe focuses on Master Style Key Frame's balanced light and clean surface grain; 7-10s green `CLEAN ANCHOR` badge snaps on. Ends on: Uncluttered reference frame.
-SOUND:      Quick muted warning click followed by crisp clean approval ping.
+ASSETS:     Rain-Slicked Cobblestone Alley (Exterior)
+ON-SCREEN:  MOTIVATED CINEMA LIGHT
+DELIVERY:   Crisp contrast trading flat glare for drama.
+NARRATION:  Flat sourceless glare drains every frame of mystery. Replace uniform brightness with motivated lamps, wet reflections, and warm amber pools carved from deep shadow.
+VISUAL:     Start frame: Wet cobblestone alley under flat, pale midday glare. Action: 0-3s harsh glare dims into brooding twilight; 3-7s brass streetlamps spill warm amber cones down wet brick; 7-10s dark stones mirror golden puddles. Ends on: Sculpted twilight alley.
+SOUND:      Soft lamp click, gentle rain, warm cello swell.
 
 ---
-SCENE 9: LETTING CREATORS UPLOAD EXISTING BRAND FRAMES  [01:20 - 01:30]  (10 sec)
+SCENE 9: GRAIN VS. PAINTERLY BRUSHSTROKE  [01:20 - 01:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior)
-ON-SCREEN:  CUSTOM STYLE UPLOAD
-DELIVERY:   Practical architecture flexibility for teams with brand guides.
-NARRATION:  Already have an approved brand illustration or studio photo? Accept user uploads into the exact same Style Key slot after validation.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) showing an 18pt `validate_style_upload` endpoint. Action: 0-3s teal highlight marks magic-byte PNG/JPEG validation; 3-7s animated arrow drops an uploaded frame neatly into `style_key.png`; 7-10s downstream extraction pipeline triggers identically. Ends on: Unified generated-or-uploaded path.
-SOUND:      Smooth upload drop click and clean validation chime.
+ASSETS:     Colorist's Dark Screening Wall (Interior)
+ON-SCREEN:  ONE TACTILE TEXTURE
+DELIVERY:   Discerning voice urging one steady texture.
+NARRATION:  Next, choose how your world feels to touch. Natural Kodak film grain, painterly brushwork, or crisp modern glass — commit to one texture from frame one.
+VISUAL:     Start frame: Three texture panels across the dark screening wall. Action: 0-3s painted brushstrokes shimmer softly left; 3-7s glossy synthetic sheen fades quietly center; 7-10s organic 35mm Kodak grain expands full width. Ends on: Tactile 35mm grain study.
+SOUND:      Soft brush whisper, warm analog celluloid texture.
 
 ---
-SCENE 10: STEP 2 — EXTRACTING SUBJECT-FREE VISUAL DNA  [01:30 - 01:40]  (10 sec)
+SCENE 10: FOCAL DEPTH & LENS WARMTH  [01:30 - 01:40]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior), Cyan Callout Arrow
-ON-SCREEN:  STEP 2 • VISUAL DNA
-DELIVERY:   Exciting core technique — separating style from scene objects.
-NARRATION:  Step two is the secret weapon: pass your Style Key to Gemini vision and extract a Visual DNA JSON describing style only.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying an 18pt `extract_visual_dna` call. Action: 0-3s Cyan Callout Arrow points to `contents=[style_key_image, EXTRACT_PROMPT]`; 3-7s amber highlight marks `response_schema=VisualDNA`; 7-10s clean JSON block slides out showing `medium`, `palette_hex`, `lighting_rig`, and `surface_grain`. Ends on: Structured Visual DNA output.
-SOUND:      Crisp scan sweep and four soft ascending field chimes.
+ASSETS:     35mm Anamorphic Cinema Lens, Warm Amber Glass Filter
+ON-SCREEN:  LENS WARMTH & HALATION
+DELIVERY:   Unhurried delight in vintage optical poetry.
+NARRATION:  Now shape your glass. Let shallow focus soften the distance, warm your highlights gently, and wrap glowing practical lamps in delicate amber halation.
+VISUAL:     Start frame: Profile of cinema lens as amber glass filter slides in. Action: 0-3s harsh edge light softens through warm glass; 3-7s shallow focus blooms oval flares; 7-10s delicate halation wraps warm highlights. Ends on: Glowing vintage cinema optics.
+SOUND:      Optical glass glide, warm cello sustain, airy shimmer.
 
 ---
-SCENE 11: WHY SUBJECT-FREE EXTRACTION MATTERS  [01:40 - 01:50]  (10 sec)
+SCENE 11: KEEPING THE MASTER FRAME PURE  [01:40 - 01:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
-ON-SCREEN:  STRIP OUT SUBJECTS
-DELIVERY:   Clear analogy explaining scene bleed so any developer gets it immediately.
-NARRATION:  If your Style Key shows a coffee mug, naive descriptions copy that mug into every scene. Explicitly strip all physical objects out.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing Master Style Key Frame next to extracted tags. Action: 0-3s amber warning circle flags `"wooden desk"` and `"ceramic mug"` inside a naive caption; 3-7s glowing cyan filter sweeps across, deleting concrete nouns while preserving `"warm rim light"` and `"matte slate"`; 7-10s green `SUBJECT-FREE` seal locks. Ends on: Pure atmospheric style descriptor.
-SOUND:      Soft filter sweep whoosh and clean snap confirmation.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Coastal Stone Lighthouse Cliff (Exterior)
+ON-SCREEN:  PURE UNCLUTTERED FRAME
+DELIVERY:   Calm advice protecting serene simplicity.
+NARRATION:  Keep your Master Look Frame clean and serene. No crowded edges, no floating titles, no messy glare — just honest light every future set can trust.
+VISUAL:     Start frame: Crowded test still glowing on the dark screening wall. Action: 0-3s edge clutter dissolves into matte black; 3-7s coastal stone lighthouse emerges serene in misty sea air; 7-10s golden beam settles poised. Ends on: Pure uncluttered Master Look Frame.
+SOUND:      Soft sea-breeze exhale, two calm warm notes.
 
 ---
-SCENE 12: INTERMEDIATE RECAP — DUAL STYLE ANCHOR  [01:50 - 02:00]  (10 sec)
+SCENE 12: CHECKPOINT — ONE VISUAL COMPASS  [01:50 - 02:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior)
-ON-SCREEN:  RECAP • KEY + DNA
-DELIVERY:   Tight rhythmic checkpoint transitioning into anti-bleed conditioning.
-NARRATION:  Checkpoint: we have one clean Style Key image and one subject-free Visual DNA JSON. Now let's condition Imagen and Veo without bleed.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing both anchors glowing solid green. Action: 0-3s green check badges lock onto `Style Key` and `Visual DNA`; 3-7s glowing teal arrow launches right into the `Conditioning Engine` module; 7-10s camera glides cleanly forward. Ends on: Ready for conditioning code.
-SOUND:      Two crisp check pings and smooth forward slide whoosh.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Warm Amber Glass Filter
+ON-SCREEN:  EVERY DEPARTMENT'S COMPASS
+DELIVERY:   Steady midpoint honoring one shared compass.
+NARRATION:  Hold up that single Master Look Frame. Across lighting, sets, wardrobe, and color, one iconic photograph becomes the visual compass for every creative department.
+VISUAL:     Start frame: Master Look Frame centered above amber glass filter. Action: 0-3s slow pullback reveals four dark satellite stills; 3-7s golden light tints surrounding stills to match shadow and warmth; 7-10s entire wall balances. Ends on: Luminous department compass.
+SOUND:      Warm string cadence resolving open, gentle glass tone.
 
 ---
-SCENE 13: STEP 3 — ANTI-SCENE-BLEED SYSTEM RULES  [02:00 - 02:10]  (10 sec)
+SCENE 13: PURE ATMOSPHERE WITH GEMINI  [02:00 - 02:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior)
-ON-SCREEN:  ANTI-SCENE-BLEED
-DELIVERY:   Sharp prompt-architecture technique solving reference leakage.
-NARRATION:  Passing a reference image directly can cause scene bleed — copying the reference background into new locations. Add an explicit anti-bleed instruction.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) highlighting an 18pt `STYLE_CONDITIONING_GUARD` constant. Action: 0-3s amber glow illuminates `"Transfer lighting, palette, and rendering medium ONLY"`; 3-7s cyan underline highlights `"NEVER copy background architecture or objects from Style Key"`; 7-10s clean shield badge locks beside the prompt builder. Ends on: Guarded conditioning prompt.
-SOUND:      Crisp highlight sweeps and solid guard lock chime.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Coastal Stone Lighthouse Cliff (Exterior)
+ON-SCREEN:  PURE ATMOSPHERE ONLY
+DELIVERY:   Curious tone introducing Gemini's colorist eye.
+NARRATION:  Now let Gemini read your Master Look Frame like a master colorist — translating light, grain, shadow density, and lens feel into pure atmosphere without naming objects.
+VISUAL:     Start frame: Coastal lighthouse still glowing left on the dark wall. Action: 0-3s stone tower blurs softly into luminous fog; 3-7s four bands — teal shadow, amber light, haze, grain — bloom right; 7-10s shapes vanish into pure mood. Ends on: Distilled light palette.
+SOUND:      Shimmering guitar harmonic, airy veil sweep, warm strings.
 
 ---
-SCENE 14: CONDITIONING IMAGEN ASSETS WITH STYLE KEY  [02:10 - 02:20]  (10 sec)
+SCENE 14: STOPPING LOCATION BLEED  [02:10 - 02:20]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior), Style Comparison Lightboard (Interior)
-ON-SCREEN:  CONDITION IMAGEN CALLS
-DELIVERY:   Clean code-to-visual mapping showing how cast and sets inherit style.
-NARRATION:  Inject the Style Key image plus Visual DNA prefix into every Imagen character, prop, and location call so your entire cast shares one universe.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying an 18pt `render_asset_image` helper. Action: 0-3s cyan bar highlights `style_reference=style_key_bytes`; 3-7s smooth pan shifts right onto Style Comparison Lightboard (Interior); 7-10s character, prop, and room plates illuminate matching exact warm lighting. Ends on: Cohesive styled asset roster.
-SOUND:      Keystroke tap followed by three matching shutter chimes.
+ASSETS:     Coastal Stone Lighthouse Cliff (Exterior), Misty Pine Forest at Dawn (Exterior)
+ON-SCREEN:  ZERO LOCATION BLEED
+DELIVERY:   Memorable warning against leaking objects.
+NARRATION:  Leave a stone lighthouse inside your visual notes, and phantom towers bleed into a quiet pine forest. Strip the objects out; carry only light.
+VISUAL:     Start frame: Split pairing coastal mood with misty dawn forest. Action: 0-3s phantom stone turret looms awkwardly among wet pines left; 3-7s velvety wipe sweeps tower away; 7-10s unspoiled forest keeps golden mist right. Ends on: Pure graded pine forest.
+SOUND:      Hollow stone echo fading into pine wind and strings.
 
 ---
-SCENE 15: CONDITIONING VEO VIDEO SHOTS  [02:20 - 02:30]  (10 sec)
+SCENE 15: PROTECTING AGAINST COLOR CLUTTER  [02:20 - 02:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior)
-ON-SCREEN:  SLOT 1 = STYLE KEY
-DELIVERY:   Clear API slot discipline for consistent video rendering.
-NARRATION:  Reserve slot one of every Veo reference list for your Master Style Key, followed by the current scene's location and hero assets.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) focused on an 18pt `reference_images` Python array. Action: 0-3s amber badge pins `reference_images[0] = style_key`; 3-7s cyan badges fill slots `[1]` (`set_plate`) and `[2]` (`hero_prop`); 7-10s glowing lock verifies slot ordering across all thirty scenes. Ends on: Fixed slot-one convention.
-SOUND:      Three crisp magnetic slot snaps in rapid rhythm.
+ASSETS:     Rain-Slicked Cobblestone Alley (Exterior), Warm Amber Glass Filter
+ON-SCREEN:  DISCIPLINED COLOR PALETTE
+DELIVERY:   Refined art-director praise for restraint.
+NARRATION:  Luxury on screen comes from restraint. Shield every scene from stray neon spill and clashing colors so only your twilight shadows and practical warmth enter the lens.
+VISUAL:     Start frame: Wet cobblestone alley jarred by magenta and lime glare. Action: 0-3s amber glass filter drops smoothly across lower lens; 3-7s harsh hues melt into slate stone and brass glow; 7-10s quiet dusk lane shines. Ends on: Restrained twilight street.
+SOUND:      Matte-box filter click, rain softening cello sustain.
 
 ---
-SCENE 16: LOCKING TEMPORAL STYLE TOO  [02:30 - 02:40]  (10 sec)
+SCENE 16: DAWN, DUSK & NIGHT ON ONE ROLL  [02:30 - 02:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Cyan Callout Arrow
-ON-SCREEN:  TEMPORAL STYLE DNA
-DELIVERY:   Valuable pro insight most developers overlook: motion consistency.
-NARRATION:  Style isn't just color — it's motion. Lock a short Temporal Style rule defining camera speed and movement cadence across every shot.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) comparing shaky handheld lines against a smooth steady curve. Action: 0-3s Cyan Callout Arrow flags erratic jitter spikes in red; 3-7s clean teal spline demonstrates calibrated dolly glides matching 115 BPM pacing; 7-10s `TEMPORAL DNA` pill snaps beside `VISUAL DNA`. Ends on: Matched visual and motion style.
-SOUND:      Brief jitter tick transitioning into a smooth fluid glide tone.
+ASSETS:     Misty Pine Forest at Dawn (Exterior), Rain-Slicked Cobblestone Alley (Exterior)
+ON-SCREEN:  DAWN • DUSK • NIGHT
+DELIVERY:   Lyrical flow tracing shifting hours of day.
+NARRATION:  Stories move from misty blue-hour dawn into dusk and deep night. Let brightness shift with the clock while shadow hue, warmth, and grain stay faithful.
+VISUAL:     Start frame: Misty pine forest breathing in silver blue-hour air. Action: 0-3s gentle glide through dawn pines; 3-7s smooth dissolve deepens light into rain-slicked cobblestone dusk with matched grain; 7-10s amber lamps anchor evening shadow. Ends on: Dusk alley on one stock.
+SOUND:      Soft birdsong melting into rain and acoustic guitar.
 
 ---
-SCENE 17: HANDLING LOCATION LIGHTING SHIFTS  [02:40 - 02:50]  (10 sec)
+SCENE 17: EXTERIORS & INTERIORS IN HARMONY  [02:40 - 02:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Filmstrip Preview Bay (Interior)
-ON-SCREEN:  DAY TO NIGHT COHESION
-DELIVERY:   Practical edge-case guidance showing how locked DNA flexes naturally.
-NARRATION:  What when your story moves from bright daylight to a dark studio? Visual DNA preserves lens grain and palette ratios while shifting exposure.
-VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) showing a daylight exterior beside a dusk interior with zero URL chrome. Action: 0-3s cyan exposure slider drops smoothly from sunny bright to moody warm slate; 3-7s matching amber rim accents and texture meters stay aligned across both frames; 7-10s green `COHESIVE SHIFT` badge appears. Ends on: Believable lighting transition.
-SOUND:      Smooth dimmer slide hum and crisp harmonic ping.
+ASSETS:     Coastal Stone Lighthouse Cliff (Exterior), Colorist's Dark Screening Wall (Interior)
+ON-SCREEN:  EXTERIOR TO INTERIOR
+DELIVERY:   Subtle editorial poise linking outdoors and in.
+NARRATION:  Carry that same unspoken grammar indoors. When storm-swept cliffs cut into a hushed interior, matching tungsten warmth and shadow falloff make every cut feel seamless.
+VISUAL:     Start frame: Split pairing stormy coastal cliff left with darkened screening room right. Action: 0-3s golden beam pierces sea fog left; 3-7s matching warm tungsten grazes velvet shadows right; 7-10s shared grain unites both. Ends on: Seamless exterior-interior cut.
+SOUND:      Distant ocean surf muffling into quiet room tone.
 
 ---
-SCENE 18: MID-BUILD LIVE STYLE AUDIT DEMO  [02:50 - 03:00]  (10 sec)
+SCENE 18: SHOWCASE — ATMOSPHERE LOCKED  [02:50 - 03:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Filmstrip Preview Bay (Interior), Dark Mode Vision Code Desk (Interior)
-ON-SCREEN:  DEMO • STYLE CONSISTENCY
-VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) cycling cleanly through Shots 1, 10, 20, and 30. Action: 0-3s crisp animated color bars sample each shot's highlight and shadow hue showing tight match; 3-7s view slides onto Dark Mode Vision Code Desk (Interior) displaying `style_drift_score: 0.04 (PASS)`; 7-10s green check badge stamps the entire 30-shot batch. Ends on: Verified consistent style pipeline.
-SOUND:      Rhythmic rapid inspection ticks finishing with a clean resonant chord.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Misty Pine Forest at Dawn (Exterior), Rain-Slicked Cobblestone Alley (Exterior), Coastal Stone Lighthouse Cliff (Exterior)
+ON-SCREEN:  LOOKBOOK • FULLY ALIGNED
+VISUAL:     Start frame: Wide tracking glide along the dark screening wall. Action: 0-3s camera drifts past misty dawn pines; 3-7s sweep glides across wet cobblestones into glowing coastal lighthouse cliff; 7-10s pullback locks all three into matching tungsten warmth and twilight shadows. Ends on: Aligned cinema gallery.
+SOUND:      Warm strings and acoustic harmonics soaring; zero narration.
 
 ---
-SCENE 19: AUTOMATED SIDE-BY-SIDE STYLE QA  [03:00 - 03:10]  (10 sec)
+SCENE 19: BRINGING LOOK INTO MOTION WITH VEO  [03:00 - 03:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior), Cyan Callout Arrow
-ON-SCREEN:  SIDE-BY-SIDE STYLE QA
-DELIVERY:   Sharp quality-assurance code pattern using Gemini vision.
-NARRATION:  Verify style automatically before shipping: send the Master Style Key and each generated asset together to Gemini vision for side-by-side scoring.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying an 18pt `score_style_match(style_key, candidate)` function. Action: 0-3s Cyan Callout Arrow highlights both image inputs side by side; 3-7s amber highlight marks `palette_match`, `medium_match`, and `bleed_detected` booleans; 7-10s clean JSON scorecard returns `pass: true`. Ends on: Automated visual QA gate.
-SOUND:      Quick camera scan chirp and crisp pass chime.
+ASSETS:     Misty Pine Forest at Dawn (Exterior), 35mm Anamorphic Cinema Lens
+ON-SCREEN:  STILL LOOK TO MOTION
+DELIVERY:   Quiet wonder as still frames awaken into film.
+NARRATION:  A still frame makes the promise; motion keeps it. Bring your anchored look straight into Veo so mist, warmth, and grain never flinch when cameras roll.
+VISUAL:     Start frame: Pine forest still framed through vintage cinema lens. Action: 0-3s push past dark glass awakens slow drifting mist; 3-7s camera glides through wet evergreens with unbroken grain; 7-10s distant golden lantern shimmers. Ends on: Living moving forest.
+SOUND:      Soft camera motor purr, pine wind, calm strings.
 
 ---
-SCENE 20: DETECTING AND RETRYING STYLE DRIFT  [03:10 - 03:20]  (10 sec)
+SCENE 20: STEADY THROUGH CAMERA PANS  [03:10 - 03:20]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
-ON-SCREEN:  BOUNDED 1-RETRY FIX
-DELIVERY:   Disciplined engineering pattern keeping latency and cost predictable.
-NARRATION:  When Gemini spots drift, append its one-sentence visual fix to the prompt and retry once — never loop endlessly burning quota.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing one overly glossy candidate frame pulsing amber. Action: 0-3s Gemini QA note injects `"reduce specular glare; match matte slate"`; 3-7s bounded retry renders a clean matched plate right beside Master Style Key Frame; 7-10s retry counter locks at `1/1 PASS`. Ends on: Self-healed style plate.
-SOUND:      Brief amber blip, single crisp shutter click, warm green chime.
+ASSETS:     Rain-Slicked Cobblestone Alley (Exterior)
+ON-SCREEN:  STEADY THROUGH EVERY PAN
+DELIVERY:   Craft precision spotlighting sweeping camera moves.
+NARRATION:  Watch closely as the camera pans past wet brick and brass lamps. Subtle haze, soft lens flare, and velvety shadows stay steady across every degree.
+VISUAL:     Start frame: Eye-level dolly down wet twilight cobblestone alley. Action: 0-3s smooth lateral pan traces mossy brick in teal shadow; 3-7s lens crosses brass lamp, catching soft flare with deep blacks; 7-10s pan settles over glistening golden puddles. Ends on: Steady moving pan.
+SOUND:      Silky dolly whisper, soft dripping rain, muted cello.
 
 ---
-SCENE 21: VERSIONING STYLE KEYS IN CLOUD STORAGE  [03:20 - 03:30]  (10 sec)
+SCENE 21: FLARE & MIST IN COASTAL WEATHER  [03:20 - 03:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior)
-ON-SCREEN:  VERSIONED STYLE HASH
-DELIVERY:   Clean cloud-architecture pattern for collaborative production teams.
-NARRATION:  Store every approved Style Key and Visual DNA JSON in Cloud Storage tagged with a hash so teammates reproduce identical renders weeks later.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) showing an 18pt Cloud Storage save helper. Action: 0-3s cyan highlight illuminates `style_hash = sha256(style_key_bytes)[:12]`; 3-7s animated arrow uploads `style_key.png` and `visual_dna.json` to a glowing Cloud Storage bucket icon; 7-10s green `REPRODUCIBLE` tag locks. Ends on: Immutable versioned style bundle.
-SOUND:      Crisp hash calculation tick and smooth upload lock ping.
+ASSETS:     Coastal Stone Lighthouse Cliff (Exterior)
+ON-SCREEN:  LIGHT THROUGH STORM FOG
+DELIVERY:   Poetic poise inside wild coastal weather.
+NARRATION:  Even in crashing surf and drifting coastal fog, your look holds its poise. Golden beacon light blooms in amber halation while dark waves stay teal.
+VISUAL:     Start frame: Wide heroic coastal lighthouse cliff above twilight waves. Action: 0-3s slow push glides toward weathered stone and dark surf; 3-7s golden beam sweeps sea fog in soft halation; 7-10s drifting mist glows warm with steady grain. Ends on: Stormy cliff in poise.
+SOUND:      Distant surf on stone, low foghorn, warm strings.
 
 ---
-SCENE 22: HANDLING RESTYLE INVALIDATION CLEANLY  [03:30 - 03:40]  (10 sec)
+SCENE 22: THE COLORIST'S EYE SIDE BY SIDE  [03:30 - 03:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior)
-ON-SCREEN:  SMART STALE TRACKING
-DELIVERY:   Thoughtful developer-UX pattern avoiding wasted regeneration.
-NARRATION:  If a creator swaps the Style Key later, compare hashes to flag only stale assets for review — never silently wipe approved work.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing four approved asset tiles. Action: 0-3s new Style Key updates `style_hash_v2`; 3-7s soft amber `Review` badges appear gently on older tiles while preserving existing thumbnails; 7-10s clean `Keep` or `Restyle` action toggles highlight smoothly. Ends on: Non-destructive restyle workflow.
-SOUND:      Gentle state-change tap and crisp toggle detent click.
+ASSETS:     Colorist's Dark Screening Wall (Interior)
+ON-SCREEN:  THE COLORIST'S EYE
+DELIVERY:   Discerning discipline trusting trained eyes.
+NARRATION:  Before locking your cut, step back with a colorist's eye. Hang opening, middle, and final frames side by side so any tiny drift shows instantly.
+VISUAL:     Start frame: Forest, alley, and lighthouse stills on the dark wall. Action: 0-3s center alley sits subtly cooler than its neighbors; 3-7s amber glow and deep blacks align all three like twins; 7-10s slow glide confirms tonal unity. Ends on: Balanced three-act triptych.
+SOUND:      Tuning harmonic resolving softly into warm unison.
 
 ---
-SCENE 23: MATCHING ON-SCREEN GRAPHICS TO STYLE DNA  [03:40 - 03:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Cropped Filmstrip Preview Bay (Interior), Cyan Callout Arrow
-ON-SCREEN:  MATCH CALLOUT COLORS
-DELIVERY:   Design-engineering detail making technical videos look unified.
-NARRATION:  Feed the exact hex colors from your Visual DNA JSON into your overlay arrows and title cards so graphics blend natively.
-VISUAL:     Start frame: Cropped Filmstrip Preview Bay (Interior) showing extracted hex tokens beside a clean diagram frame. Action: 0-3s Cyan Callout Arrow links `#38BDF8` and `#F59E0B` from JSON straight to on-screen callout strokes; 3-7s harsh mismatched red label transforms cleanly into matched cyan; 7-10s unified frame looks broadcast-ready. Ends on: Palette-harmonized callouts.
-SOUND:      Smooth palette swatch snap and clean harmonic ping.
-
----
-SCENE 24: COST COMPARISON — CONDITIONING VS FINE-TUNING  [03:50 - 04:00]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior)
-ON-SCREEN:  MINUTES VS HOURS
-DELIVERY:   Crisp practical trade-off builders appreciate immediately.
-NARRATION:  Fine-tuning custom weights requires curated datasets and hours of GPU time. Visual DNA conditioning ships in thirty seconds and swaps styles instantly.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) comparing two visual gauge bars with zero bullet lists. Action: 0-3s left bar (`Custom Training`) stretches tall with clock icon spinning; 3-7s right bar (`Style Key + DNA`) stays compact, lighting green in seconds; 7-10s quick swap flips style cleanly to a new palette. Ends on: Fast flexible conditioning win.
-SOUND:      Quick timer tick followed by crisp snappy chime.
-
----
-SCENE 25: COMPLETE STYLE-LOCK PIPELINE RECAP  [04:00 - 04:10]  (10 sec)
+SCENE 23: LOCKING THIRTY SCENES TO CREDITS  [03:40 - 03:50]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
-ON-SCREEN:  END-TO-END STYLE FLOW
-DELIVERY:   Crisp synthesis tying every step into one clear mental picture.
-NARRATION:  That's the complete loop: anchor one Master Style Key, extract subject-free Visual DNA in Gemini, add anti-bleed guards, and audit side by side.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing four clean connected icons. Action: 0-3s bright cyan signal flows from Master Style Key Frame through Gemini DNA extraction; 3-7s signal sweeps through Anti-Bleed Conditioning into Side-by-Side QA; 7-10s green ring locks all four nodes. Ends on: Four-step visual flow.
-SOUND:      Four clean ascending notes ending in a solid lock tone.
+ASSETS:     Colorist's Dark Screening Wall (Interior), 35mm Anamorphic Cinema Lens
+ON-SCREEN:  SHOT ONE TO SHOT THIRTY
+DELIVERY:   Expansive warmth surveying all thirty scenes.
+NARRATION:  Carry that discipline from opening frame through shot thirty. Wide horizons, quiet rain, and intimate close-ups all sing in one unmistakable key through final credits.
+VISUAL:     Start frame: Vintage lens silhouette pulling back before the dark wall. Action: 0-3s dawn stills glow top left; 3-7s pullback unveils rainy streets and coastal cliffs across center rows; 7-10s thirty borderless stills unite seamlessly. Ends on: Complete thirty-shot mosaic.
+SOUND:      Warm ascending string chord blooming over rich bass.
 
 ---
-SCENE 26: PITFALL #1 — LEAKING OBJECTS INTO DNA  [04:10 - 04:20]  (10 sec)
+SCENE 24: CLIPS INTO AN AUTHORED FILM  [03:50 - 04:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior), Cyan Callout Arrow
-ON-SCREEN:  PITFALL • OBJECT LEAK
-DELIVERY:   Sharp memorable warning for the first common bug.
-NARRATION:  Two pitfalls to avoid. First, inspect your extracted Visual DNA JSON once. Delete any accidental nouns like trees, desks, or specific clothes.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) displaying a Visual DNA JSON block in 18pt font. Action: 0-3s Cyan Callout Arrow catches `"oak desk"` highlighted amber; 3-7s clean deletion removes the noun leaving pure lighting and grain tokens; 7-10s green `PURE STYLE` check illuminates. Ends on: Audited clean DNA string.
-SOUND:      Brief warning tap, quick backspace click, clean confirmation ping.
+ASSETS:     Misty Pine Forest at Dawn (Exterior), Rain-Slicked Cobblestone Alley (Exterior)
+ON-SCREEN:  CLIPS INTO AN AUTHORED FILM
+DELIVERY:   Heartfelt truth about why cinema lingers.
+NARRATION:  Anyone can gather thirty handsome clips. Consistent visual grammar lifts scattered footage into an authored film viewers remember long after the theater goes dark.
+VISUAL:     Start frame: Misty dawn forest centered on its far golden lantern. Action: 0-3s slow meditative push toward amber glow; 3-7s match dissolve carries that golden point into a rain-alley streetlamp; 7-10s camera lingers on wet amber stones. Ends on: Authored poetic stillness.
+SOUND:      Tender solo cello over soft rain and guitar harmonic.
 
 ---
-SCENE 27: PITFALL #2 — COMPETING STYLE ADJECTIVES  [04:20 - 04:30]  (10 sec)
+SCENE 25: FOUR BEATS TO VISUAL UNITY  [04:00 - 04:10]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior)
-ON-SCREEN:  PITFALL • CONFLICTING TERMS
-DELIVERY:   Crisp second takeaway keeping prompts clean and conflict-free.
-NARRATION:  Second, never layer conflicting style buzzwords on top of your Style Key. Let one single source of truth own every pixel's look.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) showing clashing floating tags (`watercolor`, `8k photoreal`, `neon`) over one frame. Action: 0-3s animated sweep clears conflicting buzzwords away; 3-7s single clean `Style Key + DNA` badge settles center; 7-10s frame snaps immediately into sharp cohesive focus. Ends on: Single source of visual truth.
-SOUND:      Clean brush-clear whoosh and crisp lens focus lock.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Warm Amber Glass Filter
+ON-SCREEN:  FOUR BEATS TO VISUAL UNITY
+DELIVERY:   Rhythmic synthesis uniting four simple habits.
+NARRATION:  That is your whole ritual: craft one Master Look Frame, distill pure atmosphere without objects, carry that soul into motion, and review side by side.
+VISUAL:     Start frame: Dark screening wall rising above amber glass filter. Action: 0-3s Master Look Frame and pure atmosphere bloom left; 3-7s moving rain alley and colorist triptych glow right; 7-10s thin golden line joins all four. Ends on: Four luminous lookbook beats.
+SOUND:      Four warm acoustic harmonics on sustained strings.
 
 ---
-SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+SCENE 26: PITFALL ONE — LITERAL OBJECTS  [04:10 - 04:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Vision Code Desk (Interior)
-ON-SCREEN:  TRY IT YOURSELF
-DELIVERY:   Inviting hands-on challenge developers can run in five minutes.
-NARRATION:  Try it yourself: pick one favorite frame, run our Gemini Visual DNA extractor, and generate three totally different locations sharing that look.
-VISUAL:     Start frame: Dark Mode Vision Code Desk (Interior) highlighting `python extract_dna.py reference.png` in 18pt font. Action: 0-3s terminal prints crisp subject-free JSON fields; 3-7s three generated preview tiles — studio, rooftop, server room — pop in with identical amber-slate lighting; 7-10s green `3/3 MATCHED` badge glows. Ends on: Completed developer challenge.
-SOUND:      Crisp command tap and three upbeat matching shutter chimes.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Coastal Stone Lighthouse Cliff (Exterior)
+ON-SCREEN:  PITFALL • LITERAL OBJECTS
+DELIVERY:   Sharp warning preventing accidental echoes.
+NARRATION:  Watch for two cinematography pitfalls. First, never copy a literal object from your reference into every scene — carry only light, lens warmth, and shadow tone.
+VISUAL:     Start frame: Coastal cliff beside a forest crowded with cliff boulders on the dark wall. Action: 0-3s soft spotlight marks misplaced rocks among pines; 3-7s dark veil sweeps rocks away; 7-10s pure pines keep golden mist and teal shadows. Ends on: Clean mood separation.
+SOUND:      Double woodblock caution tap, silky sweep, warm chime.
 
 ---
-SCENE 29: CODE & DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior), Master Style Key Frame
-ON-SCREEN:  CODE & DOCS BELOW
-DELIVERY:   Clear pointer to sample repo and official Vertex AI docs without URLs on screen.
-NARRATION:  Grab the Visual DNA schema, anti-bleed prompt template, and Vertex AI Imagen documentation linked down in the description.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) clean and unobstructed with zero browser URLs. Action: 0-3s Master Style Key Frame aligns beside a clean downward animated arrow; 3-7s crisp icons for `DNA Extractor Code` and `Vertex AI Docs` glow steadily; 7-10s subtle zoom centers neatly. Ends on: Minimal clean resource card.
-SOUND:      Soft downward chime and subtle tactile click.
-
----
-SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
+SCENE 27: PITFALL TWO — CLASHING BUZZWORDS  [04:20 - 04:30]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Style Comparison Lightboard (Interior)
-ON-SCREEN:  NEXT • CONSISTENT CAST
-DELIVERY:   Warm upbeat closing CTA setting up Episode Four.
-NARRATION:  Next episode, we'll keep AI characters identical across all thirty scenes using a two-image lock. Subscribe and try the challenge below.
-VISUAL:     Start frame: Style Comparison Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow advances from `S1 E 03` tile to `S1 E 04 • 2-Image Cast Lock`; 3-7s clean silhouette portrait and full-body lock icons animate beside the Episode Four card; 7-10s minimal clean end frame holds steady. Ends on: Crisp Episode Four teaser.
-SOUND:      Warm resolving acoustic-electronic chord fading cleanly to silence.
+ASSETS:     Colorist's Dark Screening Wall (Interior), Warm Amber Glass Filter
+ON-SCREEN:  PITFALL • MUDDY BUZZWORDS
+DELIVERY:   Crisp conviction favoring clarity over noise.
+NARRATION:  Second, never pile clashing style buzzwords together — neon noir, sunlit watercolor, crisp documentary — until your frame turns muddy. Let one pure visual voice lead.
+VISUAL:     Start frame: Overworked still flickering between neon glare, pastel wash, and harsh gloss on the dark wall. Action: 0-3s amber glass filter glides smoothly past; 3-7s clutter melts into one pure 35mm teal-and-amber voice; 7-10s sharp frame settles. Ends on: Confident cinema frame.
+SOUND:      Discordant shimmer clearing into one pure golden bell.
+
+---
+SCENE 28: FIVE-LINE CINEMATOGRAPHER CHALLENGE  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     35mm Anamorphic Cinema Lens, Misty Pine Forest at Dawn (Exterior)
+ON-SCREEN:  TONIGHT'S CREATIVE CHALLENGE
+DELIVERY:   Inviting creative dare for tonight.
+NARRATION:  Try this tonight: pick one favorite movie frame and describe its lighting, lens, color harmony, and texture in five sensory lines without naming one object.
+VISUAL:     Start frame: Vintage cinema lens beside glowing misty dawn forest on obsidian. Action: 0-3s golden rim traces metal barrel as mist drifts; 3-7s five warm amber wisps evoke light, color, lens, air, and grain; 7-10s gentle push holds mood. Ends on: Intimate lens and misty frame.
+SOUND:      Intimate five-note guitar arpeggio over warm room air.
+
+---
+SCENE 29: LOOKBOOK REFERENCES BELOW  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Colorist's Dark Screening Wall (Interior)
+ON-SCREEN:  LOOKBOOK & REFERENCES BELOW
+DELIVERY:   Generous pointer with zero on-screen links.
+NARRATION:  Explore our Season One lookbook examples and full film references linked down in the description — ready whenever you shape the look of your next story.
+VISUAL:     Start frame: Clean dark screening wall displaying three Season One worlds with zero links. Action: 0-3s warm gold hairline underlines forest, alley, and lighthouse; 3-7s subtle light shimmers across wet stone and fog; 7-10s minimal gallery rests. Ends on: Borderless lookbook gallery.
+SOUND:      Descending acoustic motif and tactile page-turn whisper.
+
+---
+SCENE 30: NEXT EPISODE — CASTING THE HERO  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Colorist's Dark Screening Wall (Interior), 35mm Anamorphic Cinema Lens
+ON-SCREEN:  NEXT • CASTING THE HERO
+DELIVERY:   Warm inviting wrap teasing Episode Four.
+NARRATION:  Now your world shares one unmistakable soul — who walks through it? Subscribe for Episode Four, where we cast your hero and lock their face across every scene.
+VISUAL:     Start frame: Dark screening wall dimming three landscapes behind vintage cinema lens. Action: 0-3s warm tungsten spotlight reveals hero silhouette rising center; 3-7s teal rim traces profile while golden key blooms; 7-10s serene obsidian end frame holds. Ends on: Evocative Episode Four teaser.
+SOUND:      Resolving warm strings and guitar harmonic fading to silence.

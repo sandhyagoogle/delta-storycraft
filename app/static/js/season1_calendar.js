@@ -1,8 +1,7 @@
 /**
- * Season 1: Building with Generative Media — 10-Episode Google Cloud Tech (GCT) YouTube
- * Publishing Calendar, GCT Pre-Publish Checklist, Script Previewer, and One-Click Launcher
- * (S1 E 01 – S1 E 10). Scoped strictly to Season 1 Google Cloud episodes — does not affect
- * other StoryCraft films.
+ * Season 1: The Art of Generative Filmmaking — 10-Episode YouTube Filmmaker Publishing
+ * Calendar, Pre-Publish Craft Checklist, Script Previewer, and One-Click Launcher
+ * (S1 E 01 – S1 E 10). Scoped strictly to Season 1 — does not affect other StoryCraft films.
  * Strictly DOM-constructed via createElement/textContent (no raw HTML injection or inline styles).
  */
 
@@ -11,68 +10,70 @@ import { clear, el } from "./dom.js?v=20261201b";
 import { closeModal, openModal, showToast } from "./modals.js?v=20261202d";
 
 export const SEASON1_SERIES = {
-  title: "Season 1: Building with Generative Media (S1 E 01 – S1 E 10)",
+  title: "Season 1: The Art of Generative Filmmaking (S1 E 01 – S1 E 10)",
   subtitle:
-    "A 10-episode developer-education YouTube series (5:00 each, 16:9 long-form only) aligned to Google Cloud Tech (GCT) YouTube Publishing Guidelines — strictly non-advertorial DevByte, Demo, and Lightboard tutorials using official Google Cloud product names.",
+    "A 10-episode widescreen filmmaking masterclass on YouTube (5:00 each, 16:9 long-form only) crafted for movie makers and creative storytellers — pure visual craft from first spark to premiere night, aligned to Google Cloud Tech publishing standards.",
   liveAppUrl: "https://storycraft-rfgeza4v5q-uc.a.run.app/",
+  pitchDeckUrl:
+    "https://docs.google.com/presentation/d/1nyohoqflBW-H1vHR6XDrj3f2iOSMGeKI-5CeWYNEe5g/edit",
   gctGuidelinesUrl:
     "https://docs.google.com/document/d/1BHuxqfmPfEMc3MnKD7yAB9G5OFVTc1obezkUkDDn8ew/edit?tab=t.0",
-  cadence: "10 Weeks • 1 YouTube Video / Week (Tuesdays)",
-  runtime: "5:00 (30 scenes • GCT 5–7 min sweet spot)",
-  platform: "Google Cloud Tech YouTube (16:9 Long-Form Only)",
-  audience: "Developers & Cloud Builders (Google Cloud Tech YouTube)",
+  cadence: "10 Weeks • 1 Widescreen Film / Week (Tuesdays)",
+  runtime: "5:00 (30 scenes • tight 5–7 min arc)",
+  platform: "YouTube Widescreen (16:9 Long-Form Only)",
+  audience: "Filmmakers, Creative Directors & Visual Storytellers",
   voicePolicy:
-    "AI Voice Policy (GCT): Gemini TTS voices are included for draft timing and unlisted previews only. Public GCT publishing requires clean human voiceover (quality mic + noise gate + light compression uploaded per scene in Stage 4) OR advance LGTM from the GCT channel manager.",
+    "Human-First Voice Policy (Season 1): Preview voices are included for rapid table-read pacing and unlisted review cuts only. Public premiere requires warm studio human voiceover (quality mic, clean room tone, gentle compression uploaded per scene in Stage 4) OR advance channel-manager LGTM.",
 };
 
 export const GCT_PREPUBLISH_RULES = [
   {
-    id: "educational_only",
-    title: "Educational Only (Zero Advertorial)",
+    id: "pure_storytelling",
+    title: "Pure Craft (Never Ad Copy)",
     detail:
-      "Approved DevByte, Demo, or Lightboard formats only — zero marketing pitches, advertorials, or animation stories.",
+      "Educational filmmaking walkthroughs and visual showcases only — zero sales pitches or promotional fluff.",
   },
   {
     id: "hook_10s",
-    title: "10-Second Outcome Hook",
+    title: "10-Second Opening Hook",
     detail:
-      "State what we build and why it matters in the first 10 seconds — no self-intro and no branding intro over 3 seconds.",
+      "Open immediately on the creative promise in the first ten seconds — no self-intro and no lengthy bumper.",
   },
   {
     id: "movement_3_5s",
-    title: "Visual Movement Every 3–5s",
+    title: "Alive Every 3–5 Seconds",
     detail:
-      "Every 10s scene shifts visuals every 3–5s with animated callout arrows, circles, zoom-ins, or highlighted code lines.",
+      "Every ten-second scene moves deliberately with camera glides, lighting shifts, lens pulls, and visual reveals.",
   },
   {
-    id: "code_and_visuals",
-    title: "18pt Dark-Mode Code • Crop URLs",
+    id: "cinema_framing",
+    title: "Pure Cinema Framing • Zero Clutter",
     detail:
-      "Use legible 18pt dark-mode modular code views, crop out all browser URLs in demos, and never display bullet-point walls.",
+      "Lush widescreen 35mm imagery and tactile craft visuals — crop browser bars completely and never show bullet walls.",
   },
   {
     id: "five_part_arc",
-    title: "GCT 5-Part Tutorial Arc",
+    title: "Five-Part Theatrical Arc",
     detail:
-      "Hook -> Finished Demo First -> Official Stack Overview -> Step-by-Step Build -> Pitfalls Recap, Mini-Challenge & CTA.",
+      "Hook -> Finished Film Clip First -> Creative Overview -> Step-by-Step Craft -> Pitfalls, Mini-Challenge & Wrap.",
   },
   {
     id: "voice_and_srt",
     title: "Human Voiceover (or LGTM) + .SRT",
     detail:
-      "Record clean mic audio with noise gate & light compression (or get advance GCT LGTM) and upload a verified .srt caption file.",
+      "Record warm studio human narration (clean room tone + gentle compression) or get advance channel LGTM, and upload verified .srt captions.",
   },
   {
-    id: "branding_and_thumbs",
-    title: "Official Names & Minimal Thumbnails",
+    id: "naming_and_posters",
+    title: "Official Credits & Poster Thumbnails",
     detail:
-      "Use official Google Cloud product names (go/cloud-branding-list) and minimal-text thumbnails (go/cloud-video-template).",
+      "Credit official Google Cloud creative tools cleanly (go/cloud-branding-list) and craft bold minimal thumbnails (go/cloud-video-template).",
   },
   {
     id: "tight_pacing",
-    title: "Tight 5–7 Min Pacing • Define Jargon",
+    title: "5-Minute Arc • Pure Story Language",
     detail:
-      "Zero dead air, filler, or pauses; define technical terms briefly on first mention using clear visuals or analogies.",
+      "Zero filler or dead air; speak like a film director to creative peers with zero technical jargon.",
   },
 ];
 
@@ -81,25 +82,25 @@ export const SHOWCASE_VIDEOS = [
     id: "habits",
     title: "Habits",
     url: "https://www.youtube.com/watch?v=snMX_FnV7wE",
-    angle: "Structured explainer pacing & clean narration cadence",
+    angle: "Modern visual fable with unhurried narration cadence",
   },
   {
     id: "starlight_courier",
     title: "The Starlight Courier",
     url: "https://www.youtube.com/watch?v=K_lw3xGDx4c",
-    angle: "Consistent hero character, props & multi-scene visual storytelling",
+    angle: "Moonlit fantasy adventure with unwavering hero & prop continuity",
   },
   {
     id: "puerto_rico",
     title: "Trip to Puerto Rico",
     url: "https://www.youtube.com/watch?v=0oefBwW82hM",
-    angle: "Locked visual style atmosphere & smooth location continuity",
+    angle: "Sun-drenched travel cinema with locked golden atmosphere",
   },
   {
     id: "romeo_juliet",
     title: "Romeo & Juliet",
     url: "https://youtu.be/APL4Kh9tj8I",
-    angle: "Multi-character dramatic dialogue, acting style & musical score",
+    angle: "Candlelit period drama with ensemble emotion & original score",
   },
 ];
 
@@ -110,28 +111,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 1,
     weekLabel: "Week 1",
     publishDate: "Tue, Jan 12",
-    track: "foundations",
-    trackLabel: "Foundations",
-    gctFormat: "DevByte",
-    title: "Build a 5-Stage Generative Video Pipeline with Gemini & Veo",
-    hook: "In 5 minutes, build a deterministic 5-stage generative video pipeline using Gemini, Imagen, Veo, Cloud Text-to-Speech, and Lyria on Vertex AI.",
+    track: "the_script",
+    trackLabel: "Act I • The Script",
+    gctFormat: "Craft Walkthrough",
+    title: "From One Spark to a Five-Minute Movie",
+    hook: "Most AI video stops at a flashy six-second moment. Watch how a filmmaker directs a single quiet sentence into a complete, emotionally cohesive five-minute film.",
     whatBuildersLearn:
-      "Show the finished 5-minute consistent output first, then walk step-by-step through Story JSON, Style Keys, Cast & Sets, Audio-First Veo rendering, and streaming PyAV assembly.",
-    modelsAndStack: ["Vertex AI", "Gemini", "Imagen", "Veo", "Lyria", "Cloud Run"],
-    thumbnailConcept: "5 STAGES. ZERO DRIFT. (5 illuminated pipeline nodes — go/cloud-video-template)",
-    miniChallenge: "Change one premise in the starter repo and generate a 3-scene JSON blueprint with Gemini.",
+      "Open on the finished movie first, then walk through directing five creative departments as one unified vision — Story, Visual Look, Cast & Sets, Voice & Score, and Final Cut.",
+    modelsAndStack: ["Story & Pacing", "Gemini", "Imagen", "Veo", "Lyria"],
+    thumbnailConcept: "ONE SPARK. ONE FILM. (Director's rainy desk & golden projector light — go/cloud-video-template)",
+    miniChallenge: "Write one vivid three-sentence film spark tonight and name its light, hero, and musical mood.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["habits", "starlight_courier"],
     playbookLabel: "Visual Explainer",
     scriptPath: "examples/scripts/season1/s1_e01_idea_to_video_pipeline.txt",
     starter: {
-      title: "S1 E 01: BUILD A 5-STAGE GENERATIVE VIDEO PIPELINE WITH GEMINI & VEO",
+      title: "S1 E 01: FROM ONE SPARK TO A FIVE-MINUTE MOVIE",
       premise:
-        "Build a deterministic five-stage generative video pipeline on Google Cloud using Gemini, Imagen, Veo, Cloud Text-to-Speech, and Lyria so multi-scene developer videos never drift.",
+        "Take a single quiet creative sentence and direct a complete, emotionally cohesive five-minute film — weaving story, cinematography, casting, voice, and original score into one unified world.",
       template: "educational_explainer",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Iapetus",
     },
   },
@@ -141,28 +142,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 2,
     weekLabel: "Week 2",
     publishDate: "Tue, Jan 19",
-    track: "foundations",
-    trackLabel: "Foundations",
-    gctFormat: "Lightboard + Demo",
-    title: "Stop AI Video Drift with Structured Story Blueprints in Gemini",
-    hook: "Replace raw essay prompts with strict Pydantic JSON schemas in Gemini so every 10-second Veo scene has one clear job and exact asset IDs.",
+    track: "the_script",
+    trackLabel: "Act I • The Script",
+    gctFormat: "Storyboard Craft",
+    title: "Every Great Film Begins on the Storyboard Wall",
+    hook: "Great movies aren't improvised shot by shot — sculpt one creative premise into thirty ten-second visual beats where every frame carries one clear emotion.",
     whatBuildersLearn:
-      "Define typed Gemini structured outputs, enforce One Shot = One Job, cap assets per scene, validate word counts in Python, and export verified .srt captions from blueprint timestamps.",
-    modelsAndStack: ["Vertex AI", "Gemini", "Structured Outputs", "Pydantic"],
-    thumbnailConcept: "JSON > RAW PROMPTS (JSON card snapping into timeline — go/cloud-video-template)",
-    miniChallenge: "Convert a 300-word blog section into a validated 6-scene Gemini JSON storyboard.",
+      "Master the One Shot, One Emotion rule, shape a five-minute rhythm across thirty visual breaths, name cast and worlds upfront, and pace dialogue against silence.",
+    modelsAndStack: ["Visual Storyboards", "Pacing & Beats", "Gemini"],
+    thumbnailConcept: "ONE SHOT. ONE EMOTION. (Warmly lit charcoal storyboard wall — go/cloud-video-template)",
+    miniChallenge: "Sketch or write six ten-second visual beat cards for a one-minute silent film.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["habits", "romeo_juliet"],
-    playbookLabel: "2D Infographic Explainer",
+    playbookLabel: "2D Visual Storyboard",
     scriptPath: "examples/scripts/season1/s1_e02_story_blueprints_and_playbooks.txt",
     starter: {
-      title: "S1 E 02: STOP AI VIDEO DRIFT WITH STRUCTURED STORY BLUEPRINTS IN GEMINI",
+      title: "S1 E 02: EVERY GREAT FILM BEGINS ON THE STORYBOARD WALL",
       premise:
-        "Eliminate multi-scene AI video drift by replacing long essay prompts with strict Gemini JSON story blueprints, ten-second visual beats, and explicit asset rosters.",
+        "Turn a raw creative spark into a disciplined thirty-beat visual storyboard where every ten-second scene carries one clear emotion, visual purpose, and theatrical rhythm.",
       template: "faceless_2d_explainer",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Kore",
     },
   },
@@ -172,28 +173,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 3,
     weekLabel: "Week 3",
     publishDate: "Tue, Jan 26",
-    track: "visuals",
-    trackLabel: "Visuals & Cast",
-    gctFormat: "Lightboard + Demo",
-    title: "Lock Visual Style Across 30 AI Video Shots Without Fine-Tuning",
-    hook: "Keep identical lighting, grain, and color across 30 shots using one Master Style Key in Imagen and subject-free Visual DNA in Gemini — zero custom training.",
+    track: "the_look",
+    trackLabel: "Act II • The Look",
+    gctFormat: "Cinematography Lookbook",
+    title: "One Visual Soul from First Frame to Final Credits",
+    hook: "Anchor one unforgettable film look — lighting, grain, lens warmth, and shadow harmony — and carry that unmistakable signature across thirty completely different locations.",
     whatBuildersLearn:
-      "Generate or upload a clean Master Style Key, strip concrete objects into subject-free Visual DNA JSON, apply anti-scene-bleed guards, and version style hashes in Cloud Storage.",
-    modelsAndStack: ["Vertex AI", "Gemini", "Imagen", "Veo", "Cloud Storage"],
-    thumbnailConcept: "1 KEY. 30 SHOTS. (Master Style Key framing 3 matched shots — go/cloud-video-template)",
-    miniChallenge: "Extract subject-free Visual DNA from one reference frame and render 3 new matching locations.",
+      "Craft one North Star Master Look Frame, separate lighting mood from literal objects, balance warm practical highlights against deep shadows, and hold one color grade across day and night.",
+    modelsAndStack: ["Cinematography", "Color Grade", "Imagen", "Veo"],
+    thumbnailConcept: "ONE LOOK. THIRTY SHOTS. (Forest, street & lighthouse in one film grade — go/cloud-video-template)",
+    miniChallenge: "Pick one favorite movie frame and describe its light, lens, palette, and texture in five sensory lines without naming a single object.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["puerto_rico", "habits"],
-    playbookLabel: "Vox Paper-Collage Doc",
+    playbookLabel: "Editorial Lookbook",
     scriptPath: "examples/scripts/season1/s1_e03_visual_style_dna.txt",
     starter: {
-      title: "S1 E 03: LOCK VISUAL STYLE ACROSS 30 AI VIDEO SHOTS WITHOUT FINE-TUNING",
+      title: "S1 E 03: ONE VISUAL SOUL FROM FIRST FRAME TO FINAL CREDITS",
       premise:
-        "Stop visual style drift across multi-scene AI videos without training custom weights by anchoring one Master Style Key and extracting subject-free Visual DNA in Gemini.",
+        "Anchor one unforgettable cinematic look — lighting, film grain, lens warmth, and shadow palette — and carry that unmistakable visual signature across thirty completely different movie locations.",
       template: "vox_collage_doc",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Leda",
     },
   },
@@ -203,28 +204,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 4,
     weekLabel: "Week 4",
     publishDate: "Tue, Feb 2",
-    track: "visuals",
-    trackLabel: "Visuals & Cast",
-    gctFormat: "Demo + DevByte",
-    title: "Keep AI Characters Consistent Across Every Scene (2-Image Lock)",
-    hook: "Stop character faces and outfits from morphing between cuts using a two-image Portrait-to-Full-Body lock in Imagen and identity-only Veo conditioning.",
+    track: "the_look",
+    trackLabel: "Act II • The Look",
+    gctFormat: "Casting Walkthrough",
+    title: "Casting a Hero Your Audience Knows in Every Cut",
+    hook: "Audiences fall in love with people, not shifting faces — use the two-portrait screen-test method so your protagonist stays unmistakable from intimate close-up to wide shot.",
     whatBuildersLearn:
-      "Lock high-res facial geometry on a neutral Portrait first, derive a chained Full-Body plate, avoid multi-panel turnaround sheets, assign exclusive markers, and audit pairs with Gemini.",
-    modelsAndStack: ["Vertex AI", "Imagen", "Veo", "Gemini", "Cloud Storage"],
-    thumbnailConcept: "SAME FACE. EVERY CUT. (Portrait chained to full-body lock — go/cloud-video-template)",
-    miniChallenge: "Define one original character spec, render a neutral portrait in Imagen, and chain full body.",
+      "Capture an intimate Rembrandt screen-test portrait first, derive a full-wardrobe standing reference directly from that face, assign one iconic costume signature, and direct expressive emotion on camera.",
+    modelsAndStack: ["Casting & Wardrobe", "Screen Test", "Imagen", "Veo"],
+    thumbnailConcept: "SAME SOUL. EVERY FRAME. (Screen-test portrait paired with on-location still — go/cloud-video-template)",
+    miniChallenge: "Cast one original protagonist tonight with a vivid expression, one signature coat or color, and one worn personal prop.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["starlight_courier", "romeo_juliet"],
     playbookLabel: "Visual Explainer",
     scriptPath: "examples/scripts/season1/s1_e04_consistent_cast_lock.txt",
     starter: {
-      title: "S1 E 04: KEEP AI CHARACTERS CONSISTENT ACROSS EVERY SCENE (2-IMAGE LOCK)",
+      title: "S1 E 04: CASTING A HERO YOUR AUDIENCE KNOWS IN EVERY CUT",
       premise:
-        "Eliminate character face and wardrobe drift across multi-scene AI videos using a two-image Portrait-to-Full-Body lock in Imagen, exclusive visual markers, and Veo conditioning.",
+        "Use the filmmaker's two-portrait screen-test method to lock your protagonist's face, presence, and signature wardrobe so audiences recognize them instantly from intimate close-up to sweeping wide shot.",
       template: "educational_explainer",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Erinome",
     },
   },
@@ -234,28 +235,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 5,
     weekLabel: "Week 5",
     publishDate: "Tue, Feb 9",
-    track: "visuals",
-    trackLabel: "Visuals & Cast",
-    gctFormat: "Demo + Lightboard",
-    title: "Fix AI Background Hallucinations with Single-View Set Locking",
-    hook: "Eliminate warping walls, cutaways, and ghost extras by pre-splitting exterior and interior sets under the 1-Image = 1-Perspective rule with Gemini Vision QA.",
+    track: "the_look",
+    trackLabel: "Act II • The Look",
+    gctFormat: "Production Design",
+    title: "Production Design: Building Movie Worlds That Feel Real",
+    hook: "Keep movie locations physically grounded as cameras move by scouting clean exterior streets and matching interior rooms separately — completely empty before actors enter.",
     whatBuildersLearn:
-      "Pre-split dual-view sets at planning time, filter collage tokens, enforce empty unoccupied plates, run view-aware Gemini QA with a 1-retry cap, and pair with Veo Rigid World-Lock.",
-    modelsAndStack: ["Vertex AI", "Imagen", "Gemini", "Veo", "Cloud Storage"],
-    thumbnailConcept: "1 IMAGE = 1 VIEW (Exterior & interior plates cleanly split — go/cloud-video-template)",
-    miniChallenge: "Split one complex building prompt into exterior and interior Imagen plates and score both with Gemini.",
+      "Apply the One Frame, One Point of View rule, match exterior architecture to lived-in interiors seamlessly, keep master sets unoccupied, and anchor props and horizons for solid movement.",
+    modelsAndStack: ["Production Design", "Set Scouting", "Imagen", "Veo"],
+    thumbnailConcept: "WORLDS THAT HOLD. (Twilight bookshop exterior beside candlelit interior — go/cloud-video-template)",
+    miniChallenge: "Envision one favorite story place as two clean empty location photographs: the street approach outside and the room inside.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["starlight_courier", "puerto_rico"],
-    playbookLabel: "2D Infographic Explainer",
+    playbookLabel: "Production Design Walk",
     scriptPath: "examples/scripts/season1/s1_e05_single_perspective_sets.txt",
     starter: {
-      title: "S1 E 05: FIX AI BACKGROUND HALLUCINATIONS WITH SINGLE-VIEW SET LOCKING",
+      title: "S1 E 05: PRODUCTION DESIGN — BUILDING MOVIE WORLDS THAT FEEL REAL",
       premise:
-        "Eliminate teleporting backgrounds, ghost passengers, and cutaway glitches in AI video by enforcing the 1-Image = 1-Perspective rule, pre-splitting sets, and auditing assets with Gemini Vision.",
+        "Build movie locations that hold together as cameras move by scouting clean exterior and interior sets separately, dressing every room empty before actors enter, and anchoring spatial truth.",
       template: "faceless_2d_explainer",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Puck",
     },
   },
@@ -265,28 +266,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 6,
     weekLabel: "Week 6",
     publishDate: "Tue, Feb 16",
-    track: "audio_motion",
-    trackLabel: "Audio & Motion",
-    gctFormat: "DevByte + Demo",
-    title: "Sync Narration to AI Video Without Audio Drift (Audio-First Timing)",
-    hook: "Flip your video pipeline to Audio-First timing: measure WAV duration in milliseconds first, then size every Veo clip and auto-generate verified .srt captions.",
+    track: "sound_cut",
+    trackLabel: "Act III • Sound & Cut",
+    gctFormat: "Voice & Pacing",
+    title: "Voice and Rhythm: Letting the Storyteller Lead the Edit",
+    hook: "Never clip a breath or rush a line — discover the documentary editor's voice-first craft, where natural spoken cadence and warm human delivery dictate every visual cut.",
     whatBuildersLearn:
-      "Measure exact WAV samples in Python, prototype rapidly with Cloud Text-to-Speech, swap clean human studio voiceover (noise gate + compression) for public release, normalize to -14 LUFS, and emit .srt.",
-    modelsAndStack: ["Vertex AI", "Gemini", "Cloud Text-to-Speech", "Veo", "Cloud Storage"],
-    thumbnailConcept: "AUDIO FIRST. ZERO CUTOFF. (Measured WAV sizing video bar — go/cloud-video-template)",
-    miniChallenge: "Measure a 15-word WAV in Python and emit exact Veo clip length plus a valid .srt block.",
+      "Write for the human ear instead of the page, time narration before locking picture length, rehearse privately with a table-read voice then record warm human voiceover for premiere, and align clean captions.",
+    modelsAndStack: ["Voice Direction", "Editorial Rhythm", "Human VO", "Veo"],
+    thumbnailConcept: "VOICE LEADS THE CUT. (Vintage brass studio microphone in golden spotlight — go/cloud-video-template)",
+    miniChallenge: "Read a three-sentence movie opening aloud slowly with a stopwatch and time three visual beats to your natural breath.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["habits", "puerto_rico"],
-    playbookLabel: "2D Infographic Explainer",
+    playbookLabel: "Sound & Rhythm Walk",
     scriptPath: "examples/scripts/season1/s1_e06_audio_first_narration.txt",
     starter: {
-      title: "S1 E 06: SYNC NARRATION TO AI VIDEO WITHOUT AUDIO DRIFT (AUDIO-FIRST TIMING)",
+      title: "S1 E 06: VOICE AND RHYTHM — LETTING THE STORYTELLER LEAD THE EDIT",
       premise:
-        "Eliminate clipped sentences and awkward video pauses by flipping generative video pipelines to Audio-First timing — measuring narration WAV duration first, then sizing Veo clips and SRT captions cleanly.",
+        "Discover the voice-first rhythm method used by master documentary editors — letting natural spoken cadence, gentle pauses, and warm human delivery dictate the exact breath of every picture cut.",
       template: "faceless_2d_explainer",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Rasalgethi",
     },
   },
@@ -296,28 +297,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 7,
     weekLabel: "Week 7",
     publishDate: "Tue, Feb 23",
-    track: "audio_motion",
-    trackLabel: "Audio & Motion",
-    gctFormat: "Demo + DevByte",
-    title: "Mix Voice, Sound Effects & Lyria Music Cleanly with Python",
-    hook: "Stop background music from restarting on every cut using three independent float32 audio buses, Lyria on Vertex AI, and smooth NumPy sidechain ducking.",
+    track: "sound_cut",
+    trackLabel: "Act III • Sound & Cut",
+    gctFormat: "Film Scoring",
+    title: "Original Score: Weaving Voice, Foley and Music into Emotion",
+    hook: "Close your eyes in a movie theater and half the emotion is still alive — layer intimate voice, living-world foley, and an unbroken original score that swells in silence and bows to speech.",
     whatBuildersLearn:
-      "Generate one continuous instrumental Lyria bed with equal-power crossfades, keep Veo Bus 1 strictly foley-only, build 80ms/400ms RMS sidechain ducking in float32, and stream AAC via PyAV.",
-    modelsAndStack: ["Vertex AI", "Lyria", "Veo", "PyAV", "Cloud Storage"],
-    thumbnailConcept: "3 AUDIO BUSES (3 illuminated stereo stems into clean master — go/cloud-video-template)",
-    miniChallenge: "Run our 30-line NumPy ducker on one voice WAV and one Lyria stem and compare raw vs mixed audio.",
+      "Keep on-camera sound purely tactile and foley-rich, compose one continuous instrumental theme with Lyria that bridges cuts smoothly, and sculpt the dance between warm music and clear narration.",
+    modelsAndStack: ["Original Score", "Foley & Sound", "Lyria", "Veo"],
+    thumbnailConcept: "CINEMA SOUNDSCAPES. (Solo cellist bathed in warm golden rim light — go/cloud-video-template)",
+    miniChallenge: "Score a thirty-second silent morning scene by listing three subtle real-world sounds and the single instrument that carries its mood.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["romeo_juliet", "habits"],
-    playbookLabel: "Visual Explainer",
+    playbookLabel: "Scoring Walkthrough",
     scriptPath: "examples/scripts/season1/s1_e07_three_bus_sound_and_music.txt",
     starter: {
-      title: "S1 E 07: MIX VOICE, SOUND EFFECTS & LYRIA MUSIC CLEANLY WITH PYTHON",
+      title: "S1 E 07: ORIGINAL SCORE — WEAVING VOICE, FOLEY AND MUSIC INTO EMOTION",
       premise:
-        "Stop generative background music from restarting on every cut by architecting a three-bus float32 audio mixer in Python using PyAV, Lyria on Vertex AI, and automatic sidechain ducking.",
+        "Layer three harmonious cinematic worlds — intimate human narration, tactile room-tone and foley, and an unbroken original film score that swells in silence and bows gently beneath speech.",
       template: "educational_explainer",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Despina",
     },
   },
@@ -327,28 +328,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 8,
     weekLabel: "Week 8",
     publishDate: "Tue, Mar 2",
-    track: "audio_motion",
-    trackLabel: "Audio & Motion",
-    gctFormat: "Lightboard + Demo",
-    title: "Create Seamless Multi-Shot AI Video Cuts with Start-Frame Chaining",
-    hook: "Turn disconnected clips into seamless 30-second sequences using Master Blocking Plates, sharpest tail-frame extraction in PyAV, and start-frame chaining in Veo.",
+    track: "sound_cut",
+    trackLabel: "Act III • Sound & Cut",
+    gctFormat: "Camera Continuity",
+    title: "Invisible Cuts: Carrying Fluid Camera Movement Across Shots",
+    hook: "The greatest compliment an editor can hear is that nobody noticed the cut — bridge the crispest closing frame of Shot 1 straight into Shot 2 so clips flow like one unbroken move.",
     whatBuildersLearn:
-      "Separate Scenes from Shots, choose establish vs cut_anchor vs continuous modes, score tail-frame sharpness via Laplacian variance, drop duplicate frame 0, and audit seams with Gemini Vision.",
-    modelsAndStack: ["Vertex AI", "Veo", "Imagen", "Gemini", "PyAV"],
-    thumbnailConcept: "SEAMLESS AI CUTS (Shot 1 end frame bridging into Shot 2 — go/cloud-video-template)",
-    miniChallenge: "Extract the sharpest tail frame from Clip 1 with PyAV, seed Clip 2 in Veo, and inspect the seam.",
+      "Choose between establishing, fresh-angle, and continuous cuts, anchor rooms with a master blocking frame, bridge cleanly off a sharp tail frame, and match motion direction and eyelines across seams.",
+    modelsAndStack: ["Camera Movement", "Invisible Cuts", "Veo", "Imagen"],
+    thumbnailConcept: "INVISIBLE CUTS. (35mm camera gliding along curved dolly tracks in candlelight — go/cloud-video-template)",
+    miniChallenge: "Choreograph a three-shot continuous arrival: gliding toward a wooden door, touching the brass latch, and stepping into a sunlit room.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["puerto_rico", "starlight_courier"],
-    playbookLabel: "Visual Explainer",
+    playbookLabel: "Camera Continuity Walk",
     scriptPath: "examples/scripts/season1/s1_e08_start_frames_continuity.txt",
     starter: {
-      title: "S1 E 08: CREATE SEAMLESS MULTI-SHOT AI VIDEO CUTS WITH START-FRAME CHAINING",
+      title: "S1 E 08: INVISIBLE CUTS — CARRYING FLUID CAMERA MOVEMENT ACROSS SHOTS",
       premise:
-        "Eliminate teleporting props and jarring scene cuts in Veo by separating Scenes from Shots, anchoring rooms with Master Blocking Plates, and chaining upscaled start frames with Gemini continuity QA.",
+        "Bridge the crisp closing frame of one shot straight into the opening breath of the next — turning individual clips into sweeping, unbroken cinematic sequences that keep viewers inside the dream.",
       template: "educational_explainer",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Alnilam",
     },
   },
@@ -358,28 +359,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 9,
     weekLabel: "Week 9",
     publishDate: "Tue, Mar 9",
-    track: "production",
-    trackLabel: "Production & Cloud",
-    gctFormat: "DevByte + Demo",
-    title: "Auto-Detect & Fix AI Video Glitches with Gemini Vision QA",
-    hook: "Stop fixing the same AI glitches twice: build a strict boolean Gemini Flash QA gate, cap auto-healing at one retry, and compile lessons into a Guardrail Rulebook.",
+    track: "premiere",
+    trackLabel: "Act IV • Premiere",
+    gctFormat: "Director's Craft Essay",
+    title: "The Director's Eye: Catching Every Tiny Flaw Before Release",
+    hook: "Taste is what turns an experiment into cinema — develop a script supervisor's five-point eye to spot continuity slips early, refine cleanly once, and build your studio taste book.",
     whatBuildersLearn:
-      "Score 5 hard defects with typed Gemini schemas, sample 4 Veo keyframes cleanly, prevent runaway retry costs with a 1-retry breaker, distill bug reports into positive rules, and keep a golden pytest suite.",
-    modelsAndStack: ["Vertex AI", "Gemini", "Imagen", "Veo", "Cloud Logging"],
-    thumbnailConcept: "AUTO-HEAL AI VIDEO (Green Gemini QA shield scanning frame — go/cloud-video-template)",
-    miniChallenge: "Write a 20-line Gemini Flash QA script with 3 booleans and test one clean and one flawed image.",
+      "Inspect faces, light, grounded sets, frame cleanliness, and motion across beginning, middle, and closing beats; reshoot thoughtfully once; and turn discoveries into positive creative habits.",
+    modelsAndStack: ["Continuity Eye", "Taste & Polish", "Gemini", "Veo"],
+    thumbnailConcept: "THE DIRECTOR'S EYE. (Glowing 35mm film strips beneath a brass optical loupe — go/cloud-video-template)",
+    miniChallenge: "Pause any favorite short film at three frames and write a crisp three-line script supervisor's note on light, wardrobe, and background truth.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["starlight_courier", "romeo_juliet"],
-    playbookLabel: "Vox Paper-Collage Doc",
+    playbookLabel: "Editorial Craft Essay",
     scriptPath: "examples/scripts/season1/s1_e09_vision_qa_guardrail_rulebooks.txt",
     starter: {
-      title: "S1 E 09: AUTO-DETECT & FIX AI VIDEO GLITCHES WITH GEMINI VISION QA",
+      title: "S1 E 09: THE DIRECTOR'S EYE — CATCHING EVERY TINY FLAW BEFORE RELEASE",
       premise:
-        "Stop fixing the same AI visual defects twice by building a structured Gemini Vision QA gate, bounded one-retry auto-healing, and a deterministic Guardrail Rulebook that compiles lessons into future runs.",
+        "Build an eagle-eyed script supervisor's habit — spotting tiny continuity slips in faces, light, sets, and motion early, refining cleanly once, and turning hard-won lessons into your studio's taste book.",
       template: "vox_collage_doc",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Sadaltager",
     },
   },
@@ -389,34 +390,28 @@ export const SEASON1_EPISODES = [
     episodeNum: 10,
     weekLabel: "Week 10",
     publishDate: "Tue, Mar 16",
-    track: "production",
-    trackLabel: "Production & Cloud",
-    gctFormat: "DevByte + Demo",
-    title: "Deploy a Secure Generative Video Pipeline on Cloud Run & Vertex AI",
-    hook: "Turn a local video prototype into a secure multi-user Google Cloud service with streaming PyAV muxing, keyless Vertex AI IAM, Cloud Storage, Secret Manager, and Identity-Aware Proxy.",
+    track: "premiere",
+    trackLabel: "Act IV • Premiere",
+    gctFormat: "Season Finale Showcase",
+    title: "Premiere Night: Bringing Your Creative Studio to Makers Everywhere",
+    hook: "A movie isn't finished until the house lights dim — bring all ten chapters of filmmaking craft into one shared creative studio, protect every draft, and step into premiere night.",
     whatBuildersLearn:
-      "Package non-root slim containers, stream MP4 in flat RAM, enable --no-cpu-throttling and Server-Sent Events, enforce owner scoping + CSP/CSRF, and scale batch renders with Cloud Run Jobs.",
-    modelsAndStack: [
-      "Cloud Run",
-      "Vertex AI",
-      "Cloud Storage",
-      "Secret Manager",
-      "Identity-Aware Proxy",
-    ],
-    thumbnailConcept: "DEPLOY GENVIDEO (Cloud Run container streaming Vertex AI — go/cloud-video-template)",
-    miniChallenge: "Containerize our FastAPI + PyAV starter endpoint and deploy to Cloud Run with keyless IAM.",
+      "Archive every storyboard, lookbook, and cut safely on Google Cloud, host private team screenings without stepping on a collaborator's film, and complete the premiere-night checklist for YouTube.",
+    modelsAndStack: ["Shared Studio", "Premiere Craft", "Google Cloud"],
+    thumbnailConcept: "PREMIERE NIGHT. (Darkened movie theater beneath a golden 35mm projector beam — go/cloud-video-template)",
+    miniChallenge: "Direct a sixty-second short film applying three lessons from Season 1 and host a quiet screening for friends or teammates.",
     channels: ["YouTube (16:9)"],
     showcaseIds: ["habits", "starlight_courier", "puerto_rico", "romeo_juliet"],
-    playbookLabel: "Visual Explainer",
+    playbookLabel: "Season Finale Showcase",
     scriptPath: "examples/scripts/season1/s1_e10_shipping_genmedia_cloud_run.txt",
     starter: {
-      title: "S1 E 10: DEPLOY A SECURE GENERATIVE VIDEO PIPELINE ON CLOUD RUN & VERTEX AI",
+      title: "S1 E 10: PREMIERE NIGHT — BRINGING YOUR CREATIVE STUDIO TO MAKERS EVERYWHERE",
       premise:
-        "Turn a local Python generative video prototype into a secure, multi-user Google Cloud production service using Cloud Run, Vertex AI IAM, streaming PyAV assembly, Cloud Storage, Secret Manager, and Identity-Aware Proxy.",
+        "Bring all ten chapters of generative filmmaking together into one shared creative studio — preserving every draft safely, hosting private screenings, and stepping into premiere night on YouTube.",
       template: "educational_explainer",
       duration: 300,
       aspectRatio: "16:9",
-      audience: "Developers and Cloud Builders (Google Cloud Tech YouTube)",
+      audience: "Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)",
       voice: "Iapetus",
     },
   },
@@ -427,10 +422,10 @@ const scriptCache = new Map();
 
 const TRACK_FILTERS = [
   { id: "all", label: "All Episodes" },
-  { id: "foundations", label: "Foundations" },
-  { id: "visuals", label: "Visuals & Cast" },
-  { id: "audio_motion", label: "Audio & Motion" },
-  { id: "production", label: "Production & Cloud" },
+  { id: "the_script", label: "Act I • The Script" },
+  { id: "the_look", label: "Act II • The Look" },
+  { id: "sound_cut", label: "Act III • Sound & Cut" },
+  { id: "premiere", label: "Act IV • Premiere" },
 ];
 
 async function fetchEpisodeScript(ep) {
@@ -446,31 +441,32 @@ export function formatSeason1CalendarMarkdown() {
     "",
     SEASON1_SERIES.subtitle,
     "",
-    `- **GCT Reference Guidelines:** [Best Practices for Creating Developer-Focused GCT YouTube Videos](${SEASON1_SERIES.gctGuidelinesUrl}) (\`go/gct-youtube-publishing-guidelines\`)`,
-    `- **Scope:** Season 1 Google Cloud Tech YouTube episodes only (not applied to general StoryCraft projects)`,
-    `- **Live Reference Demo App:** ${SEASON1_SERIES.liveAppUrl}`,
+    `- **Pitch Deck (Google Slides):** ${SEASON1_SERIES.pitchDeckUrl}`,
+    `- **Publishing Reference Guidelines:** [Google Cloud Tech YouTube Publishing Guidelines](${SEASON1_SERIES.gctGuidelinesUrl}) (\`go/gct-youtube-publishing-guidelines\`)`,
+    `- **Scope:** Season 1 episodes only (not applied to general StoryCraft projects)`,
+    `- **Live Creative Studio:** ${SEASON1_SERIES.liveAppUrl}`,
     `- **Platform:** ${SEASON1_SERIES.platform}`,
     `- **Cadence:** ${SEASON1_SERIES.cadence}`,
     `- **Runtime:** ${SEASON1_SERIES.runtime}`,
     `- **Audience:** ${SEASON1_SERIES.audience}`,
     `- **Voice Policy:** ${SEASON1_SERIES.voicePolicy}`,
     "",
-    "## GCT Pre-Publish Quality Gate (Season 1 Only)",
+    "## YouTube Craft & Publishing Standards (Season 1 Only)",
     ...GCT_PREPUBLISH_RULES.map((r) => `- **${r.title}:** ${r.detail}`),
     "",
-    "## Reference Prototype Videos",
+    "## Already on Screen — Four Living Stories",
     ...SHOWCASE_VIDEOS.map((v) => `- [${v.title}](${v.url}) — ${v.angle}`),
     "",
-    "## Season 1 Google Cloud Tech YouTube Schedule (10 Weeks • S1 E 01 – S1 E 10)",
+    "## Season 1 Filmmaker Schedule (10 Weeks • S1 E 01 – S1 E 10)",
     "",
-    "| ID | Week & Date | Outcome-Focused Title | GCT Format | Playbook & Runtime | Official Google Cloud Stack | Script File |",
+    "| ID | Act & Week | Episode Title | Format | Playbook & Runtime | Creative Focus | Script File |",
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...SEASON1_EPISODES.map(
       (ep) =>
-        `| **${ep.code}** | ${ep.weekLabel} (${ep.publishDate}) | **${ep.title}** | ${ep.gctFormat} | ${ep.playbookLabel} • 5:00 (30 scenes) | ${ep.modelsAndStack.join(", ")} | \`${ep.scriptPath}\` |`
+        `| **${ep.code}** | ${ep.trackLabel} • ${ep.weekLabel} (${ep.publishDate}) | **${ep.title}** | ${ep.gctFormat} | ${ep.playbookLabel} • 5:00 (30 scenes) | ${ep.modelsAndStack.join(", ")} | \`${ep.scriptPath}\` |`
     ),
     "",
-    "## Episode Briefs",
+    "## Episode Treatments",
   ];
 
   for (const ep of SEASON1_EPISODES) {
@@ -481,15 +477,15 @@ export function formatSeason1CalendarMarkdown() {
       .join(", ");
     lines.push(
       "",
-      `### ${ep.code} (${ep.weekLabel} • ${ep.publishDate}) — ${ep.title}`,
-      `- **GCT Format & Runtime:** ${ep.gctFormat} • YouTube (16:9 Long-Form) • 5:00 (300s, 30 scenes)`,
-      `- **10-Second Hook:** ${ep.hook}`,
-      `- **What Developers Learn:** ${ep.whatBuildersLearn}`,
-      `- **Official Google Cloud Stack:** ${ep.modelsAndStack.join(" • ")}`,
-      `- **Minimal-Text Thumbnail:** ${ep.thumbnailConcept}`,
-      `- **Try-It-Yourself Mini-Challenge:** ${ep.miniChallenge}`,
-      `- **Prototype Tie-In:** ${refs}`,
-      `- **Example Script:** \`${ep.scriptPath}\` (\`${ep.starter.template}\` • 5:00 • Draft Voice: ${ep.starter.voice} — swap for human VO or obtain GCT LGTM before public release)`
+      `### ${ep.code} (${ep.trackLabel} • ${ep.weekLabel} • ${ep.publishDate}) — ${ep.title}`,
+      `- **Format & Runtime:** ${ep.gctFormat} • YouTube (16:9 Widescreen) • 5:00 (300s, 30 scenes)`,
+      `- **Opening Hook:** ${ep.hook}`,
+      `- **Director's Craft:** ${ep.whatBuildersLearn}`,
+      `- **Creative Palette:** ${ep.modelsAndStack.join(" • ")}`,
+      `- **Poster Thumbnail:** ${ep.thumbnailConcept}`,
+      `- **Creative Mini-Challenge:** ${ep.miniChallenge}`,
+      `- **Reference Film Tie-In:** ${refs}`,
+      `- **Filmmaker Script:** \`${ep.scriptPath}\` (\`${ep.starter.template}\` • 5:00 • Rehearsal Voice: ${ep.starter.voice} — swap for warm human studio VO or obtain channel LGTM before public release)`
     );
   }
   return lines.join("\n");
@@ -507,8 +503,8 @@ function buildExternalLink(href, text, className, title = "") {
 }
 
 /**
- * Open the Season 1: Building with Generative Media 10-episode GCT YouTube publishing calendar modal.
- * Every episode can preview its full 5-minute (30-scene) GCT-aligned script or load it straight into New Film.
+ * Open the Season 1: The Art of Generative Filmmaking 10-episode YouTube publishing calendar modal.
+ * Every episode can preview its full 5-minute (30-scene) filmmaker script or load it straight into New Film.
  */
 export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
   let activeTrack = "all";
@@ -567,15 +563,15 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
         className: "badge badge-muted",
         text: `5:00 • ${scriptData.explicit_scene_count || 30} scenes • ${scriptData.word_count || 0} words • YouTube 16:9`,
       }),
-      el("span", { className: "badge badge-muted", text: `Draft Voice: ${ep.starter.voice}` })
+      el("span", { className: "badge badge-muted", text: `Rehearsal Voice: ${ep.starter.voice}` })
     );
 
     const policyNote = el(
       "div",
       { className: "calendar-gct-policy" },
-      el("strong", { text: "GCT Publishing Note (Season 1 Only): " }),
+      el("strong", { text: "Premiere Note (Season 1 Only): " }),
       el("span", {
-        text: `${SEASON1_SERIES.voicePolicy} Thumbnail: ${ep.thumbnailConcept}.`,
+        text: `${SEASON1_SERIES.voicePolicy} Poster Thumbnail: ${ep.thumbnailConcept}.`,
       })
     );
 
@@ -607,7 +603,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
             try {
               if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
                 await navigator.clipboard.writeText(scriptData.text || "");
-                showToast(`Copied ${ep.code} 5-minute GCT script to clipboard.`);
+                showToast(`Copied ${ep.code} 5-minute filmmaker script to clipboard.`);
               }
             } catch {
               showToast(`Could not copy ${ep.code} script.`, true);
@@ -629,13 +625,13 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
     type: "button",
     className: "btn btn-secondary btn-sm",
     text: "Copy Markdown Plan",
-    title: "Copy the full 10-episode GCT YouTube publishing calendar as Markdown",
+    title: "Copy the full 10-episode Season 1 filmmaking calendar as Markdown",
     onClick: async () => {
       const md = formatSeason1CalendarMarkdown();
       try {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           await navigator.clipboard.writeText(md);
-          showToast("Copied 10-episode GCT Season 1 Calendar (Markdown) to clipboard.");
+          showToast("Copied 10-episode Season 1 Filmmaker Calendar (Markdown) to clipboard.");
         } else {
           showToast("Clipboard unavailable — see examples/season1_publishing_calendar.md in the repo.", true);
         }
@@ -688,7 +684,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
         type: "button",
         className: "btn btn-ghost btn-sm",
         text: "Script",
-        title: `Preview full 5-minute (30-scene) GCT YouTube script for ${ep.code}`,
+        title: `Read full 5-minute (30-scene) filmmaker script for ${ep.code}`,
         onClick: (e) => openScriptPreview(ep, e.currentTarget),
       });
 
@@ -696,7 +692,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
         type: "button",
         className: "btn btn-primary btn-sm",
         text: "Load Script →",
-        title: `Attach ${ep.code}'s full 5-minute GCT script into New Film ready to generate`,
+        title: `Attach ${ep.code}'s full 5-minute filmmaker script into New Film ready to direct`,
         onClick: (e) => launchWithFullScript(ep, e.currentTarget),
       });
 
@@ -710,7 +706,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
             "div",
             { className: "calendar-ep-schedule" },
             el("span", { className: "badge badge-accent", text: ep.code }),
-            el("span", { className: "calendar-ep-date", text: `${ep.weekLabel} • ${ep.publishDate}` })
+            el("span", { className: "calendar-ep-date", text: `${ep.trackLabel} • ${ep.weekLabel} (${ep.publishDate})` })
           ),
           el(
             "div",
@@ -727,7 +723,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
         el(
           "div",
           { className: "calendar-ep-detail" },
-          el("span", { className: "calendar-ep-label", text: "What developers learn" }),
+          el("span", { className: "calendar-ep-label", text: "The story & director's craft" }),
           el("p", { className: "calendar-ep-copy", text: ep.whatBuildersLearn })
         ),
         el(
@@ -736,7 +732,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
           el(
             "div",
             { className: "calendar-ep-meta-block" },
-            el("span", { className: "calendar-ep-label", text: "Official Google Cloud Stack" }),
+            el("span", { className: "calendar-ep-label", text: "Craft Focus & Creative Tools" }),
             el(
               "div",
               { className: "calendar-pill-row" },
@@ -747,10 +743,10 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
           el(
             "div",
             { className: "calendar-ep-meta-block" },
-            el("span", { className: "calendar-ep-label", text: "Thumbnail & Try-It-Yourself" }),
+            el("span", { className: "calendar-ep-label", text: "Poster Thumbnail & Creative Challenge" }),
             el("span", {
               className: "calendar-ep-subtext",
-              text: `Thumb: ${ep.thumbnailConcept}`,
+              text: `Poster: ${ep.thumbnailConcept}`,
             }),
             el("span", {
               className: "calendar-ep-subtext",
@@ -764,7 +760,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
           el(
             "div",
             { className: "calendar-showcase-row" },
-            el("span", { className: "calendar-ep-label", text: "Reference:" }),
+            el("span", { className: "calendar-ep-label", text: "Reference Film:" }),
             ...showcaseLinks
           ),
           el("div", { className: "calendar-ep-actions" }, previewBtn, launchBtn)
@@ -782,7 +778,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
     { className: "calendar-gct-details" },
     el("summary", {
       className: "calendar-gct-summary",
-      text: "Google Cloud Tech (GCT) YouTube Pre-Publish Checklist — Season 1 Only (8 Rules)",
+      text: "Season 1 YouTube Craft & Publishing Checklist (8 Standards)",
     }),
     el(
       "div",
@@ -814,33 +810,39 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
           el("span", { className: "badge badge-teal", text: SEASON1_SERIES.platform }),
           el("span", { className: "badge badge-muted", text: SEASON1_SERIES.cadence }),
           el("span", { className: "badge badge-muted", text: `Runtime: ${SEASON1_SERIES.runtime}` }),
-          el("span", { className: "badge badge-accent", text: "Season 1 GCT Scoped Only" })
+          el("span", { className: "badge badge-accent", text: "Filmmaker Series • Season 1" })
         )
       ),
       el(
         "div",
         { className: "calendar-hero-actions" },
         buildExternalLink(
-          SEASON1_SERIES.gctGuidelinesUrl,
-          "GCT Guidelines Doc ↗",
+          SEASON1_SERIES.pitchDeckUrl,
+          "Pitch Deck ↗",
           "btn btn-ghost btn-sm",
-          "Open Best Practices for Creating Developer-Focused GCT YouTube Videos"
+          "Open Season 1: The Art of Generative Filmmaking Pitch Deck"
         ),
-        buildExternalLink(SEASON1_SERIES.liveAppUrl, "Open Live App ↗", "btn btn-ghost btn-sm", "Open deployed reference demo"),
+        buildExternalLink(
+          SEASON1_SERIES.gctGuidelinesUrl,
+          "Publishing Guidelines ↗",
+          "btn btn-ghost btn-sm",
+          "Open Google Cloud Tech YouTube Publishing Guidelines"
+        ),
+        buildExternalLink(SEASON1_SERIES.liveAppUrl, "Live Studio ↗", "btn btn-ghost btn-sm", "Open deployed studio"),
         copyMdBtn
       )
     ),
     el(
       "div",
       { className: "calendar-gct-policy" },
-      el("strong", { text: "GCT Audio & Voice Gate (Season 1 Only): " }),
+      el("strong", { text: "Human-First Voice & Sound (Season 1 Only): " }),
       el("span", { text: SEASON1_SERIES.voicePolicy })
     ),
     gctChecklist,
     el(
       "div",
       { className: "calendar-showcase-strip" },
-      el("span", { className: "calendar-ep-label", text: "Reference Prototype Videos:" }),
+      el("span", { className: "calendar-ep-label", text: "Already on Screen:" }),
       ...SHOWCASE_VIDEOS.map((v) =>
         buildExternalLink(v.url, `▶ ${v.title}`, "calendar-showcase-pill", `${v.title} — ${v.angle}`)
       )
@@ -853,7 +855,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
     filterWrap,
     el("span", {
       className: "calendar-toolbar-hint",
-      text: "Preview any 5-minute GCT script or click Load Script → to attach it straight into New Film.",
+      text: "Read any 5-minute filmmaker script or click Load Script → to direct it in New Film.",
     })
   );
 

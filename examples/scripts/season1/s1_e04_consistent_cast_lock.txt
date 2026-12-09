@@ -1,351 +1,352 @@
 ========================================
-TITLE:          S1 E 04: KEEP AI CHARACTERS CONSISTENT ACROSS EVERY SCENE (2-IMAGE LOCK)
+TITLE:          S1 E 04: CASTING A HERO YOUR AUDIENCE KNOWS IN EVERY CUT
 PLAYBOOK:       educational_explainer (Visual Explainer)
-LOGLINE:        Eliminate character face and wardrobe drift across multi-scene AI videos using a two-image Portrait-to-Full-Body lock in Imagen, exclusive visual markers, and Veo conditioning.
-AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+LOGLINE:        Use the filmmaker's two-portrait screen-test method to lock your protagonist's face, presence, and signature wardrobe so audiences recognize them instantly from intimate close-up to sweeping wide shot.
+AUDIENCE:       Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)
 ASPECT RATIO:   16:9
 RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
-NARRATOR VOICE: Erinome (Crisp, friendly technical educator tone; zero filler)
-GCT FORMAT:     Demo + DevByte (Educational Developer Walkthrough — Non-Advertorial)
-GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
-GCT THUMBNAIL:  SAME FACE. EVERY CUT. (Portrait chained cleanly into full-body lock — use go/cloud-video-template)
-GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
-VISUAL STYLE:   Clean dark-mode developer studio and illuminated character-pipeline lightboard on matte charcoal slate, high-contrast 18pt syntax-highlighted Python panels (browser URLs cropped out), crisp teal and amber callout arrows, circles, and neutral reference plates moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
-TEMPORAL STYLE: Tight continuous camera and diagram motion with visual beat shifts every three to five seconds — highlighted modular code lines, side-by-side reference audits, zoom-ins, and cropped demo previews with zero dead air.
-MUSIC SCORE:    Modern upbeat developer-tutorial underscore, 116 BPM, crisp muted synth plucks, warm bass groove, subtle studio rhythm; sits quietly beneath narration and lifts cleanly during the two brief live demo preview beats.
+NARRATOR VOICE: Erinome (Warm, empathetic casting-director poise; clear and expressive; zero filler)
+GCT FORMAT:     Filmmaker Casting & Continuity Walkthrough (Educational — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted table-read rehearsal with studio preview voice only. Before public YouTube release, record warm studio human voiceover (quality mic, clean room tone, gentle compression) and swap per-scene audio in Stage 4, OR obtain advance channel-manager LGTM.
+GCT THUMBNAIL:  SAME SOUL. EVERY FRAME. (Rembrandt studio screen-test portrait paired with the exact same hero walking onto a misty golden bridge — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube captions.
+VISUAL STYLE:   Intimate 35mm cinema portrait photography and warm costume-atelier cinematography on velvety charcoal slate, sculpted Rembrandt studio lighting paired with misty golden-hour exterior movie stills, natural human skin texture, olive wool and rust-amber wardrobe warmth, smooth visual motion every 3-5 seconds, zero text walls, zero computer screens, zero watermarks.
+TEMPORAL STYLE: Expressive cinema editing rhythm with deliberate visual beats every three to five seconds — portrait-to-location reveals, wardrobe detail glides, subtle emotional eyeline cuts, and seamless continuity matches with zero dead air.
+MUSIC SCORE:    Warm heartfelt indie-drama underscore, 106 BPM, tender solo violin, soft acoustic piano chords, gentle cello warmth; rests quietly beneath narration and lifts gracefully during the two wordless character showcase beats.
 ========================================
 
 ASSET ROSTER (Single-Perspective Assets)
 - PROPS:
-  * Portrait Reference Plate — Clean framed neutral-backdrop studio portrait card bordered with glowing cyan trim on matte dark slate, isolated and unoccupied.
-  * Full-Body Reference Plate — Clean framed head-to-toe studio turnaround card bordered with glowing amber trim on matte dark slate, isolated and unoccupied.
+  * Vintage Leather Courier Satchel — Well-traveled dark chestnut leather shoulder bag with a weathered antique brass buckle resting on a wooden studio bench, isolated and unoccupied.
+  * Rust-Amber Knit Wool Scarf — Textured hand-knitted rust-amber wool scarf draped neatly over a dark tailor's form under warm tungsten light, isolated and unoccupied.
 - SETS:
-  * Character Pipeline Lightboard (Interior) — Eye-level matte-charcoal architectural lightboard displaying a clean two-step Portrait-to-Full-Body conditioning flow diagram under crisp cyan and amber light, unoccupied.
-  * Dark Mode Cast Code Editor (Interior) — Eye-level dark-mode code editor showing large 18pt syntax-highlighted Python Imagen and Veo conditioning code with all browser URLs cropped out, unoccupied.
-  * Cropped Character Demo Stage (Interior) — Eye-level dark borderless 16:9 video preview screen comparing drifting text-only characters against 2-image locked characters with zero browser chrome, unoccupied.
+  * Rembrandt Casting Stage (Interior) — Eye-level quiet darkened film studio portrait backdrop of velvety dark slate lit by one sculpted warm key light and gentle rim light for intimate screen tests, unoccupied.
+  * Wardrobe and Costume Atelier (Interior) — Eye-level atmospheric film costume room with tailored olive wool coats, warm textiles, and brass hanging racks bathed in soft amber practical lamps, unoccupied.
+  * Misty Golden Stone Footbridge (Exterior) — Eye-level mossy historic stone footbridge arching over a calm twilight river shrouded in soft golden morning mist and autumn trees, unoccupied.
+  * Rainy Bookshop Window Corner (Exterior) — Eye-level twilight cobblestone corner outside glowing warm timber shop windows reflecting amber light on wet stones, unoccupied.
 
 ---
-SCENE 1: HOOK — KEEP CHARACTERS IDENTICAL ACROSS EVERY CUT  [00:00 - 00:10]  (10 sec)
+SCENE 1: HOOK — LOVE CHARACTERS, NOT SHIFTING FACES  [00:00 - 00:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Portrait Reference Plate, Full-Body Reference Plate
-ON-SCREEN:  2-IMAGE CHARACTER LOCK
-DELIVERY:   Immediate outcome hook at second zero; direct and energetic.
-NARRATION:  In this video, we'll keep AI characters identical across thirty video scenes using a two-image lock in Imagen and Veo.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) showing Portrait Reference Plate left. Action: 0-3s crisp cyan arrow shoots from Portrait Reference Plate into Full-Body Reference Plate; 3-7s glowing lock ring seals both plates together; 7-10s animated lines feed matching identity markers into five downstream scene tiles. Ends on: Sealed two-image identity lock.
-SOUND:      Crisp snap chime, smooth digital link whoosh, solid lock detent.
+ASSETS:     Rembrandt Casting Stage (Interior), Rust-Amber Knit Wool Scarf
+ON-SCREEN:  SAME SOUL. EVERY FRAME.
+DELIVERY:   Warm, magnetic cinema opening at second zero.
+NARRATION:  Audiences love characters, not shifting faces. Meet the two-portrait casting method that locks your hero in every cut.
+VISUAL:     Start frame: Dark Rembrandt Casting Stage with warm dust motes. Action: 0-3s 35mm dolly meets Clara's chestnut curls and hazel eyes; 3-7s rim light warms her rust wool scarf; 7-10s calm direct gaze holds. Ends on: Intimate hero portrait.
+SOUND:      Tender violin bow and soft acoustic piano chord.
 
 ---
-SCENE 2: WHY TEXT-ONLY CHARACTER PROMPTS DRIFT  [00:10 - 00:20]  (10 sec)
+SCENE 2: WHEN DRIFT BREAKS THE SPELL  [00:10 - 00:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Character Demo Stage (Interior)
-ON-SCREEN:  THE IDENTITY DRIFT BUG
-DELIVERY:   Sharp diagnostic clarity calling out the classic multi-shot bug.
-NARRATION:  Describe a character in text alone and Scene One renders one person, while Scene Two invents a stranger in a different jacket.
-VISUAL:     Start frame: Cropped Character Demo Stage (Interior) showing three consecutive scene thumbnails from text-only prompts. Action: 0-3s amber callout circle highlights changing glasses and jacket collar between Shot 1 and Shot 2; 3-7s red mismatch marker flashes over shifting hair silhouette in Shot 3; 7-10s warning meter ticks upward. Ends on: Clear diagnosis of character drift.
-SOUND:      Three rapid mismatched shutter clicks and a soft low error tone.
+ASSETS:     Rainy Bookshop Window Corner (Exterior)
+ON-SCREEN:  WHEN THE SPELL BREAKS
+DELIVERY:   Empathetic insight on lost viewer trust.
+NARRATION:  When cheekbones morph or a coat changes color mid-scene, the spell breaks—and audiences disconnect emotionally.
+VISUAL:     Start frame: Rainy Bookshop Window Corner glowing on wet cobbles. Action: 0-3s woman pauses by glass in a navy trench; 3-7s jarring cut swaps her into a beige-coated stranger; 7-10s third cut alters her face again. Ends on: Broken visual trust.
+SOUND:      Soft rain broken by three mismatched shutter snaps.
 
 ---
-SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+SCENE 3: FINISHED CONTINUITY FIRST  [00:20 - 00:30]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Cropped Character Demo Stage (Interior)
-ON-SCREEN:  FINISHED RESULT FIRST
-DELIVERY:   Upbeat demo-first framing showing the working solution right away.
-NARRATION:  Look at the finished output first: close-ups, wide shots, and action scenes keeping the exact same face, hair, and wardrobe across cuts.
-VISUAL:     Start frame: Cropped Character Demo Stage (Interior) with browser address bar completely cropped out. Action: 0-3s crisp wipe sweeps across replacing drifting shots with locked multi-angle frames; 3-7s subtle glowing cyan circles trace identical jacket collar and facial geometry across wide and close-up angles; 7-10s green `IDENTITY LOCKED` badge lights. Ends on: Consistent multi-angle cast preview.
-SOUND:      Clean glass wipe whoosh and warm confirmation ping.
+ASSETS:     Rembrandt Casting Stage (Interior), Misty Golden Stone Footbridge (Exterior), Vintage Leather Courier Satchel, Rust-Amber Knit Wool Scarf
+ON-SCREEN:  PORTRAIT TO LOCATION
+DELIVERY:   Quiet wonder revealing the cinema payoff first.
+NARRATION:  Watch the finished payoff first: from intimate close-up straight onto location, she remains unmistakably herself.
+VISUAL:     Start frame: Studio portrait of Clara on Rembrandt Casting Stage. Action: 0-3s amber side-light deepens her hazel eyes; 3-7s eyeline match-cut sweeps onto Misty Golden Stone Footbridge; 7-10s olive wool, scarf, and satchel align. Ends on: Seamless continuity.
+SOUND:      Silky cello swell bridging quiet air into breeze.
 
 ---
-SCENE 4: LIVE MULTI-ANGLE CONSISTENCY DEMO  [00:30 - 00:40]  (10 sec)
+SCENE 4: WORDLESS CHARACTER SHOWCASE  [00:30 - 00:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Character Demo Stage (Interior), Character Pipeline Lightboard (Interior)
-ON-SCREEN:  DEMO • 30 LOCKED SHOTS
-VISUAL:     Start frame: Borderless playback on Cropped Character Demo Stage (Interior). Action: 0-3s smooth cut transitions from medium shot to side profile with identical wardrobe markers; 3-7s animated cyan match meter displays `Face Lock: PASS • Wardrobe: PASS` across Shots 1, 14, and 28; 7-10s view slides smoothly onto Character Pipeline Lightboard (Interior). Ends on: Verified consistent cast demo.
-SOUND:      Brisk kinetic playback whoosh and three ascending digital lock chimes.
+ASSETS:     Rembrandt Casting Stage (Interior), Misty Golden Stone Footbridge (Exterior), Rainy Bookshop Window Corner (Exterior), Vintage Leather Courier Satchel, Rust-Amber Knit Wool Scarf
+ON-SCREEN:  ONE HERO • THREE WORLDS
+VISUAL:     Start frame: Clara turning into amber light on Rembrandt Casting Stage. Action: 0-3s 35mm dolly traces her calm profile and skin grain; 3-7s golden dissolve carries her onto Misty Golden Stone Footbridge as sun glints off brass leather; 7-10s match-cut lands at Rainy Bookshop Window Corner, warm glow kissing her rust scarf. Ends on: One living hero across three worlds.
+SOUND:      Solo violin and warm piano lifting over river wind and rain.
 
 ---
-SCENE 5: STACK & WHY TWO IMAGES BEAT ONE  [00:40 - 00:50]  (10 sec)
+SCENE 5: HOLLYWOOD'S TWO-PORTRAIT SECRET  [00:40 - 00:50]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Portrait Reference Plate, Full-Body Reference Plate
-ON-SCREEN:  PORTRAIT → FULL BODY
-DELIVERY:   Clear engineering intuition explaining the two-step strategy simply.
-NARRATION:  We'll use Imagen and Veo on Vertex AI with a simple two-step pattern: lock the face in a portrait, then derive the body.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) highlighting two clear glass slots. Action: 0-3s Portrait Reference Plate illuminates slot one (`Step 1: Face & Expression`); 3-7s animated cyan bridge copies facial features directly into Full-Body Reference Plate (`Step 2: Silhouette & Outfit`); 7-10s both frames pulse synchronized green. Ends on: Clean two-stage asset chain.
-SOUND:      Two crisp magnetic clicks connected by a gentle upward tone.
+ASSETS:     Wardrobe and Costume Atelier (Interior), Rembrandt Casting Stage (Interior)
+ON-SCREEN:  THE TWO-PORTRAIT TEST
+DELIVERY:   Warm link from classic cinema to Imagen and Veo.
+NARRATION:  Classic Hollywood always shot two screen-test stills first. With Imagen and Veo, that habit locks your cast cleanly.
+VISUAL:     Start frame: Tungsten tabletop inside Wardrobe and Costume Atelier. Action: 0-3s director places Clara's close-up print on slate; 3-7s matching full-length wardrobe print slides beside it; 7-10s lens glides over both stills. Ends on: Timeless twin portraits.
+SOUND:      Matte photo paper settling; gentle piano returns.
 
 ---
-SCENE 6: WHY FULL-BODY-FIRST FAILS  [00:50 - 01:00]  (10 sec)
+SCENE 6: QUIET LIGHT BEFORE CHAOS  [00:50 - 01:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior)
-ON-SCREEN:  PIXEL BUDGET MATTERS
-DELIVERY:   Plain-English explanation of resolution allocation without dense jargon.
-NARRATION:  Why portrait first? In a wide full-body shot, the face gets tiny pixel resolution — so later close-ups have to guess facial details.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) zooming closely onto a small pixelated face box inside a wide figure. Action: 0-3s glowing amber zoom box highlights fuzzy low-res facial pixels; 3-7s animated swap brings a crisp high-res Portrait frame forward filling eighty percent of the pixels; 7-10s green sharpness gauge climbs high. Ends on: Crystal-clear resolution advantage.
-SOUND:      Soft digital blur buzz resolving into a crisp focus lock chime.
+ASSETS:     Misty Golden Stone Footbridge (Exterior), Rembrandt Casting Stage (Interior)
+ON-SCREEN:  QUIET LIGHT FIRST
+DELIVERY:   Clear contrast between rushed action and calm casting.
+NARRATION:  Never invent a hero inside chaotic action. Capture their face first in quiet neutral light where nuance breathes.
+VISUAL:     Start frame: Wide shot of Misty Golden Stone Footbridge with a distant figure lost in haze. Action: 0-3s slow push fails to clear the misty face; 3-7s dissolve enters Rembrandt Casting Stage; 7-10s warm light reveals Clara's eyes. Ends on: Crisp studio study.
+SOUND:      Distant wind fading into studio hush and cello.
 
 ---
-SCENE 7: STEP 1 — DESIGNING AN ORIGINAL CHARACTER SPEC  [01:00 - 01:10]  (10 sec)
+SCENE 7: PORTRAIT ONE — A LIVING HUMAN  [01:00 - 01:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior)
-ON-SCREEN:  STEP 1 • CHARACTER SPEC
-DELIVERY:   Practical code walkthrough emphasizing specific visual traits over vague archetypes.
-NARRATION:  Step one: define a concrete JSON character spec — exact age, hair shape, garment cut, and color palette — never vague labels like wise elder.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) showing an 18pt `CharacterSpec` Pydantic model. Action: 0-3s red strike crosses out vague `"friendly tech mentor"`; 3-7s cyan highlight illuminates specific `"mid-30s, round tortoiseshell glasses, slate utility jacket, amber lanyard"`; 7-10s clean JSON spec locks green. Ends on: Concrete unambiguous character spec.
-SOUND:      Crisp keystroke tap and bright validation chime.
+ASSETS:     Rembrandt Casting Stage (Interior)
+ON-SCREEN:  PORTRAIT ONE • THE SOUL
+DELIVERY:   Thoughtful warmth championing original faces.
+NARRATION:  Portrait One starts with specific human traits—never celebrity echoes. Picture chestnut curls, faint freckles, and quiet resolve.
+VISUAL:     Start frame: Dark slate on Rembrandt Casting Stage easing into focus. Action: 0-3s golden light sculpts Clara's original profile and freckles; 3-7s slow arc catches a loose curl beside hazel eyes; 7-10s shallow focus holds steady. Ends on: Authentic original portrait.
+SOUND:      Soft pencil whisper on linen fading into warm chords.
 
 ---
-SCENE 8: RESPONSIBLE ORIGINALITY — ZERO CELEBRITY LOOKALIKES  [01:10 - 01:20]  (10 sec)
+SCENE 8: SCULPTED REMBRANDT LIGHT  [01:10 - 01:20]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior)
-ON-SCREEN:  ORIGINAL CAST ONLY
-DELIVERY:   Clear responsible-AI best practice built straight into code.
-NARRATION:  Always keep cast designs completely original. Add a lightweight validator rejecting real-person names, celebrity lookalikes, or trademarked logos before generation.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) highlighting an 18pt `validate_original_cast` guard function. Action: 0-3s amber shield icon lights over the likeness-check rule; 3-7s cyan highlight marks ordinary original feature attributes; 7-10s clean `ORIGINAL SPEC OK` status lights up. Ends on: Responsible cast guardrail.
-SOUND:      Clean metallic shield click and soft green accept tone.
+ASSETS:     Rembrandt Casting Stage (Interior)
+ON-SCREEN:  REMBRANDT KEY & RIM
+DELIVERY:   Sensory cinematography guidance like a veteran DP.
+NARRATION:  Seat your actor before velvety dark slate under one sculpted Rembrandt key light and gentle rim—zero clutter.
+VISUAL:     Start frame: Dim Rembrandt Casting Stage before lamps rise. Action: 0-3s one warm lamp paints a golden cheek triangle; 3-7s silver-gold rim outlines chestnut hair on dark slate; 7-10s smooth glide confirms clean backdrop. Ends on: Sculpted studio light.
+SOUND:      Vintage lamp toggle followed by a rising violin note.
 
 ---
-SCENE 9: STEP 2 — GENERATING THE NEUTRAL PORTRAIT  [01:20 - 01:30]  (10 sec)
+SCENE 9: EYE-LEVEL LENS & CALM GAZE  [01:20 - 01:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior), Portrait Reference Plate
-ON-SCREEN:  STEP 2 • PORTRAIT PLATE
-DELIVERY:   Crisp API walkthrough highlighting neutral studio framing.
-NARRATION:  Step two: call Imagen with your Master Style Key to generate a clean head-and-shoulders portrait on a flat neutral backdrop — zero distracting props.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) showing an 18pt `generate_character_portrait` Imagen call. Action: 0-3s amber highlight sweeps `framing="centered head and shoulders, neutral matte backdrop"`; 3-7s cyan arrow renders Portrait Reference Plate smoothly on the right preview pane; 7-10s clean neutral lighting histogram reads flat and balanced. Ends on: Clean anchored portrait image.
-SOUND:      Crisp shutter snap and warm studio render ping.
+ASSETS:     Rembrandt Casting Stage (Interior)
+ON-SCREEN:  EYE-LEVEL PRESENCE
+DELIVERY:   Empathetic insight on versatile rested expressions.
+NARRATION:  Meet her at eye level with a calm, unposed gaze—a rested face bends gracefully into joy, sorrow, or suspense.
+VISUAL:     Start frame: Eye-level 85mm close-up on Rembrandt Casting Stage. Action: 0-3s lens meets Clara's eyes as equals; 3-7s she breathes gently without forced smiles; 7-10s soft focus pull catches quiet thought behind her gaze. Ends on: Open emotional screen test.
+SOUND:      Quiet breath, warm cello sustain, delicate piano note.
 
 ---
-SCENE 10: WHY NEUTRAL BACKDROPS STOP SCENE BLEED  [01:30 - 01:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Portrait Reference Plate
-ON-SCREEN:  NEUTRAL BACKDROP RULE
-DELIVERY:   Clear visual explanation connecting clean backgrounds to multi-scene portability.
-NARRATION:  Notice the plain slate backdrop. If your portrait includes a brick wall or sunny park, video models accidentally drag those backgrounds into other scenes.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) comparing a busy street portrait against Portrait Reference Plate. Action: 0-3s amber arrows show stray brick textures leaking into an indoor lab shot; 3-7s clean swipe isolates Portrait Reference Plate on flat charcoal; 7-10s character drops cleanly into lab, rooftop, and desk scenes with zero bleed. Ends on: Portable clean portrait anchor.
-SOUND:      Soft warning pulse turning into crisp seamless drop clicks.
-
----
-SCENE 11: STEP 3 — CHAINING FULL BODY FROM PORTRAIT  [01:40 - 01:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior), Full-Body Reference Plate
-ON-SCREEN:  STEP 3 • FULL-BODY LOCK
-DELIVERY:   Core breakthrough moment delivered with crisp developer clarity.
-NARRATION:  Step three: generate the full-body reference by passing the approved portrait as a subject reference to Imagen — locking identical facial structure.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) displaying an 18pt `generate_full_body` Imagen call. Action: 0-3s cyan highlight marks `reference_images=[style_key, portrait_plate]`; 3-7s glowing arrow runs from code to Full-Body Reference Plate animating head-to-toe; 7-10s amber match ring confirms exact glasses, hair, and face geometry. Ends on: Portrait-anchored full-body sheet.
-SOUND:      Crisp keystroke tap, soft shutter click, harmonious lock chime.
-
----
-SCENE 12: INTERMEDIATE RECAP — THE 2-IMAGE LOCK  [01:50 - 02:00]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Portrait Reference Plate, Full-Body Reference Plate
-ON-SCREEN:  RECAP • 2-IMAGE PAIR
-DELIVERY:   Tight midway checkpoint keeping momentum crisp.
-NARRATION:  Checkpoint: we've locked a neutral Portrait and chained a matching Full-Body plate. Next, let's handle multi-character scenes without identity swaps.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) displaying Portrait Reference Plate and Full-Body Reference Plate linked glowing green. Action: 0-3s dual green checks lock over both plates; 3-7s bright cyan arrow extends forward into a two-person scene diagram; 7-10s camera glides smoothly toward module two. Ends on: Ready for multi-cast scenes.
-SOUND:      Double confirmation chime and smooth forward slide whoosh.
-
----
-SCENE 13: EXCLUSIVE VISUAL MARKERS FOR 2+ CAST  [02:00 - 02:10]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior)
-ON-SCREEN:  EXCLUSIVE MARKERS
-DELIVERY:   Practical multi-character tip preventing outfit and prop blending.
-NARRATION:  Put two characters in one frame and models often blend their outfits. Give each character one exclusive high-contrast visual marker.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) showing two similar dark silhouettes side by side. Action: 0-3s amber highlight assigns Character A a bright teal scarf; 3-7s cyan highlight assigns Character B warm amber glasses and silver satchel; 7-10s glowing separation line confirms zero visual overlap. Ends on: Distinct high-contrast markers.
-SOUND:      Two crisp marker pop tones and clean balance chime.
-
----
-SCENE 14: EXPLICIT PROP OWNERSHIP IN PROMPTS  [02:10 - 02:20]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior)
-ON-SCREEN:  WHO HOLDS WHAT
-DELIVERY:   Sharp prompt-structure rule eliminating floating or swapped props.
-NARRATION:  Always state explicitly who touches which prop and where each character stands — left foreground versus right midground — inside your scene prompt.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) showing an 18pt scene blocking snippet. Action: 0-3s cyan highlight illuminates `"Maya (left foreground) holds the aluminum tablet"`; 3-7s amber highlight marks `"Devon (right midground) points to the lightboard"`; 7-10s clean mini spatial diagram confirms zero prop swapping. Ends on: Explicit spatial prop ownership.
-SOUND:      Two crisp directional click ticks and clean lock tone.
-
----
-SCENE 15: DIRECTING PHYSICAL ACTING CUES  [02:20 - 02:30]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Cropped Character Demo Stage (Interior)
-ON-SCREEN:  PHYSICAL ACTING CUES
-DELIVERY:   Actionable creative-engineering rule for lifelike video motion.
-NARRATION:  Replace vague emotion words like looks excited with observable physical cues: leans forward, taps the console twice, and lifts eyebrows slightly.
-VISUAL:     Start frame: Cropped Character Demo Stage (Interior) comparing a stiff wooden pose against natural physical motion. Action: 0-3s red X strikes `"looks excited"` above a frozen posture; 3-7s green highlight activates `"leans forward, double-taps bezel, subtle nod"`; 7-10s smooth natural motion curve plays cleanly. Ends on: Grounded believable character acting.
-SOUND:      Soft reject tap followed by crisp double console tap and warm ping.
-
----
-SCENE 16: PASSING BOTH PLATES INTO VEO  [02:30 - 02:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior), Portrait Reference Plate, Full-Body Reference Plate
-ON-SCREEN:  VEO CAST CONDITIONING
-DELIVERY:   Focused code walkthrough showing exact Veo reference slot assignment.
-NARRATION:  When calling Veo for a close-up, pass the Portrait plate; for wide blocking, pass the Full-Body plate alongside your Master Style Key.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) displaying an 18pt `select_cast_reference(shot_scale)` helper. Action: 0-3s cyan arrow maps `shot_scale == "closeup"` to Portrait Reference Plate; 3-7s amber arrow maps `shot_scale == "wide"` to Full-Body Reference Plate; 7-10s reference array stays neatly under the slot cap. Ends on: Scale-aware reference routing.
-SOUND:      Two crisp switch-routing clicks and soft confirmation tone.
-
----
-SCENE 17: GUARDING IDENTITY-ONLY REFERENCE ROLES  [02:40 - 02:50]  (10 sec)
+SCENE 10: NATURAL 35MM SKIN & HAIR  [01:30 - 01:40]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior)
-ON-SCREEN:  IDENTITY-ONLY GUARD
-DELIVERY:   Subtle high-value tip preventing static frozen-pose cloning.
-NARRATION:  Label character plates as identity-only references in your Veo prompt so the model keeps the face and outfit without copying the static standing pose.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) highlighting an 18pt Veo prompt template string. Action: 0-3s amber circle highlights `"IDENTITY REFERENCE ONLY: inherit face and clothing, ignore static studio pose"`; 3-7s animated skeleton icon shifts freely from standing into reaching action; 7-10s green `FREE MOTION` badge locks. Ends on: Identity locked, pose unlocked.
-SOUND:      Crisp highlight sweep and fluid release chime.
+ASSETS:     Rembrandt Casting Stage (Interior)
+ON-SCREEN:  LIVED-IN 35MM GRAIN
+DELIVERY:   Love for lived-in human texture over glossy polish.
+NARRATION:  Treasure tiny imperfections—fine grain, natural skin texture, faint laugh lines, and loose curls. Real texture gives characters a heartbeat.
+VISUAL:     Start frame: Macro 35mm portrait detail on Rembrandt Casting Stage. Action: 0-3s focus glides across natural skin pores, freckles, and fine film grain; 3-7s lens traces soft eye crinkles and stray chestnut curls; 7-10s pull-back restores the frame. Ends on: Tactile skin.
+SOUND:      Analog film whisper nestled beneath tender violin.
 
 ---
-SCENE 18: MID-BUILD LIVE CAST QA CHECKPOINT  [02:50 - 03:00]  (10 sec)
+SCENE 11: CHOOSING THE KEEPER TAKE  [01:40 - 01:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Rembrandt Casting Stage (Interior)
+ON-SCREEN:  CHOOSE THE KEEPER
+DELIVERY:   Decisive director's eye inspecting contact prints.
+NARRATION:  Shoot three or four screen-test portraits in Imagen on this stage, then keep the single frame whose eyes hold mystery.
+VISUAL:     Start frame: Three 35mm prints of Clara on slate at Rembrandt Casting Stage. Action: 0-3s warm light sweeps across subtle gaze shifts; 3-7s director's fingers lift the center print; 7-10s chosen keeper glides cleanly forward. Ends on: Chosen Portrait One print.
+SOUND:      Soft matte photo flutter and a resolving chord.
+
+---
+SCENE 12: CHECKPOINT — HEART OF THE CAST  [01:50 - 02:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Rembrandt Casting Stage (Interior)
+ON-SCREEN:  ANCHOR LOCKED • FACE
+DELIVERY:   Calm midpoint pride honoring the cast's heart.
+NARRATION:  Hold Portrait One close as your cast's heart. Every whispered line and tearful close-up ahead flows from this single frame.
+VISUAL:     Start frame: Portrait One resting on a walnut easel in Rembrandt Casting Stage. Action: 0-3s warm spotlight forms a gentle halo around her eyes; 3-7s slow push-in deepens charcoal borders; 7-10s print holds serene like gallery photography. Ends on: Locked Portrait One.
+SOUND:      Peaceful piano arpeggio over hushed studio air.
+
+---
+SCENE 13: PORTRAIT TWO — INTO THE ATELIER  [02:00 - 02:10]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Wardrobe and Costume Atelier (Interior), Rembrandt Casting Stage (Interior)
+ON-SCREEN:  PORTRAIT TWO • WARDROBE
+DELIVERY:   Inviting creative momentum from portrait to wardrobe.
+NARRATION:  Next, bring Portrait One into Imagen for Portrait Two: a full-length standing study keeping her face while dressing her story.
+VISUAL:     Start frame: Portrait One pinned by brass racks in Wardrobe and Costume Atelier. Action: 0-3s camera glides past olive wool coats; 3-7s cross-fade reveals Clara head-to-toe matching Portrait One's exact face; 7-10s full frame settles cleanly. Ends on: Exact standing match.
+SOUND:      Heavy wool rustle on brass hangers and guitar chimes.
+
+---
+SCENE 14: POSTURE & FULL PROPORTIONS  [02:10 - 02:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Wardrobe and Costume Atelier (Interior)
+ON-SCREEN:  STANCE TELLS STORY
+DELIVERY:   Observant director's voice on quiet body language.
+NARRATION:  Casting lives in posture too. Lock her natural height, relaxed shoulders, and grounded boots so stance speaks before dialogue.
+VISUAL:     Start frame: Full-length view of Clara standing inside Wardrobe and Costume Atelier. Action: 0-3s slow vertical tilt travels from gaze down unhurried shoulders; 3-7s frame shows draped coat hem and calm hands; 7-10s pull-back reveals balanced proportions. Ends on: Full silhouette.
+SOUND:      Wooden floorboard creak under boots and warm cello.
+
+---
+SCENE 15: ONE EXCLUSIVE WARDROBE SIGNATURE  [02:20 - 02:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Wardrobe and Costume Atelier (Interior), Rust-Amber Knit Wool Scarf
+ON-SCREEN:  SIGNATURE PALETTE
+DELIVERY:   Warm costume-designer joy for unmistakable colors.
+NARRATION:  Give your hero one exclusive color signature: a tailored olive wool coat warmed by a rust-amber knit scarf nobody else wears.
+VISUAL:     Start frame: Tight view of Rust-Amber Knit Wool Scarf on a tailor's form in Wardrobe and Costume Atelier. Action: 0-3s tungsten rays rake knitted rust stitches; 3-7s match-cut shows Clara looping it over olive lapels; 7-10s autumn hues glow against charcoal. Ends on: Signature palette.
+SOUND:      Soft brush of knit wool and warm amber piano.
+
+---
+SCENE 16: THE WORN PERSONAL PROP  [02:30 - 02:40]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Wardrobe and Costume Atelier (Interior), Vintage Leather Courier Satchel
+ON-SCREEN:  THE PERSONAL PROP
+DELIVERY:   Intimate fondness for props carrying quiet history.
+NARRATION:  Anchor her silhouette with one worn prop—a chestnut leather courier satchel with antique brass—whispering backstory before words.
+VISUAL:     Start frame: Vintage Leather Courier Satchel on a bench in Wardrobe and Costume Atelier. Action: 0-3s macro glide traces creased leather and weathered brass; 3-7s cut shows Clara slinging the strap over olive wool; 7-10s fingers rest on the flap. Ends on: Hero with personal prop.
+SOUND:      Supple leather creak, soft brass clink, tender violin.
+
+---
+SCENE 17: THE DISTANT SILHOUETTE TEST  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Misty Golden Stone Footbridge (Exterior), Vintage Leather Courier Satchel, Rust-Amber Knit Wool Scarf
+ON-SCREEN:  INSTANT SILHOUETTE
+DELIVERY:   Quiet triumph proving readability from fifty yards out.
+NARRATION:  Step fifty yards back across a misty bridge. Even from afar, olive wool, rust knit, and chestnut leather read instantly as her.
+VISUAL:     Start frame: Wide shot of Misty Golden Stone Footbridge over calm mist. Action: 0-3s Clara enters at the far mossy arch; 3-7s sunrise catches her rust scarf and olive coat silhouette; 7-10s telephoto pull frames her swinging satchel clearly. Ends on: Instant distant recognition.
+SOUND:      Morning birdsong, soft stone steps, uplifting cello.
+
+---
+SCENE 18: WORDLESS COSTUME-TO-MIST DISSOLVE  [02:50 - 03:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Character Demo Stage (Interior), Character Pipeline Lightboard (Interior)
-ON-SCREEN:  DEMO • WIDE TO CLOSE-UP
-VISUAL:     Start frame: Cropped Character Demo Stage (Interior) seamlessly cutting from wide room walk-in to tight over-the-shoulder close-up with zero URL chrome. Action: 0-3s green match boxes verify identical jacket seams and glasses across the cut; 3-7s view glides smoothly onto Character Pipeline Lightboard (Interior); 7-10s green `CAST LOCKED • 100%` badge illuminates cleanly. Ends on: Verified wide-to-close continuity.
-SOUND:      Crisp film-cut whoosh and bright ascending confirmation chord.
+ASSETS:     Wardrobe and Costume Atelier (Interior), Misty Golden Stone Footbridge (Exterior), Rust-Amber Knit Wool Scarf, Vintage Leather Courier Satchel
+ON-SCREEN:  CRAFT MEETS CINEMA
+VISUAL:     Start frame: Macro 35mm light gliding over Rust-Amber Knit Wool Scarf and satchel in Wardrobe and Costume Atelier. Action: 0-3s amber lamps catch hand-knitted wool loops and scuffed brass; 3-7s lap-dissolve melts rust threads into sunrise mist on Misty Golden Stone Footbridge; 7-10s Clara enters adjusting her strap as golden mist blooms. Ends on: Luminous bridge reveal.
+SOUND:      Solo violin soaring with rich piano as wool dissolves into river wind.
 
 ---
-SCENE 19: AUTOMATED GEMINI IDENTITY AUDIT  [03:00 - 03:10]  (10 sec)
+SCENE 19: DIRECTING PERFORMANCE WITH VEO  [03:00 - 03:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior)
-ON-SCREEN:  GEMINI IDENTITY QA
-DELIVERY:   Clean quality-gate pattern verifying face and outfit consistency automatically.
-NARRATION:  Before rendering video, pass the Portrait and Full-Body plates together to Gemini vision to verify identical face, hair, and zero extra limbs.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) displaying an 18pt `audit_character_pair` function. Action: 0-3s cyan highlight illuminates `same_identity: bool` and `wardrobe_consistent: bool`; 3-7s amber highlight checks `clean_neutral_backdrop: bool`; 7-10s green JSON audit returns all checks `true`. Ends on: Automated pair verification.
-SOUND:      Quick digital optical scan chirp and bright green pass ping.
+ASSETS:     Misty Golden Stone Footbridge (Exterior), Vintage Leather Courier Satchel, Rust-Amber Knit Wool Scarf
+ON-SCREEN:  DIRECTING WITH VEO
+DELIVERY:   Liberating filmmaker energy centered on acting.
+NARRATION:  Step behind the camera in Veo with both portraits as quiet anchors—freeing you to direct wind, rhythm, and human emotion.
+VISUAL:     Start frame: Medium tracking shot beside Clara on Misty Golden Stone Footbridge. Action: 0-3s breeze lifts a curl as olive wool sways; 3-7s she pauses, touching the mossy stone rail; 7-10s camera orbits while satchel and scarf stay steady. Ends on: Natural directed movement.
+SOUND:      Soft river breeze, leather strap shift, underscore returning.
 
 ---
-SCENE 20: HUMAN REVIEW & KEEP-ALL APPROVAL  [03:10 - 03:20]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Cropped Character Demo Stage (Interior)
-ON-SCREEN:  FAST HUMAN APPROVAL
-DELIVERY:   Practical studio-workflow tip respecting developer time.
-NARRATION:  Always let creators inspect cast plates once and click approve. Locking approved portraits upfront saves hours of expensive video rerenders later.
-VISUAL:     Start frame: Cropped Character Demo Stage (Interior) showing clean character cards with zero browser chrome. Action: 0-3s cursor hovers cleanly over a crisp portrait and full-body pair; 3-7s subtle click turns the status badge from amber `Review` to solid green `Approved`; 7-10s pipeline automatically unlocks video rendering. Ends on: Approved cast gate.
-SOUND:      Crisp mouse click and warm studio approval chime.
-
----
-SCENE 21: VOICE CASTING & GCT AUDIO POLICY  [03:20 - 03:30]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior)
-ON-SCREEN:  VOICE CASTING & POLICY
-DELIVERY:   Clear audio-craft and publishing policy reminder.
-NARRATION:  Assign one consistent voice per character for draft previews, and swap in recorded human voiceover before public developer channel release.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) displaying a character plate linked to a crisp audio waveform slot. Action: 0-3s draft voice tag aligns timing cleanly on the timeline; 3-7s recorded studio microphone waveform drops seamlessly into the locked character slot; 7-10s crisp green `BROADCAST AUDIO` indicator lights. Ends on: Consistent voice-to-cast pairing.
-SOUND:      Soft mic switch tap and clean calibrated audio ping.
-
----
-SCENE 22: AVOIDING MULTI-ANGLE GRID COLLAGES  [03:30 - 03:40]  (10 sec)
+SCENE 20: IDENTITY LOCKED, EMOTION FREE  [03:10 - 03:20]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Full-Body Reference Plate
-ON-SCREEN:  1 POSE PER PLATE
-DELIVERY:   Crucial Imagen/Veo pitfall warning preventing split-frame glitches.
-NARRATION:  Never ask Imagen for a four-panel turnaround sheet in one file. Video models see four clones and render duplicate characters on screen.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) showing a four-panel turnaround grid pulsing amber warning. Action: 0-3s animated red alert circles four duplicate silhouettes leaking into a video preview; 3-7s clean swipe replaces the grid with one single Full-Body Reference Plate; 7-10s single hero renders cleanly in the scene. Ends on: Single-figure plate rule.
-SOUND:      Brief warning double-beep resolving into one clean snap chime.
+ASSETS:     Rainy Bookshop Window Corner (Exterior), Rust-Amber Knit Wool Scarf
+ON-SCREEN:  ALIVE IN EVERY BEAT
+DELIVERY:   Warm and expressive, celebrating fluid acting.
+NARRATION:  Consistent casting never freezes acting. Direct shy smiles, hesitation, or wonder—her features hold true while her spirit moves freely.
+VISUAL:     Start frame: Close 35mm shot of Clara by glowing glass at Rainy Bookshop Window Corner. Action: 0-3s rain beads on olive wool as curiosity softens her brow; 3-7s amber glow catches a genuine half-smile; 7-10s she turns in sudden wonder. Ends on: Living fluid expression.
+SOUND:      Twilight rain, quiet street hush, delicate violin swell.
 
 ---
-SCENE 23: PERSISTING CAST ASSETS IN CLOUD STORAGE  [03:40 - 03:50]  (10 sec)
+SCENE 21: CLOSE-UP TO SWEEPING WIDE  [03:20 - 03:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior)
-ON-SCREEN:  REUSABLE CAST LIBRARY
-DELIVERY:   Practical series-production architecture for multi-episode channels.
-NARRATION:  Building a ten-episode series? Persist approved Portrait and Full-Body plates in Cloud Storage so Episode Ten reuses Episode One's exact host.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) highlighting an 18pt Cloud Storage cast registry path. Action: 0-3s cyan highlight shows `gs://studio-cast/host_v1/portrait.png`; 3-7s glowing lines pull the same immutable URI into Episodes 1, 5, and 10; 7-10s green `SERIES CONSISTENT` tag locks. Ends on: Cross-episode cast reuse.
-SOUND:      Crisp registry query tick and three linked confirmation pings.
+ASSETS:     Rainy Bookshop Window Corner (Exterior), Vintage Leather Courier Satchel, Rust-Amber Knit Wool Scarf
+ON-SCREEN:  CLOSE-UP TO WIDE
+DELIVERY:   Crisp editorial rhythm celebrating classic shot cuts.
+NARRATION:  Cut seamlessly from tight close-up to sweeping wet lane: Portrait One guides every glance while Portrait Two steadies her stride.
+VISUAL:     Start frame: Tight close-up of Clara gazing into glass at Rainy Bookshop Window Corner. Action: 0-3s warm reflection shimmers in her eyes and rust scarf; 3-7s clean cut widens across glistening wet cobbles; 7-10s wide shot tracks her coat and satchel. Ends on: Seamless shot-size cut.
+SOUND:      Rain on awnings, wet footsteps, warm piano pulse.
 
 ---
-SCENE 24: HANDLING COSTUME OR PROP UPDATES  [03:50 - 04:00]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Portrait Reference Plate, Full-Body Reference Plate
-ON-SCREEN:  SAFE WARDROBE VARIANTS
-DELIVERY:   Clean architecture pattern for intentional outfit changes.
-NARRATION:  Need an intentional jacket swap in Act Three? Keep the exact same Portrait plate locked and re-chain only a new Full-Body variant.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) showing Portrait Reference Plate anchored top left. Action: 0-3s glowing lock holds Portrait Reference Plate unchanged; 3-7s second branch generates `Full-Body Variant B` with an outdoor raincoat while keeping exact facial geometry; 7-10s green match indicator confirms identity continuity. Ends on: Controlled wardrobe variant.
-SOUND:      Crisp branch click and smooth matched shutter chime.
-
----
-SCENE 25: COMPLETE 2-IMAGE CAST WORKFLOW RECAP  [04:00 - 04:10]  (10 sec)
+SCENE 22: CASTING CONTRASTING ENSEMBLES  [03:30 - 03:40]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior)
-ON-SCREEN:  THE 4-STEP CAST LOOP
-DELIVERY:   Energetic summary pulling the full character workflow together.
-NARRATION:  That's the whole workflow: concrete original spec, neutral Portrait first, chained Full-Body plate second, and identity-only Veo conditioning.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) showing four clean illuminated nodes. Action: 0-3s bright cyan signal flows through `Spec` and `Portrait`; 3-7s signal continues cleanly through `Chained Full-Body` into `Veo Identity Lock`; 7-10s all four nodes glow solid green. Ends on: Complete four-step visual flow.
-SOUND:      Four brisk ascending studio chimes ending in a crisp lock.
+ASSETS:     Rainy Bookshop Window Corner (Exterior), Rust-Amber Knit Wool Scarf
+ON-SCREEN:  DISTINCT ENSEMBLES
+DELIVERY:   Smart ensemble craft highlighting visual contrast.
+NARRATION:  Adding a co-star? Contrast palettes and silhouettes—her olive and rust against a silver-haired bookseller's charcoal tweed—so cast never blends.
+VISUAL:     Start frame: Warm two-shot under the awning of Rainy Bookshop Window Corner. Action: 0-3s Clara stands left in warm olive and rust; 3-7s silver-haired bookseller enters right in cool charcoal tweed; 7-10s lantern light separates both silhouettes cleanly. Ends on: Crisp two-character harmony.
+SOUND:      Brass shop bell chime, door latch, gentle cello line.
 
 ---
-SCENE 26: PITFALL #1 — BUSY PORTRAIT BACKGROUNDS  [04:10 - 04:20]  (10 sec)
+SCENE 23: CONTINUITY ACROSS LIGHT WITH GEMINI  [03:40 - 03:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Portrait Reference Plate
-ON-SCREEN:  PITFALL • BUSY BACKDROP
-DELIVERY:   Crisp takeaway highlighting the easiest mistake to fix early.
-NARRATION:  Two cast pitfalls to avoid. First, reject any portrait with furniture, windows, or props behind the subject — neutral backdrops prevent bleed.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) showing a cluttered office portrait flashing amber. Action: 0-3s animated red circle flags a window and lamp behind the head; 3-7s clean swipe brings neutral Portrait Reference Plate forward; 7-10s green check seals the flat backdrop. Ends on: Clean neutral portrait verification.
-SOUND:      Soft alert tap followed by clean swipe and pass chime.
+ASSETS:     Rainy Bookshop Window Corner (Exterior), Misty Golden Stone Footbridge (Exterior), Rembrandt Casting Stage (Interior)
+ON-SCREEN:  A KEEN CONTINUITY EYE
+DELIVERY:   Reassuring craft treating Gemini as script supervisor.
+NARRATION:  As dawn mist shifts to rainy dusk, let Gemini inspect dailies like a sharp script supervisor—catching subtle collar shifts early.
+VISUAL:     Start frame: Cinema strip pairing Rembrandt Casting Stage with Misty Golden Stone Footbridge. Action: 0-3s dawn light warms Clara's face, matching her studio still; 3-7s soft wipe adds Rainy Bookshop Window Corner in cool dusk; 7-10s gold trace confirms matching hair and buckle. Ends on: Multi-light check.
+SOUND:      Gentle 35mm projector click, soft chime, calm score.
 
 ---
-SCENE 27: PITFALL #2 — MULTI-POSE SHEETS  [04:20 - 04:30]  (10 sec)
+SCENE 24: THIRTY CUTS OF UNBROKEN TRUST  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Misty Golden Stone Footbridge (Exterior), Rainy Bookshop Window Corner (Exterior), Vintage Leather Courier Satchel, Rust-Amber Knit Wool Scarf
+ON-SCREEN:  THIRTY SEAMLESS CUTS
+DELIVERY:   Rising warmth celebrating five-minute film immersion.
+NARRATION:  Across all thirty scenes of a five-minute short, effortless continuity disappears—leaving audiences completely swept up in her journey.
+VISUAL:     Start frame: Fluid 35mm montage on Misty Golden Stone Footbridge at dawn. Action: 0-3s Clara lifts her satchel down the misty path; 3-7s cuts glide past a quiet doorway pause to Rainy Bookshop Window Corner; 7-10s hair curve and scarf stay identical. Ends on: Cohesive short-film flow.
+SOUND:      Swelling violin and cello over shifting natural air.
+
+---
+SCENE 25: THE LIVING ACTOR ILLUSION  [04:00 - 04:10]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Full-Body Reference Plate
-ON-SCREEN:  PITFALL • SPLIT SHEETS
-DELIVERY:   Second clear takeaway reinforcing single-figure asset discipline.
-NARRATION:  Second, never bundle multiple poses into one turnaround image. One clean portrait file plus one clean full-body file beats complex sheets every time.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) striking through a multi-panel character grid. Action: 0-3s crisp animated scissors isolate one clean Full-Body Reference Plate; 3-7s plate snaps neatly beside Portrait Reference Plate; 7-10s green `2 CLEAN FILES` seal locks. Ends on: Clean two-file rule.
-SOUND:      Crisp snip click and dual magnetic lock tones.
+ASSETS:     Misty Golden Stone Footbridge (Exterior), Vintage Leather Courier Satchel, Rust-Amber Knit Wool Scarf
+ON-SCREEN:  A LIVING PRESENCE
+DELIVERY:   Hushed reverence for true cinematic empathy.
+NARRATION:  That is the magic of casting: when a worn buckle, stray curl, and steady eyes hold true, your hero feels genuinely alive.
+VISUAL:     Start frame: Medium close-up of Clara by mossy stone on Misty Golden Stone Footbridge. Action: 0-3s golden mist drifts behind her slow exhale; 3-7s thumb grazes her satchel buckle while wind stirs rust wool; 7-10s she gazes ahead with living weight. Ends on: Poignant stillness.
+SOUND:      Morning breeze and lingering solo violin phrase.
 
 ---
-SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
+SCENE 26: PITFALL ONE — FOUR-PANEL GRIDS  [04:10 - 04:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Cast Code Editor (Interior)
-ON-SCREEN:  TRY IT YOURSELF
-DELIVERY:   Encouraging hands-on developer exercise for immediate testing.
-NARRATION:  Try it yourself: define one original character spec, generate their neutral portrait in Imagen, then chain one matching full-body reference plate.
-VISUAL:     Start frame: Dark Mode Cast Code Editor (Interior) highlighting `python build_cast_lock.py --spec hero.json` in 18pt font. Action: 0-3s command triggers neutral portrait render in pane one; 3-7s chained full-body render populates pane two right beside it; 7-10s Gemini QA prints `IDENTITY MATCH: PASS`. Ends on: Completed hands-on cast lock.
-SOUND:      Brisk command tap and dual celebratory shutter chimes.
+ASSETS:     Rembrandt Casting Stage (Interior), Wardrobe and Costume Atelier (Interior)
+ON-SCREEN:  AVOID SPLIT GRIDS
+DELIVERY:   Clear coaching steering filmmakers past a trap.
+NARRATION:  Skip two casting pitfalls. First, avoid cluttered four-panel turnaround grids—busy mosaics confuse framing. Two clean separate portraits always win.
+VISUAL:     Start frame: Tabletop in Wardrobe and Costume Atelier holding a crowded four-square turnaround sheet. Action: 0-3s director's hand sweeps the split grid away; 3-7s two crisp standalone prints—close-up and standing study—settle under warm light; 7-10s slow push honors clarity. Ends on: Two standalone prints.
+SOUND:      Paper sweep followed by two reassuring piano notes.
 
 ---
-SCENE 29: CODE & VERTEX AI DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior), Portrait Reference Plate
-ON-SCREEN:  CODE & DOCS BELOW
-DELIVERY:   Helpful resource pointer with zero browser URLs on screen.
-NARRATION:  Grab the two-image Python script, identity QA schema, and Vertex AI Imagen customization docs linked right down in the description.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) clean and unobstructed with zero URLs visible. Action: 0-3s Portrait Reference Plate centers beside a smooth downward animated arrow; 3-7s clean icons for `Cast Lock Repo` and `Imagen Docs` glow steadily; 7-10s subtle zoom settles calmly. Ends on: Minimal clean resource card.
-SOUND:      Soft downward chime and subtle tactile click.
-
----
-SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
+SCENE 27: PITFALL TWO — DRIFTING DESCRIPTIONS  [04:20 - 04:30]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Character Pipeline Lightboard (Interior)
-ON-SCREEN:  NEXT • SINGLE-VIEW SETS
-DELIVERY:   Warm closing CTA bridging cleanly into Episode Five.
-NARRATION:  Next episode, we'll eliminate background hallucinations by locking single-perspective sets and empty props. Subscribe and try the two-image lock below.
-VISUAL:     Start frame: Character Pipeline Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow glides from `S1 E 04` tile to `S1 E 05 • Single-View Sets`; 3-7s crisp exterior and interior studio plate icons animate cleanly beside Episode Five; 7-10s minimal clean end frame holds steady. Ends on: Crisp Episode Five teaser.
-SOUND:      Warm resolving synth-marimba chord tapering cleanly to silence.
+ASSETS:     Wardrobe and Costume Atelier (Interior), Rust-Amber Knit Wool Scarf, Vintage Leather Courier Satchel
+ON-SCREEN:  LET PORTRAITS SPEAK
+DELIVERY:   Memorable on-set habit preventing wardrobe drift.
+NARRATION:  Second, stop re-describing outfits from memory each scene. Calling olive wool "tan" later invites drift—let your locked portraits speak.
+VISUAL:     Start frame: Brass racks glowing inside Wardrobe and Costume Atelier. Action: 0-3s an unwanted pale tan coat briefly ghosts beside Clara's olive sleeve; 3-7s stray coat vanishes as amber light settles on olive wool, rust scarf, and satchel; 7-10s pull-back holds steady. Ends on: Locked wardrobe.
+SOUND:      Soft fading cloth rustle into a warm cello triad.
+
+---
+SCENE 28: MINI-CHALLENGE — CAST YOUR HERO TONIGHT  [04:30 - 04:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Rembrandt Casting Stage (Interior), Wardrobe and Costume Atelier (Interior), Vintage Leather Courier Satchel, Rust-Amber Knit Wool Scarf
+ON-SCREEN:  CAST YOUR HERO TONIGHT
+DELIVERY:   Warm invitation sparking immediate creative action.
+NARRATION:  Try this tonight: cast one original short-film hero. Choose their expression, one signature coat or color, and one worn personal prop.
+VISUAL:     Start frame: Cinema diptych pairing Rembrandt Casting Stage left and Wardrobe and Costume Atelier right. Action: 0-3s warm key reveals Clara's rested gaze left; 3-7s amber lamps spotlight rust scarf and satchel right; 7-10s both panels glide closer. Ends on: Three-part casting challenge.
+SOUND:      Bright acoustic piano arpeggio with lifting strings.
+
+---
+SCENE 29: FILM EXAMPLES IN THE DESCRIPTION  [04:40 - 04:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Misty Golden Stone Footbridge (Exterior), Rainy Bookshop Window Corner (Exterior)
+ON-SCREEN:  WATCH THE SHORT FILMS
+DELIVERY:   Generous camaraderie sharing real showcase films.
+NARRATION:  Watch consistent casting breathe on screen in The Starlight Courier and our Romeo and Juliet showcase linked right down in the description.
+VISUAL:     Start frame: Clean 35mm diptych of Misty Golden Stone Footbridge beside Rainy Bookshop Window Corner, zero links visible. Action: 0-3s golden mist glides across the bridge; 3-7s amber reflections shimmer on wet cobbles; 7-10s clean subtle type points below. Ends on: Film showcase invitation.
+SOUND:      Warm orchestral swell answered by a soft piano chime.
+
+---
+SCENE 30: SUBSCRIBE & NEXT — LIVING MOVIE SETS  [04:50 - 05:00]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Rainy Bookshop Window Corner (Exterior), Misty Golden Stone Footbridge (Exterior)
+ON-SCREEN:  NEXT • LIVING SETS
+DELIVERY:   Glowing closing bridging warmly into Episode Five.
+NARRATION:  Next episode, we explore production design and build living movie sets that never warp. Subscribe, cast your hero tonight, and see you on set.
+VISUAL:     Start frame: Twilight dolly pulling back from Rainy Bookshop Window Corner as golden light paints wet stones. Action: 0-3s silky dissolve sweeps across Misty Golden Stone Footbridge; 3-7s golden dawn reveals mossy arches and autumn trees; 7-10s calm end frame holds steady. Ends on: Episode Five teaser.
+SOUND:      Solo violin and acoustic piano resolving cleanly to silence.

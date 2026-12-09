@@ -1,351 +1,352 @@
 ========================================
-TITLE:          S1 E 07: MIX VOICE, SOUND EFFECTS & LYRIA MUSIC CLEANLY WITH PYTHON
-PLAYBOOK:       educational_explainer (Visual Explainer)
-LOGLINE:        Stop generative background music from restarting on every cut by architecting a three-bus float32 audio mixer in Python using PyAV, Lyria on Vertex AI, and automatic sidechain ducking.
-AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+TITLE:          S1 E 07: ORIGINAL SCORE — WEAVING VOICE, FOLEY AND MUSIC INTO EMOTION
+PLAYBOOK:       educational_explainer (Filmmaker Soundscape & Scoring Walkthrough)
+LOGLINE:        Layer three harmonious cinematic worlds — intimate human narration, tactile room-tone and foley, and an unbroken original film score that swells in silence and bows gently beneath speech.
+AUDIENCE:       Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)
 ASPECT RATIO:   16:9
 RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
-NARRATOR VOICE: Despina (Warm, crisp audio-systems engineer tone; zero filler)
-GCT FORMAT:     Demo + DevByte (Educational Developer Architecture Walkthrough — Non-Advertorial)
-GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
-GCT THUMBNAIL:  3 AUDIO BUSES (Three illuminated stereo stems feeding one clean master mix — use go/cloud-video-template)
-GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
-VISUAL STYLE:   Clean dark-mode audio mastering studio and illuminated three-bus mixing lightboard on matte charcoal slate, high-contrast 18pt syntax-highlighted Python and NumPy panels (browser URLs cropped out), distinct cyan, amber, and emerald audio stem curves moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
-TEMPORAL STYLE: Smooth continuous engineering camera and signal motion with visual shifts every three to five seconds — gliding faders, highlighted DSP code lines, animated ducking envelopes, and cropped waveform demos with zero dead air.
-MUSIC SCORE:    Warm precision electronic-acoustic score, 114 BPM, clean Rhodes chords, crisp muted bass, subtle studio pulse; stays softly ducked under voiceover and rises transparently during the two brief live mix preview beats.
+NARRATOR VOICE: Despina (Expressive, musical film-composer warmth; vivid and inspiring; zero filler)
+GCT FORMAT:     Filmmaker Sound Design & Scoring Walkthrough (Educational — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted table-read rehearsal with studio preview voice only. Before public YouTube release, record warm studio human voiceover (quality mic, clean room tone, gentle compression) and swap per-scene audio in Stage 4, OR obtain advance channel-manager LGTM.
+GCT THUMBNAIL:  CINEMA SOUNDSCAPES. (Solo cellist bathed in warm golden rim light on a darkened Hollywood orchestral scoring stage — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube captions.
+VISUAL STYLE:   Lush 35mm anamorphic cinema photography inside a grand darkened Hollywood orchestral scoring stage and tactile vintage foley studio on rich mahogany and obsidian shadow, warm amber music-stand lamps, rosin dust glowing in golden rim light, fluid visual shifts every 3-5 seconds, zero text walls, zero computer screens, zero watermarks.
+TEMPORAL STYLE: Sweeping musical cinema rhythm with expressive visual motion every three to five seconds — bow strokes in warm light, tactile foley footsteps on wet stone, gentle orchestral focus pulls, and emotional breathing transitions with zero dead air.
+MUSIC SCORE:    Rich cinematic orchestral underscore composed to mirror the episode's own lesson — warm solo cello, intimate French horn bloom, delicate woodwinds, subtle room-tone texture; bows gracefully underneath every spoken word and swells with full heart during the two wordless showcase beats.
 ========================================
 
 ASSET ROSTER (Single-Perspective Assets)
 - PROPS:
-  * Anodized Mixing Fader Block — Minimal matte-black studio fader module with glowing cyan gain indicator on matte charcoal slate, isolated and unoccupied.
-  * Three-Bus Signal Prism — Clean frosted acrylic splitter separating sound waves into cyan, emerald, and amber channels on matte charcoal slate, isolated and unoccupied.
+  * Varnished Mahogany Solo Cello — Hand-carved glowing amber-mahogany cello with horsehair bow catching warm golden rim light against deep dark timber, isolated and unoccupied.
+  * Vintage Foley Cobblestone Pit — Tactile sound-designer's studio stone-and-gravel floor pit bathed in moody warm tungsten light beside classic leather boots, isolated and unoccupied.
 - SETS:
-  * Three-Bus Mixing Lightboard (Interior) — Eye-level dark charcoal architectural glass lightboard showing three horizontal stereo buses (`Bus 1 Foley`, `Bus 2 Voice`, `Bus 3 Lyria`) converging into a float32 master output meter, unoccupied.
-  * Dark Mode DSP Code Studio (Interior) — Eye-level high-contrast dark-mode code editor showing 18pt Python NumPy, PyAV, and Vertex AI Lyria mixing functions with all browser URLs cropped out, unoccupied.
-  * Cropped Audio Master Monitor (Interior) — Eye-level borderless 16:9 audio-waveform and loudness-meter viewport comparing jagged per-clip music restarts against continuous three-bus mixing with zero browser chrome, unoccupied.
+  * Hollywood Orchestral Scoring Stage (Interior) — Eye-level grand dimly lit wooden orchestral scoring hall with amber music-stand lamps, rich mahogany acoustics, and velvet obsidian shadows, unoccupied.
+  * Tactile Foley Sound Room (Interior) — Eye-level atmospheric film foley stage lined with wooden doors, rain chimes, textured stone trays, and warm overhead spot lighting, unoccupied.
+  * Rainy Twilight Courtyard (Exterior) — Eye-level damp ancient stone courtyard glowing with flickering beeswax wall sconces under soft falling evening drizzle, unoccupied.
+  * Darkened Cinema Theater (Interior) — Eye-level plush crimson velvet movie house illuminated softly by a warm widescreen theatrical projection beam, unoccupied.
 
 ---
-SCENE 1: HOOK — FIX CHOPPY AI MUSIC WITH 3 AUDIO BUSES  [00:00 - 00:10]  (10 sec)
+SCENE 1: HOOK — HALF THE MAGIC IN THE DARK  [00:00 - 00:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior), Three-Bus Signal Prism
-ON-SCREEN:  3-BUS PYTHON AUDIO MIX
-DELIVERY:   Immediate outcome hook right at second zero; crisp and engaging.
-NARRATION:  In this video, we'll mix scene effects, voiceover, and continuous Lyria music cleanly in Python with zero jarring cut restarts.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) with Three-Bus Signal Prism glowing center-left. Action: 0-3s prism splits audio cleanly into cyan Foley, emerald Voice, and unbroken amber Lyria streams; 3-7s animated ducking curve dips amber smoothly beneath emerald speech; 7-10s unified master meter glows green. Ends on: Balanced three-bus signal map.
-SOUND:      Crisp fader glide, soft harmonic triad, steady clean studio lock.
+ASSETS:     Darkened Cinema Theater (Interior)
+ON-SCREEN:  CINEMA SOUNDSCAPES
+DELIVERY:   Warm hook right at second zero.
+NARRATION:  Close your eyes in a movie theater and half the magic stays alive. Today, we sculpt a living film soundscape.
+VISUAL:     Start frame: Darkened Cinema Theater (Interior) lit by gold projection rays. Action: 0-3s 35mm dolly glides past crimson rows; 3-7s dust shimmers over velvet; 7-10s lens lifts to widescreen light. Ends on: Radiant beam in obsidian dark.
+SOUND:      Velvet theater hush, soft projector purr, warm solo cello note.
 
 ---
-SCENE 2: WHY PER-CLIP MUSIC SOUNDS BROKEN  [00:10 - 00:20]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Cropped Audio Master Monitor (Interior)
-ON-SCREEN:  THE RESTARTING-MUSIC BUG
-DELIVERY:   Direct diagnostic clarity highlighting the classic multi-clip glitch.
-NARRATION:  Let every ten-second video clip generate its own background music and the tempo, key, and instruments crash awkwardly on every single cut.
-VISUAL:     Start frame: Cropped Audio Master Monitor (Interior) showing three clashing jagged music blocks stitched end to end. Action: 0-3s red flash circles hard tempo snap between Clip 1 and Clip 2; 3-7s amber warning highlights a harsh volume jump drowning out speech; 7-10s red clipping peak meter spikes hard. Ends on: Clear visual of per-clip audio clash.
-SOUND:      Brief discordant splice jump and muted clipping tap.
-
----
-SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+SCENE 2: WHY RESTARTING TUNES BREAK THE SPELL  [00:10 - 00:20]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Cropped Audio Master Monitor (Interior)
-ON-SCREEN:  FINISHED MIX FIRST
-DELIVERY:   Upbeat demo-first framing introducing the continuous three-bus master.
-NARRATION:  Hear and see the finished master first: crisp voice upfront, subtle room clicks intact, and one continuous Lyria score gliding across cuts.
-VISUAL:     Start frame: Cropped Audio Master Monitor (Interior) cleanly cropped with zero URL bar. Action: 0-3s clean glass wipe reveals three smooth color-coded horizontal stems locked across four cuts; 3-7s emerald voice peaks sit proudly above gently curved amber music; 7-10s master loudness meter holds steady green `-14 LUFS`. Ends on: Clean broadcast-grade audio master.
-SOUND:      Smooth glass wipe whoosh and balanced warm studio resonance.
+ASSETS:     Darkened Cinema Theater (Interior)
+ON-SCREEN:  THE BROKEN SPELL
+DELIVERY:   Clear empathy for broken immersion.
+NARRATION:  When disconnected clips restart new background tunes on every cut, clashing moods collide and shatter your theatrical spell immediately.
+VISUAL:     Start frame: Darkened Cinema Theater (Interior) in amber screen glow. Action: 0-3s light jolts cold blue; 3-7s erratic flashes jar velvet rows; 7-10s camera pulls back into deep shadow. Ends on: Quiet hall awaiting unity.
+SOUND:      Abrupt clashing tune shift dropping into tense quiet air.
 
 ---
-SCENE 4: LIVE THREE-BUS MIX COMPARISON DEMO  [00:30 - 00:40]  (10 sec)
+SCENE 3: FEEL THE FINISHED MIX FIRST  [00:20 - 00:30]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Darkened Cinema Theater (Interior)
+ON-SCREEN:  HEAR THE HARMONY
+DELIVERY:   Inviting cinema-first reveal.
+NARRATION:  Feel the finished three-layer mix first — evening drizzle, distant footsteps, and one unbroken cello melody gliding across every cut.
+VISUAL:     Start frame: Darkened Cinema Theater (Interior) in steady amber light. Action: 0-3s 35mm dolly glides down center aisle; 3-7s gold reflects over velvet; 7-10s lens pushes into rainlit glow. Ends on: Entry into glowing night.
+SOUND:      Theater hush melting into twilight rain and tender solo cello.
+
+---
+SCENE 4: WORDLESS IMMERSION — TWILIGHT COURTYARD  [00:30 - 00:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Audio Master Monitor (Interior), Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  DEMO • CONTINUOUS SCORE
-VISUAL:     Start frame: Borderless playback on Cropped Audio Master Monitor (Interior). Action: 0-3s playhead sweeps cleanly across three visual cuts while the amber Lyria wave never breaks stride; 3-7s automatic `-14 dB` ducking pocket opens smoothly under a crisp voice cue and lifts seamlessly on a visual beat; 7-10s view glides onto Three-Bus Mixing Lightboard (Interior). Ends on: Verified continuous score flow.
-SOUND:      Seamless fader swell, crisp subtle foley ticks, warm resolving pulse.
+ASSETS:     Rainy Twilight Courtyard (Exterior)
+ON-SCREEN:  ONE UNBROKEN WORLD
+VISUAL:     Start frame: Rainy Twilight Courtyard (Exterior) lit by beeswax sconces in drizzle. Action: 0-3s low 35mm glide skims rain-rippled flagstones; 3-7s fluid cut lifts past wet amber arches; 7-10s crane rises into twilight mist. Ends on: Rainlit sanctuary glowing warmly.
+SOUND:      Soft drizzle on wet stone, distant footsteps, soaring solo cello and French horn unbroken across cuts.
 
 ---
-SCENE 5: STACK & WHAT AN AUDIO BUS IS  [00:40 - 00:50]  (10 sec)
+SCENE 5: THREE LAYERS OF MOVIE SOUND  [00:40 - 00:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Varnished Mahogany Solo Cello
+ON-SCREEN:  THREE CINEMA LAYERS
+DELIVERY:   Musical clarity introducing three worlds.
+NARRATION:  Cinema sound weaves three harmonious worlds — intimate human voice, living world foley, and one unbroken original film score.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) glowing with amber lamps. Action: 0-3s 35mm track passes shadowed brass stands; 3-7s golden rim light hugs Varnished Mahogany Solo Cello; 7-10s rosin drifts in warm shafts. Ends on: Scoring hall poised.
+SOUND:      Mahogany hall air, warm cello bowing softly beneath voice.
+
+---
+SCENE 6: WHY SEPARATION HANDS YOU POWER  [00:50 - 01:00]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior), Three-Bus Signal Prism
-ON-SCREEN:  WHAT IS A BUS?
-DELIVERY:   Plain-English audio-engineering analogy avoiding dense studio jargon.
-NARRATION:  Think of an audio bus like a highway lane. Keeping effects, voice, and Lyria music in separate lanes lets Python balance each cleanly.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) illuminating three parallel highway-like signal tracks. Action: 0-3s Three-Bus Signal Prism tags Lane 1 (`Veo Scene Foley`) in cyan; 3-7s Lane 2 (`Voiceover`) glows emerald and Lane 3 (`Vertex AI Lyria`) glows amber; 7-10s clean merge bridge sums all three into `Master MP4`. Ends on: Three-lane mixing analogy.
-SOUND:      Three crisp ascending studio clicks merging cleanly.
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Tactile Foley Sound Room (Interior)
+ON-SCREEN:  FREEDOM TO SCULPT
+DELIVERY:   Director's insight on creative freedom.
+NARRATION:  Keeping those three worlds separate until final mix hands you complete emotional power — letting whispers shine or silence ache.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) in amber shadow. Action: 0-3s slow pan sweeps dark timber; 3-7s cut enters Tactile Foley Sound Room (Interior) under spotlights; 7-10s lens glides past doors and rain chimes. Ends on: Calm craft room.
+SOUND:      Timber warmth fading into foley stillness and faint chimes.
 
 ---
-SCENE 6: WHY WE GENERATE ONE CONTINUOUS LYRIA SCORE  [00:50 - 01:00]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  1 FILM-WIDE SCORE
-DELIVERY:   Clear architectural principle unlocking professional musical cohesion.
-NARRATION:  Instead of thirty disconnected music clips, compose one cohesive score upfront using Lyria on Vertex AI, then mix it beneath every cut.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing thirty tiny fragmented music blocks dissolving away. Action: 0-3s one sleek glowing amber ribbon generated by `Lyria on Vertex AI` unrolls left to right; 3-7s animated cut lines pass straight over the ribbon without breaking its pulse; 7-10s green `CONTINUOUS KEY & BPM` badge locks. Ends on: Unbroken film-wide score track.
-SOUND:      Smooth ribbon unfurl whoosh and clean steady rhythmic chime.
-
----
-SCENE 7: STEP 1 — GENERATING THE LYRIA SCORE ON VERTEX AI  [01:00 - 01:10]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  STEP 1 • LYRIA SCORE
-DELIVERY:   Hands-on Python walkthrough showing clean instrumental music prompting.
-NARRATION:  Step one: call Lyria on Vertex AI with your genre, tempo, and explicit instrumental-only negative prompts so lyrics never fight your narrator.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) displaying an 18pt Python `generate_lyria_score` call. Action: 0-3s amber highlight marks `prompt="114 BPM clean muted bass and Rhodes underscore"`; 3-7s cyan highlight marks `negative_prompt="vocals, singing, harsh percussion"`; 7-10s stereo `48kHz` WAV file populates cleanly right. Ends on: Clean instrumental Lyria stem.
-SOUND:      Crisp keystroke tap and warm gentle Rhodes chord ping.
-
----
-SCENE 8: SEAMLESS LOOPING FOR 5-MINUTE RUNTIMES  [01:10 - 01:20]  (10 sec)
+SCENE 7: LAYER ONE — LIVING WORLD FOLEY  [01:00 - 01:10]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior), Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  EQUAL-POWER CROSSFADE
-DELIVERY:   Practical DSP trick making long five-minute music beds completely seamless.
-NARRATION:  Need a five-minute music bed from thirty-second stems? Join segments with an equal-power crossfade — fading volume along smooth sine curves without dips.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `equal_power_crossfade(stem_a, stem_b, fade_sec=2.0)` function. Action: 0-3s cyan highlight marks `np.cos(t * np.pi / 2)` and `np.sin(t * np.pi / 2)`; 3-7s Three-Bus Mixing Lightboard (Interior) animates two waves overlapping seamlessly with flat energy; 7-10s green `SEAMLESS 5:00 BED` locks. Ends on: Smooth zero-dip extended score.
-SOUND:      Smooth continuous stereo crossfade swell with zero click.
+ASSETS:     Tactile Foley Sound Room (Interior), Vintage Foley Cobblestone Pit
+ON-SCREEN:  LAYER 1 • LIVING FOLEY
+DELIVERY:   Grounded excitement launching layer one.
+NARRATION:  Layer one is living world foley. Keep every moving shot in Veo devoted purely to tactile life — zero stray music.
+VISUAL:     Start frame: Tactile Foley Sound Room (Interior) in warm tungsten pools. Action: 0-3s 35mm tilt finds Vintage Foley Cobblestone Pit; 3-7s amber rim light traces wet cobbles, gravel, and leather boots; 7-10s dust drifts lazily. Ends on: Sunlit cobblestone pit.
+SOUND:      Crisp foley air, subtle wood creak, faint cello under voice.
 
 ---
-SCENE 9: STEP 2 — KEEPING BUS 1 FOLEY MUSIC-FREE  [01:20 - 01:30]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  STEP 2 • PURE FOLEY BUS
-DELIVERY:   Crucial prompt discipline preventing hidden music inside video clips.
-NARRATION:  Step two: prompt Veo strictly for physical room tone and foley clicks — explicitly banning background music so Bus One never clashes with Lyria.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) highlighting an 18pt Veo audio directive string. Action: 0-3s cyan underline highlights `"diegetic sound only: crisp clicks, studio air"`; 3-7s amber strike blocks `"background soundtrack or music"`; 7-10s clean Bus 1 waveform shows crisp sparse foley peaks only. Ends on: Music-free scene foley bus.
-SOUND:      Crisp isolated keyboard tap and gentle room air breath.
-
----
-SCENE 10: DECODING ALL THREE STEMS INTO FLOAT32 ARRAYS  [01:30 - 01:40]  (10 sec)
+SCENE 8: FOOTSTEPS THAT GIVE WEIGHT  [01:10 - 01:20]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior), Anodized Mixing Fader Block
-ON-SCREEN:  48KHZ FLOAT32 PCM
-DELIVERY:   Clean Python DSP architecture preventing rounding distortion during mixing.
-NARRATION:  Decode all three buses via PyAV into aligned 48-kilohertz stereo float32 NumPy arrays — giving huge mathematical headroom before final export.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `decode_stem_float32` helper using `av.AudioResampler`. Action: 0-3s cyan highlight marks `format="fltp", layout="stereo", rate=48000`; 3-7s Anodized Mixing Fader Block aligns three matching float32 array blocks `(-1.0 to +1.0)`; 7-10s green `ZERO CLIP HEADROOM` glows. Ends on: Unified float32 mixing canvas.
-SOUND:      Three crisp alignment snaps and subtle clean digital hum.
+ASSETS:     Tactile Foley Sound Room (Interior), Vintage Foley Cobblestone Pit
+ON-SCREEN:  WEIGHT & PRESENCE
+DELIVERY:   Vivid craft showing physical presence.
+NARRATION:  One measured footstep across wet cobbles gives a shot instant gravity — revealing mood, pace, and weather before words arrive.
+VISUAL:     Start frame: Close 35mm study of Vintage Foley Cobblestone Pit inside Tactile Foley Sound Room (Interior). Action: 0-3s slider passes worn boots beside damp stones; 3-7s overhead light rakes rough grit; 7-10s focus pulls to shadow. Ends on: Boots and wet stone.
+SOUND:      Crisp footsteps on wet cobbles inside warm wooden acoustics.
 
 ---
-SCENE 11: WHY FLOAT32 BEATS INTEGER MIXING  [01:40 - 01:50]  (10 sec)
+SCENE 9: RAIN, GLASS AND FLICKERING FLAME  [01:20 - 01:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  FLOAT32 HEADROOM
-DELIVERY:   Plain-English explanation of why float math protects studio sound quality.
-NARRATION:  Add two loud 16-bit integer waves together and numbers overflow into ugly digital crackle. Float32 absorbs peaks cleanly until our final limiter.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) comparing a squared-off red clipped `int16` wave above a smooth cyan `float32` wave. Action: 0-3s red warning circles harsh flat-topped distortion on the integer wave; 3-7s smooth `float32` peak rises gracefully above `1.0` without flattening; 7-10s final soft limiter shapes it cleanly. Ends on: Distortion-free DSP math.
-SOUND:      Brief tiny crackle immediately replaced by pure smooth clean tone.
+ASSETS:     Rainy Twilight Courtyard (Exterior)
+ON-SCREEN:  TEXTURE OF WEATHER
+DELIVERY:   Sensory detail painting physical textures.
+NARRATION:  Describe tactile life inside every Veo shot — soft drizzle on wet stone, rain brushing glass, or crackling candle flames.
+VISUAL:     Start frame: Rainy Twilight Courtyard (Exterior) lit by flickering beeswax sconces. Action: 0-3s macro lens tracks silver droplets on damp stone; 3-7s focus lands on trembling flame; 7-10s camera skims golden puddles. Ends on: Rainlit stone in dusk.
+SOUND:      Fine drizzle on stone, gentle beeswax crackle, faint breeze.
 
 ---
-SCENE 12: INTERMEDIATE RECAP — ALIGNED STEMS  [01:50 - 02:00]  (10 sec)
+SCENE 10: BANISHING STRAY MUSIC FROM SHOTS  [01:30 - 01:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  CHECKPOINT • 3 STEMS READY
-DELIVERY:   Crisp halfway transition keeping tempo energetic with zero dead air.
-NARRATION:  Checkpoint: we have pure foley on Bus One, clean voice on Bus Two, and continuous Lyria on Bus Three. Now let's code automatic ducking.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing all three horizontal float32 stems glowing crisp green. Action: 0-3s green checkmarks stamp Bus 1, Bus 2, and Bus 3 sequentially; 3-7s bright amber arrow launches right into the `Sidechain Ducking` block; 7-10s camera glides smoothly forward. Ends on: Ready for ducking math.
-SOUND:      Three crisp confirmation pings and swift forward slide whoosh.
+ASSETS:     Tactile Foley Sound Room (Interior)
+ON-SCREEN:  PURE PHYSICAL SOUND
+DELIVERY:   Clear discipline protecting shot purity.
+NARRATION:  Ask Veo for authentic ambient life with zero background music baked inside, so hidden tunes never clash across your edits.
+VISUAL:     Start frame: Tactile Foley Sound Room (Interior) lit cleanly under overhead spots. Action: 0-3s dolly drifts past weathered doors and brass chimes; 3-7s breeze stirs chimes in amber light; 7-10s frame settles on dark wood. Ends on: Quiet pure studio.
+SOUND:      Wood latch click, airy brass chimes, clean open room silence.
 
 ---
-SCENE 13: STEP 3 — BUILDING THE SIDECHAIN ENVELOPE  [02:00 - 02:10]  (10 sec)
+SCENE 11: THE QUIET MAGIC OF ROOM AIR  [01:40 - 01:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior), Anodized Mixing Fader Block
-ON-SCREEN:  STEP 3 • DUCKING ENVELOPE
-DELIVERY:   Clear code walkthrough demystifying sidechain ducking in twelve lines of NumPy.
-NARRATION:  Step three: detect where voice is active on Bus Two by computing a sliding root-mean-square energy envelope across fifty-millisecond windows.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `compute_voice_envelope(voice_pcm)` NumPy helper. Action: 0-3s cyan highlight illuminates `rms = np.sqrt(uniform_filter1d(voice_pcm ** 2, window))`; 3-7s emerald curve traces smoothly across the spoken waveform outline; 7-10s Anodized Mixing Fader Block mirrors the envelope smoothly. Ends on: Clean vocal activity detector.
-SOUND:      Crisp keystroke tap and smooth gliding fader whisper.
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior)
+ON-SCREEN:  BREATHING ROOM AIR
+DELIVERY:   Hushed reverence for room tone.
+NARRATION:  Never overlook gentle room air. That warm natural hush inside a hall stitches silent pauses together so nothing feels cold.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) in amber stillness. Action: 0-3s 35mm glide floats past music-stand lamps; 3-7s gold dust drifts near mahogany ribs; 7-10s wide shot holds deep obsidian vault. Ends on: Breathing wooden hall.
+SOUND:      Velvet mahogany room tone, subtle wood settle, soft flute air.
 
 ---
-SCENE 14: ATTACK & RELEASE SMOOTHING  [02:10 - 02:20]  (10 sec)
+SCENE 12: MID-ACT CHECKPOINT — TOUCHABLE SILENCE  [01:50 - 02:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  SMOOTH ATTACK & RELEASE
-DELIVERY:   Plain-English audio craft explaining why ramps sound musical, not robotic.
-NARRATION:  Never slam music down instantaneously. Ramp gain down over eighty milliseconds before words start, then release gracefully over four hundred milliseconds afterward.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) zooming closely onto a gain curve. Action: 0-3s harsh square step drops abruptly flashing amber (`Jarring`); 3-7s smooth curved teal ramp (`80ms attack / 400ms release`) glides beneath the emerald vocal phrase; 7-10s green `NATURAL DUCK` indicator lights cleanly. Ends on: Musical transparent ducking curve.
-SOUND:      Smooth gentle volume swell glide with crisp studio clarity.
+ASSETS:     Rainy Twilight Courtyard (Exterior)
+ON-SCREEN:  ALMOST TOUCHABLE
+DELIVERY:   Quiet reflective mid-act checkpoint.
+NARRATION:  Listen closely for a breath. Even without one musical note, subtle room tone makes a silent image feel touchable and alive.
+VISUAL:     Start frame: Rainy Twilight Courtyard (Exterior) lit by warm sconces. Action: 0-3s still hold catches a raindrop falling from carved stone; 3-7s clean ripple widens over golden reflection; 7-10s slow push honors wet grain. Ends on: Gleaming wet stone.
+SOUND:      Score drops fully silent for three seconds; pure raindrops and candle crackle.
 
 ---
-SCENE 15: CALIBRATING EXACT GAIN TARGETS BY MODE  [02:20 - 02:30]  (10 sec)
+SCENE 13: LAYER TWO — ONE UNBROKEN SCORE  [02:00 - 02:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  MODE-AWARE GAIN TABLE
-DELIVERY:   Practical engineering constants developers can copy directly into production.
-NARRATION:  Set calibrated gain targets per scene mode: music sits minus-eighteen decibels under narration, then lifts to minus-six decibels during visual demo beats.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `MUSIC_GAIN_DB` dictionary. Action: 0-3s emerald bar highlights `"narration": -18.0`; 3-7s amber bar highlights `"music_action": -6.0` and `"ambient_only": -96.0`; 7-10s live fader graphic animates smoothly between positions cleanly. Ends on: Calibrated scene-mode gain table.
-SOUND:      Three crisp studio fader detent clicks in clean sequence.
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Varnished Mahogany Solo Cello
+ON-SCREEN:  LAYER 2 • ORIGINAL SCORE
+DELIVERY:   Inspiring pivot unveiling Lyria scoring.
+NARRATION:  Next enters Layer Two — your unbroken original score. With Lyria, compose one continuous instrumental theme spanning your entire film.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) aglow with amber lamps. Action: 0-3s crane glides toward Varnished Mahogany Solo Cello in rim light; 3-7s lens traces carved scroll and bow; 7-10s golden haze blooms. Ends on: Radiant solo cello.
+SOUND:      Warm solo cello and soft harp harmonics entering gracefully.
 
 ---
-SCENE 16: MIXING BUS 1 FOLEY WITHOUT CLASHING  [02:30 - 02:40]  (10 sec)
+SCENE 14: BRIDGING EVERY CUT INVISIBLY  [02:10 - 02:20]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Rainy Twilight Courtyard (Exterior)
+ON-SCREEN:  BRIDGING EVERY CUT
+DELIVERY:   Fluid lyrical explanation of cohesion.
+NARRATION:  Because one continuous theme holds steady in key and pulse, viewers glide effortlessly across scene cuts without noticing the seams.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) tracking smoothly along amber lamps. Action: 0-3s glide sweeps obsidian shadow; 3-7s cut lands in Rainy Twilight Courtyard (Exterior) matching exact golden motion; 7-10s wet arches pass smoothly. Ends on: Two worlds united.
+SOUND:      Unbroken warm cello phrase and low strings gliding across the cut.
+
+---
+SCENE 15: INSTRUMENTS THAT SPEAK EMOTION  [02:20 - 02:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior), Anodized Mixing Fader Block
-ON-SCREEN:  SUBTLE FOLEY BALANCE
-DELIVERY:   Subtle mixing refinement keeping UI clicks tactile without distraction.
-NARRATION:  Keep Bus One foley tucked gently around minus-ten decibels under narration so clicks and swooshes add polish without ever masking spoken consonants.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) balancing cyan Bus 1 beneath emerald Bus 2. Action: 0-3s Anodized Mixing Fader Block glides Bus 1 smoothly down to `-10 dB`; 3-7s crisp cyan foley peaks sit neatly beneath bright emerald voice peaks; 7-10s green `INTELLIGIBILITY HIGH` meter glows. Ends on: Crisp speech-first balance.
-SOUND:      Soft fader slide and crisp subtle click sitting calmly underneath.
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Varnished Mahogany Solo Cello
+ON-SCREEN:  EMOTIONAL PALETTE
+DELIVERY:   Expressive craft matching tone to heart.
+NARRATION:  Match instruments to story emotion — warm solo cello for longing, delicate piano for wonder, and glowing brass for triumph.
+VISUAL:     Start frame: Close study of Varnished Mahogany Solo Cello inside Hollywood Orchestral Scoring Stage (Interior). Action: 0-3s slow arc sweeps varnished mahogany curves; 3-7s focus finds rosin dust and distant brass glints; 7-10s amber glows softly. Ends on: Rich orchestral color.
+SOUND:      Warm cello singing, two shimmering piano notes, noble French horn bloom.
 
 ---
-SCENE 17: PREVENTING CLICKS AT SCENE BOUNDARIES  [02:40 - 02:50]  (10 sec)
-CONTINUITY: establish
+SCENE 16: PURE INSTRUMENTAL STORYTELLING  [02:30 - 02:40]  (10 sec)
+CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  15ms EDGE MICRO-FADES
-DELIVERY:   Classic digital-audio bug fix preventing annoying boundary pops.
-NARRATION:  Always apply a tiny fifteen-millisecond fade-in and fade-out to every stitched scene foley clip so waveform discontinuities never produce harsh digital pops.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) displaying an 18pt `apply_micro_fades(clip, fade_ms=15)` helper. Action: 0-3s amber magnifying glass zooms onto an ugly jagged splice click; 3-7s cyan ramp smooths both clip edges gracefully to zero; 7-10s green `ZERO POPS` check lights cleanly. Ends on: Click-free stitched audio boundary.
-SOUND:      Single tiny snap click smoothed immediately into clean silence.
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior)
+ON-SCREEN:  PURELY INSTRUMENTAL
+DELIVERY:   Focused craft protecting spoken clarity.
+NARRATION:  Keep your Lyria score purely instrumental — free of lyrics or stray voices — so melody holds feeling without crowding speech.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) glowing with amber stand lamps. Action: 0-3s 35mm glide passes lit parchment sheets; 3-7s gentle draft lifts a page corner in gold; 7-10s center aisle aligns calmly. Ends on: Serene scoring stage.
+SOUND:      Pure chamber strings and mellow woodwinds with zero vocal clutter.
 
 ---
-SCENE 18: MID-BUILD LIVE MIXER CHECKPOINT  [02:50 - 03:00]  (10 sec)
-CONTINUITY: establish
+SCENE 17: SHAPING A FIVE-MINUTE MUSICAL ARC  [02:40 - 02:50]  (10 sec)
+CONTINUITY: cut_anchor
+AUDIO MODE: narration
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Varnished Mahogany Solo Cello
+ON-SCREEN:  THE MUSICAL ARC
+DELIVERY:   Rising emotion mirroring a short film.
+NARRATION:  Shape your five-minute score like a story — opening in a curious whisper, gathering warmth, and blooming into moving resolution.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) lit by one lamp over Varnished Mahogany Solo Cello. Action: 0-3s warm gold widens across stands; 3-7s crane lifts through sparkling rosin mist; 7-10s dark mahogany hall glows grandly. Ends on: Stage poised to soar.
+SOUND:      Solo strings swelling gradually into lush chamber warmth and French horn.
+
+---
+SCENE 18: WORDLESS TRIBUTE — THE SCORING STAGE  [02:50 - 03:00]  (10 sec)
+CONTINUITY: cut_anchor
 AUDIO MODE: music_action
-ASSETS:     Cropped Audio Master Monitor (Interior), Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  DEMO • 3-BUS MASTER LIVE
-VISUAL:     Start frame: Cropped Audio Master Monitor (Interior) showing live stereo meters dancing smoothly across a narration-to-demo transition with zero URL chrome. Action: 0-3s amber Lyria bus rises smoothly from `-18 dB` to `-6 dB` right as narration concludes; 3-7s crisp cyan foley accents hit cleanly on visual motion beats; 7-10s view glides onto Three-Bus Mixing Lightboard (Interior) glowing solid green. Ends on: Studio-polished dynamic mix.
-SOUND:      Warm transparent musical swell paired with crisp tactile foley clicks.
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Varnished Mahogany Solo Cello
+ON-SCREEN:  LET THE SCORE BREATHE
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) in golden tungsten rim light through drifting rosin dust. Action: 0-3s slow 35mm orbit circles Varnished Mahogany Solo Cello and horsehair bow; 3-7s focus glides along taut strings against amber bokeh; 7-10s wide pull frames mahogany grandeur. Ends on: Solo cello shimmering in amber haze.
+SOUND:      Soaring solo cello singing freely with lush strings, warm French horn bloom, and wooden hall resonance.
 
 ---
-SCENE 19: SOFT-CLIPPING LIMITER & -14 LUFS MASTERING  [03:00 - 03:10]  (10 sec)
+SCENE 19: LAYER THREE — VOICE AND MUSIC DANCE  [03:00 - 03:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  SOFT LIMITER + LUFS
-DELIVERY:   Crisp mastering code step protecting every speaker and headphone.
-NARRATION:  Sum all three float32 buses, run a gentle `tanh` soft limiter to catch sudden transients, and target YouTube's minus-fourteen LUFS standard.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) showing an 18pt `master_three_buses` Python function. Action: 0-3s cyan highlight illuminates `mixed = bus1 + bus2 + (bus3 * duck_gain)`; 3-7s amber highlight marks `limited = np.tanh(mixed * 0.95) * 0.92`; 7-10s master output meter holds crisp green `-1.0 dBTP` ceiling. Ends on: Protected broadcast master signal.
-SOUND:      Crisp keystroke tap and warm solid master-lock chime.
+ASSETS:     Darkened Cinema Theater (Interior)
+ON-SCREEN:  LAYER 3 • THE DANCE
+DELIVERY:   Intimate warm return after the swell.
+NARRATION:  Now comes Layer Three — the graceful dance between voice and music, placing your storyteller warmly at center stage.
+VISUAL:     Start frame: Darkened Cinema Theater (Interior) glowing softly across crimson rows. Action: 0-3s calm push floats over velvet seats; 3-7s gold dust sparkles in the projection beam; 7-10s eye-level frame rests center hall. Ends on: Inviting crimson theater.
+SOUND:      Rich orchestral swell bowing smoothly into velvet hush beneath clear voice.
 
 ---
-SCENE 20: ENCODING AAC AUDIO DIRECTLY WITH PYAV  [03:10 - 03:20]  (10 sec)
+SCENE 20: LETTING THE SCORE BOW BENEATH SPEECH  [03:10 - 03:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Varnished Mahogany Solo Cello
+ON-SCREEN:  THE GRACEFUL BOW
+DELIVERY:   Warm ensemble analogy for vocal clarity.
+NARRATION:  Like considerate musicians softening when an actor whispers, let the score bow gently underneath spoken narration so every word gleams clearly.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) with Varnished Mahogany Solo Cello glowing right. Action: 0-3s focus pull softens cello into creamy amber bokeh; 3-7s lamps dim a breath to open center space; 7-10s steady lens holds poise. Ends on: Soft golden backdrop.
+SOUND:      Solo cello and strings stepping gently back beneath luminous narration.
+
+---
+SCENE 21: SWELLING INTO WORDLESS VISUAL BREATHS  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Rainy Twilight Courtyard (Exterior)
+ON-SCREEN:  BREATHS OF WONDER
+DELIVERY:   Lyrical cue celebrating wordless pauses.
+NARRATION:  Then, whenever narration pauses for a lingering glance or misty horizon, let your score swell smoothly into the open air.
+VISUAL:     Start frame: Rainy Twilight Courtyard (Exterior) glistening under evening drizzle and amber sconces. Action: 0-3s slow pan passes flickering beeswax flame; 3-7s lens tilts up wet stone arches; 7-10s twilight sky breathes wide. Ends on: Spacious rainlit horizon.
+SOUND:      Voice closes at second eight, letting strings and horn bloom across rain.
+
+---
+SCENE 22: BALANCING FOLEY RIGHT IN THE POCKET  [03:30 - 03:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Tactile Foley Sound Room (Interior), Vintage Foley Cobblestone Pit
+ON-SCREEN:  RIGHT IN THE POCKET
+DELIVERY:   Artisan balance keeping foley natural.
+NARRATION:  Balance subtle foley right in the pocket — close enough to feel wet cobbles and rain, yet soft enough never to crowd speech.
+VISUAL:     Start frame: Tactile Foley Sound Room (Interior) glowing over Vintage Foley Cobblestone Pit and leather boots. Action: 0-3s slider passes shimmering brass chimes; 3-7s focus sweeps damp stones and timber trays; 7-10s wide frame holds calm. Ends on: Poised foley stage.
+SOUND:      Faint rain chimes and soft footsteps nestled beneath voice and cello.
+
+---
+SCENE 23: SMOOTH SWELLS OVER ABRUPT JUMPS  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior)
+ON-SCREEN:  UNHURRIED GRACE
+DELIVERY:   Refined craft valuing natural breathing.
+NARRATION:  Guide every musical rise and bow with unhurried orchestral grace. Smooth swells feel like natural breathing — never abrupt jolts.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) reflecting amber lamps on mahogany floors. Action: 0-3s silky glide floats down center aisle; 3-7s golden light washes across timber ribs in one smooth tide; 7-10s calm frame holds. Ends on: Serene glowing hall.
+SOUND:      Legato strings gliding smoothly up and down beneath steady narration.
+
+---
+SCENE 24: WHEN ALL THREE WORLDS FUSE  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Darkened Cinema Theater (Interior), Rainy Twilight Courtyard (Exterior)
+ON-SCREEN:  THEATRICAL TRANSFORMATION
+DELIVERY:   Uplifting payoff celebrating cinema magic.
+NARRATION:  Feel the transformation when voice, foley, and unbroken score finally fuse — disconnected clips vanish, and real theatrical emotion fills the room.
+VISUAL:     Start frame: Darkened Cinema Theater (Interior) lit by gold beams above crimson rows. Action: 0-3s dolly glides toward widescreen Rainy Twilight Courtyard (Exterior) alive with drizzle; 3-7s amber glow bathes velvet seats; 7-10s push enters twilight mist. Ends on: Unified glowing world.
+SOUND:      Warm voice, delicate evening rain, and cohesive solo cello blooming together.
+
+---
+SCENE 25: WHEN CRAFT DISAPPEARS INTO FEELING  [04:00 - 04:10]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  STREAM AAC VIA PYAV
-DELIVERY:   Clean muxing code uniting mixed audio with H.264 video frames.
-NARRATION:  Stream the mastered float32 buffer straight into a 192-kilobit AAC track inside your PyAV MP4 container — no temporary multi-gigabyte intermediate files.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) displaying an 18pt `out.add_stream("aac", rate=48000)` snippet. Action: 0-3s teal highlight marks `audio_stream.bit_rate = 192_000`; 3-7s glowing arrow streams float32 chunks cleanly beside video packets into `final_episode.mp4`; 7-10s disk usage bar stays lean and green. Ends on: Clean single-pass MP4 muxing.
-SOUND:      Smooth rhythmic packet-stream ticks and clean lock ping.
+ASSETS:     Darkened Cinema Theater (Interior)
+ON-SCREEN:  PURE EMOTION
+DELIVERY:   Quiet resonant truth delivered tenderly.
+NARRATION:  The highest craft of film scoring arrives when viewers forget three layers exist — and simply feel their heartbeat rise with story.
+VISUAL:     Start frame: Darkened Cinema Theater (Interior) steeped in obsidian shadow and crimson warmth. Action: 0-3s gentle arc sweeps the quiet aisle; 3-7s golden dust sparkles in the projection cone; 7-10s wide shot holds timeless calm. Ends on: Hushed glowing cinema house.
+SOUND:      Tender solo cello, soft woodwinds, serene velvet theater stillness.
 
 ---
-SCENE 21: HIGH-PASS FILTERING MUDDY LOW FREQUENCIES  [03:20 - 03:30]  (10 sec)
+SCENE 26: PITFALL ONE — DROWNING OUT THE VOICE  [04:10 - 04:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  80HZ HIGH-PASS VOICE
-DELIVERY:   Pro broadcast-audio trick making laptop and phone playback crystal clear.
-NARRATION:  Add an 80-hertz high-pass filter on Bus Two to clear desk rumble and leave clean bass room for your Lyria underscore.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing a clean spectrum graph under `Bus 2 Voice`. Action: 0-3s amber curve rolls off muddy sub-80Hz rumble cleanly; 3-7s bright emerald vocal clarity band stands out crisply while amber Lyria bass fills neatly below; 7-10s `CLEAN SEPARATION` badge glows. Ends on: Non-competing frequency balance.
-SOUND:      Subtle low rumble lifting cleanly into airy studio clarity.
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Varnished Mahogany Solo Cello
+ON-SCREEN:  PITFALL 1 • CROWDED VOICE
+DELIVERY:   Sharp memorable caution on vocal clarity.
+NARRATION:  Avoid two film-scoring pitfalls. First, never let loud orchestral tracks drown out your storyteller — when listeners strain, emotion vanishes instantly.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) glaring briefly over Varnished Mahogany Solo Cello. Action: 0-3s harsh spotlight washes out wood grain; 3-7s gentle dimming restores warm shadows; 7-10s amber chiaroscuro returns calmly. Ends on: Balanced golden stage.
+SOUND:      Overly bold brass swell easing cleanly into spacious warmth beneath voice.
 
 ---
-SCENE 22: VERIFYING MONO COMPATIBILITY FOR PHONES  [03:30 - 03:40]  (10 sec)
+SCENE 27: PITFALL TWO — CONFLICTING GENRES ON CUTS  [04:20 - 04:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Audio Master Monitor (Interior)
-ON-SCREEN:  CHECK MONO PLAYBACK
-DELIVERY:   Thoughtful real-world developer check covering mobile listeners.
-NARRATION:  Always spot-check your mastered mix summed to mono. Centering voiceover ensures crystal clarity whether developers listen on headphones or laptop speakers.
-VISUAL:     Start frame: Cropped Audio Master Monitor (Interior) toggling cleanly between Stereo `L/R` and `Mono Sum` meters with zero URL chrome. Action: 0-3s correlation meter stays rock-steady near `+1.0` green; 3-7s emerald voice stays dead-center without phase thinning; 7-10s green `MONO SAFE` seal locks cleanly. Ends on: Cross-device playback verification.
-SOUND:      Crisp switch toggle click and steady pure center tone.
+ASSETS:     Tactile Foley Sound Room (Interior), Rainy Twilight Courtyard (Exterior)
+ON-SCREEN:  PITFALL 2 • RESTARTING MOODS
+DELIVERY:   Clear second takeaway on unbroken cohesion.
+NARRATION:  Second, never let conflicting music genres start over at every ten-second cut. One unified original score holds tension through final credits.
+VISUAL:     Start frame: Tactile Foley Sound Room (Interior) cutting abruptly into Rainy Twilight Courtyard (Exterior) in mismatched light. Action: 0-3s harsh cold-to-warm flash jolts rhythm; 3-7s amber candle grade unifies both sets; 7-10s smooth glide sweeps wet stone. Ends on: Cohesive twilight harmony.
+SOUND:      Brief abrupt tune restart resolving into one steady warm cello chord.
 
 ---
-SCENE 23: STORING STEMS SEPARATELY FOR FAST RE-MIXES  [03:40 - 03:50]  (10 sec)
+SCENE 28: CREATIVE MINI-CHALLENGE — SILENT MORNING  [04:30 - 04:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  KEEP STEMS IN STORAGE
-DELIVERY:   Smart cloud-production architecture enabling instant re-exports.
-NARRATION:  Persist the three raw stems separately in Cloud Storage. Want louder music or a translated voiceover next month? Re-mix in two seconds.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) highlighting clean Cloud Storage paths `bus1_foley.wav`, `bus2_voice.wav`, and `bus3_lyria.wav`. Action: 0-3s three stem icons snap cleanly into a Cloud Storage bucket; 3-7s rapid voiceover swap triggers instant two-second PyAV re-mux without re-rendering Veo; 7-10s green `2s RE-MIX` glows. Ends on: Modular non-destructive audio archive.
-SOUND:      Three crisp upload pings and brisk re-mix completion chime.
+ASSETS:     Tactile Foley Sound Room (Interior), Varnished Mahogany Solo Cello
+ON-SCREEN:  TONIGHT'S CHALLENGE
+DELIVERY:   Inspiring prompt inviting viewers to practice.
+NARRATION:  Try this tonight: imagine a thirty-second silent morning scene, then list three subtle real-world sounds plus the single instrument carrying its heart.
+VISUAL:     Start frame: Tactile Foley Sound Room (Interior) bathed in dawn-like amber light. Action: 0-3s slow dolly passes timber trays, chimes, and morning dust; 3-7s dissolve reveals Varnished Mahogany Solo Cello in warm gold; 7-10s stillness invites reflection. Ends on: Warm duet of foley and cello.
+SOUND:      Morning breeze through chimes, soft ceramic clink, tender cello harmonic.
 
 ---
-SCENE 24: WATCHING FOR VOCAL-RANGE MUSIC INSTRUMENTS  [03:50 - 04:00]  (10 sec)
+SCENE 29: WATCH THE SCORED SHOWCASE FILMS  [04:40 - 04:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior), Three-Bus Signal Prism
-ON-SCREEN:  LEAVE VOCAL SPACE
-DELIVERY:   Practical Lyria prompt craft preventing instrument-vs-voice collisions.
-NARRATION:  When prompting Lyria for educational videos, ask for warm bass and soft pads — avoiding shrill lead guitars right in the human vocal range.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) displaying overlapping amber spikes inside the `1kHz–4kHz` vocal band. Action: 0-3s warning ring highlights competing lead synth notes; 3-7s Three-Bus Signal Prism swaps to warm bass and subtle Rhodes chords leaving an open emerald pocket; 7-10s voice glides through effortlessly. Ends on: Open intelligible vocal pocket.
-SOUND:      Busy chime clearing into warm understated studio chords.
+ASSETS:     Darkened Cinema Theater (Interior)
+ON-SCREEN:  SHOWCASE FILMS BELOW
+DELIVERY:   Generous invitation pointing below screen.
+NARRATION:  Hear full cinema soundscapes in action — watch our scored showcase films, Romeo & Juliet and Habits, linked right down in the description.
+VISUAL:     Start frame: Darkened Cinema Theater (Interior) glowing warmly in crimson velvet with zero clutter on screen. Action: 0-3s stately dolly glides down center aisle; 3-7s amber and rose light shimmers across the widescreen canvas; 7-10s hush invites exploration. Ends on: Radiant widescreen glow.
+SOUND:      Lush romantic solo cello rising gently with delicate harp shimmer.
 
 ---
-SCENE 25: COMPLETE 3-BUS MASTERING FLOW  [04:00 - 04:10]  (10 sec)
+SCENE 30: SUBSCRIBE & NEXT — INVISIBLE CUTS  [04:50 - 05:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  END-TO-END 3-BUS MIX
-DELIVERY:   Crisp wrap-up summarizing the full architecture visually.
-NARRATION:  Put it together: one continuous Lyria bed, music-free Veo foley, float32 sidechain ducking, micro-fades, soft limiting, and streaming PyAV AAC export.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing the full horizontal pipeline. Action: 0-3s bright signal flows through all three stems into `Float32 Sum`; 3-7s signal sweeps `Sidechain Duck` and `Soft Limiter`; 7-10s final luminous pulse lights `192kbps AAC • -14 LUFS` solid green. Ends on: Complete verified mixing pipeline.
-SOUND:      Crisp ascending studio chord locking smoothly into place.
-
----
-SCENE 26: PITFALL #1 — FORGETTING NEGATIVE VOCAL PROMPTS  [04:10 - 04:20]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  PITFALL • STRAY VOCALS
-DELIVERY:   Sharp memorable recap for pitfall number one.
-NARRATION:  Two mixing pitfalls to avoid. First, always exclude vocals in your Lyria prompt — phantom choir or hums distract instantly from technical explanations.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) highlighting a Lyria prompt missing `negative_prompt`. Action: 0-3s amber flag marks stray vocal hum inside Bus 3; 3-7s cyan edit inserts `negative_prompt="vocals, singing, humming"`; 7-10s pure instrumental amber wave glows clean green. Ends on: Strictly instrumental score guard.
-SOUND:      Soft warning tap followed by crisp keystroke and clean pass chime.
-
----
-SCENE 27: PITFALL #2 — OVER-DUCKING TO DEAD SILENCE  [04:20 - 04:30]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior), Anodized Mixing Fader Block
-ON-SCREEN:  PITFALL • PUMPING AUDIO
-DELIVERY:   Second sharp mixing insight keeping transitions smooth and natural.
-NARRATION:  Second, avoid extreme fast ducking that makes music pump up and down between words. Smooth 400-millisecond release holds steady musical warmth.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) showing jittery sawtooth pumping on Bus 3 flashing amber. Action: 0-3s Anodized Mixing Fader Block slows release smoothly to `400ms`; 3-7s sawtooth jitter flattens into a calm gentle studio glide; 7-10s green `SMOOTH GLIDE` seal locks. Ends on: Natural transparent ducking curve.
-SOUND:      Brief choppy pulse resolving into a calm steady chord.
-
----
-SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode DSP Code Studio (Interior)
-ON-SCREEN:  TRY IT YOURSELF
-DELIVERY:   Encouraging five-minute hands-on Python audio experiment.
-NARRATION:  Try it yourself: grab a narration WAV and one Lyria stem, run our thirty-line NumPy ducker, and compare raw versus three-bus output.
-VISUAL:     Start frame: Dark Mode DSP Code Studio (Interior) highlighting `python mix_three_buses.py --voice vo.wav --music lyria.wav` in 18pt font. Action: 0-3s terminal prints `RMS ducking applied (-18dB) • Peak -1.0 dBTP`; 3-7s clean before/after waveform strip animates smoothly below; 7-10s bright green `MASTER READY` badge lights. Ends on: Completed Python audio challenge.
-SOUND:      Crisp Enter-key tap and smooth celebratory master chime.
-
----
-SCENE 29: CODE & VERTEX AI DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior), Three-Bus Signal Prism
-ON-SCREEN:  CODE & DOCS BELOW
-DELIVERY:   Helpful resource pointer with zero browser URLs on screen.
-NARRATION:  Grab the complete Python three-bus mixer, PyAV resampler helper, and Vertex AI Lyria documentation linked right down in the description.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) clean and minimal with zero browser URLs visible. Action: 0-3s Three-Bus Signal Prism centers beside a smooth downward animated arrow; 3-7s crisp icons for `3-Bus Mixer Code` and `Lyria Docs` glow evenly; 7-10s subtle zoom settles cleanly. Ends on: Clean resource pointer visual.
-SOUND:      Soft downward digital chime and crisp subtle hover click.
-
----
-SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Three-Bus Mixing Lightboard (Interior)
-ON-SCREEN:  NEXT • SEAMLESS CUTS
-DELIVERY:   Warm upbeat closing CTA introducing Episode Eight seamlessly.
-NARRATION:  Next episode, we'll chain seamless multi-shot Veo transitions using start-frame continuity and master blocking plates. Subscribe and try the mixer below.
-VISUAL:     Start frame: Three-Bus Mixing Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow glides from `S1 E 07` tile to `S1 E 08 • Start-Frame Continuity`; 3-7s two linked film frames bridging with a glowing cyan continuity arrow animate beside Episode Eight; 7-10s clean end frame holds steady. Ends on: Crisp Episode Eight teaser.
-SOUND:      Warm resolving electronic-acoustic chord fading cleanly to silence.
+ASSETS:     Hollywood Orchestral Scoring Stage (Interior), Darkened Cinema Theater (Interior)
+ON-SCREEN:  NEXT • INVISIBLE CUTS
+DELIVERY:   Warm sign-off teasing Episode Eight.
+NARRATION:  Next episode, we master invisible cuts and fluid camera movement. Subscribe, share your favorite film instrument below, and keep crafting cinema.
+VISUAL:     Start frame: Hollywood Orchestral Scoring Stage (Interior) lit by amber stand lamps. Action: 0-3s crane glides through golden rosin into shadow; 3-7s seamless transition emerges gliding across Darkened Cinema Theater (Interior); 7-10s warm light fades to obsidian. Ends on: Velvet fade to Episode Eight.
+SOUND:      Warm solo cello, gentle woodwinds, and French horn resolving softly into silence.

@@ -1,353 +1,353 @@
 ========================================
-TITLE:          S1 E 01: BUILD A 5-STAGE GENERATIVE VIDEO PIPELINE WITH GEMINI & VEO
+TITLE:          S1 E 01: FROM ONE SPARK TO A FIVE-MINUTE MOVIE
 PLAYBOOK:       educational_explainer (Visual Explainer)
-LOGLINE:        Build a deterministic five-stage generative video pipeline on Google Cloud using Gemini, Imagen, Veo, Cloud Text-to-Speech, and Lyria so multi-scene developer videos never drift.
-AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+LOGLINE:        Take a single quiet creative sentence and direct a complete, emotionally cohesive five-minute film — weaving story, cinematography, casting, voice, and original score into one unified world.
+AUDIENCE:       Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)
 ASPECT RATIO:   16:9
 RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
-NARRATOR VOICE: Iapetus (Crisp, articulate developer-explainer clarity; zero filler)
-GCT FORMAT:     DevByte (Educational Developer Architecture Walkthrough — Non-Advertorial)
-GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
-GCT THUMBNAIL:  5 STAGES. ZERO DRIFT. (5 illuminated pipeline nodes on dark slate — use go/cloud-video-template)
-GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
-VISUAL STYLE:   Clean dark-mode developer studio and illuminated architectural lightboard on matte charcoal slate, high-contrast 18pt syntax-highlighted modular code panels (browser URLs cropped out), crisp cyan and amber callout arrows and circles, subtle 3-second kinetic animations, zero bullet-point lists, zero watermarks.
-TEMPORAL STYLE: Tight continuous motion with deliberate visual shifts every three to five seconds — animated diagram callouts, modular code line highlights, smooth zoom-ins, and clean cropped demo reveals with zero dead air.
-MUSIC SCORE:    Clean understated developer-tech underscore, 114 BPM, crisp muted synth plucks, warm low pulse, subtle percussive momentum; sits quietly under narration and lifts cleanly during the two brief live demo preview beats.
+NARRATOR VOICE: Iapetus (Warm, articulate film-director mentor tone; evocative and clear; zero filler)
+GCT FORMAT:     Filmmaker Craft Walkthrough & Showcase (Educational — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted table-read rehearsal with studio preview voice only. Before public YouTube release, record warm studio human voiceover (quality mic, clean room tone, gentle compression) and swap per-scene audio in Stage 4, OR obtain advance channel-manager LGTM.
+GCT THUMBNAIL:  ONE SPARK. ONE FILM. (Rain-streaked director's study desk with glowing brass lamp and projected movie worlds — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube captions.
+VISUAL STYLE:   Lush 35mm Kodak Vision3 cinematography inside a moody film director's study, velvet screening room, and atmospheric movie sets bathed in warm tungsten amber and twilight teal shadows on obsidian slate; tactile practical lighting, subtle organic film grain, sweeping camera moves shifting every 3-5 seconds, zero text walls, zero computer screens, zero watermarks.
+TEMPORAL STYLE: Fluid theatrical cinema rhythm with deliberate visual beats every three to five seconds — camera pushes, soft lens pulls, glowing practical light shifts, and seamless movie frame transitions with zero dead air.
+MUSIC SCORE:    Intimate modern cinema underscore, 108 BPM, warm solo cello, delicate felt piano, gentle atmospheric shimmer; bows softly beneath narration and swells warmly during the two wordless cinema preview beats.
 ========================================
 
 ASSET ROSTER (Single-Perspective Assets)
 - PROPS:
-  * Modular Stage Block — Matte-graphite acrylic pipeline node etched with cyan edge lighting resting on dark charcoal slate, isolated and unoccupied.
-  * Illuminated Callout Ring — Clean glowing amber visual pointer ring hovering above a dark slate lightboard surface, isolated and unoccupied.
+  * Vintage Brass Viewfinder — Well-worn brushed brass optical director's viewfinder resting on dark walnut wood under warm tungsten light, isolated and unoccupied.
+  * Open Linen Director's Notebook — Cream textured blank linen screenplay journal lying open beside a brass fountain pen in golden lamp light, isolated and unoccupied.
 - SETS:
-  * Dark Mode Code Studio (Interior) — Eye-level modern dark-mode code editor display showing large 18pt syntax-highlighted Python modules with browser chrome and URLs completely cropped out, unoccupied.
-  * Five-Stage Lightboard Canvas (Interior) — Eye-level dark charcoal architectural glass lightboard showing five clean connected pipeline nodes from Story to Final Cut under crisp cyan and amber lighting, unoccupied.
-  * Cropped Demo Preview Stage (Interior) — Eye-level dark matte cinema monitor cleanly cropped to a borderless 16:9 video preview viewport with zero browser address bar or window clutter, unoccupied.
-  * Visual Asset Inspection Desk (Interior) — Eye-level dark studio lightbox holding clean side-by-side reference frames of locked style keys, characters, and single-view sets, unoccupied.
-  * Audio and Assembly Console (Interior) — Eye-level dark mixing and timeline bench showing three horizontal color-coded audio bus meters and a streaming assembly progress rail, unoccupied.
+  * Director's Rainy Study (Interior) — Eye-level moody wood-paneled film director's desk beside a rain-streaked studio window with a warm green-shaded brass banker's lamp and twilight city bokeh outside, unoccupied.
+  * Velvet Screening Room (Interior) — Eye-level darkened independent cinema screening room with plush crimson velvet chairs facing a luminous borderless widescreen projection frame, unoccupied.
+  * Misty Coastal Lighthouse (Exterior) — Eye-level dramatic twilight stone lighthouse perched on dark ocean cliffs under swirling sea mist with a warm golden beacon beam, unoccupied.
+  * Candlelit Grand Hallway (Interior) — Eye-level atmospheric historic stone corridor lined with tall arched windows and flickering beeswax candelabras casting golden reflections across worn flagstones, unoccupied.
+  * Studio Soundstage Floor (Interior) — Eye-level cavernous darkened movie soundstage lit by a single warm overhead golden projector beam cutting through delicate studio haze, unoccupied.
 
 ---
-SCENE 1: HOOK — BUILD A 5-STAGE VIDEO PIPELINE  [00:00 - 00:10]  (10 sec)
+SCENE 1: ONE SPARK TO A FILM  [00:00 - 00:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Five-Stage Lightboard Canvas (Interior), Modular Stage Block
-ON-SCREEN:  5-STAGE GENVIDEO PIPELINE
-DELIVERY:   Immediate, crisp developer energy right at second zero; zero throat-clearing.
-NARRATION:  In this video, we'll build a five-stage generative video pipeline using Gemini, Imagen, and Veo on Vertex AI.
-VISUAL:     Start frame: Tight view of Five-Stage Lightboard Canvas (Interior). Action: 0-3s Modular Stage Block snaps into slot one lighting a crisp cyan line; 3-7s glowing arrows animate left to right across all five nodes; 7-10s smooth zoom centers on the full five-stage architecture. Ends on: Complete luminous pipeline map.
-SOUND:      Crisp magnetic snap, clean digital chime cascade, soft subtle studio hum.
+ASSETS:     Director's Rainy Study (Interior), Open Linen Director's Notebook
+ON-SCREEN:  ONE SPARK. ONE FILM.
+DELIVERY:   Warm, magnetic director's invitation right at second zero.
+NARRATION:  Every unforgettable movie begins with one quiet sentence. Tonight, let's direct that spark into a complete, cohesive five-minute film.
+VISUAL:     Start frame: Wide twilight Director's Rainy Study (Interior). Action: 0-3s dolly glides toward the open linen journal; 3-7s warm amber lamp blooms across cream paper; 7-10s focus rests on the brass pen. Ends on: Glowing study desk.
+SOUND:      Soft rain on glass, distant thunder, felt piano chord.
 
 ---
-SCENE 2: WHY ONE-SHOT VIDEO PROMPTS BREAK  [00:10 - 00:20]  (10 sec)
+SCENE 2: WHY SIX-SECOND CLIPS DRIFT  [00:10 - 00:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Demo Preview Stage (Interior), Illuminated Callout Ring
-ON-SCREEN:  WHY 1-SHOT FAILS
-DELIVERY:   Direct diagnostic clarity highlighting the real engineering failure.
-NARRATION:  One prompt makes a cool six-second clip. <short pause> Stretch it to five minutes, and characters, lighting, and timing drift.
-VISUAL:     Start frame: Medium view of Cropped Demo Preview Stage (Interior) showing a borderless preview frame. Action: 0-3s warm golden lighting abruptly shifts cold blue; 3-7s Illuminated Callout Ring circles a flickering mismatched background edge; 7-10s red timing bar overflows past the clip boundary. Ends on: Clear visual diagnosis of drift.
-SOUND:      Quick shutter click, subtle low buzz on mismatch, soft timeline tick.
+ASSETS:     Velvet Screening Room (Interior), Vintage Brass Viewfinder
+ON-SCREEN:  WHY CLIPS DRIFT
+DELIVERY:   Candid filmmaker insight on why brief clips break spell.
+NARRATION:  Flashy six-second clips impress for a heartbeat. Stretch them further, and lighting shifts, faces forget themselves, and mood evaporates fast.
+VISUAL:     Start frame: Medium shot in Velvet Screening Room (Interior). Action: 0-3s golden dusk snaps into cold cyan glare; 3-7s lens racks onto the brass viewfinder on velvet; 7-10s unstable beam dims to shadow. Ends on: Unsettled contrast.
+SOUND:      Restless film flutter, tense cello bow, soft brass clink.
 
 ---
-SCENE 3: FINISHED RESULT PREVIEW INTRO  [00:20 - 00:30]  (10 sec)
+SCENE 3: INSIDE THE SCREENING ROOM  [00:20 - 00:30]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Cropped Demo Preview Stage (Interior)
-ON-SCREEN:  FINISHED OUTPUT FIRST
-DELIVERY:   Upbeat demo-first reveal tone; brisk and confident.
-NARRATION:  Before writing code, look at what this architecture outputs: consistent characters, locked lighting, and synchronized audio across thirty scenes.
-VISUAL:     Start frame: Wide clean frame of Cropped Demo Preview Stage (Interior) with zero browser URL bar. Action: 0-3s smooth zoom-in reveals Scene 1 playing crisply; 3-7s animated cyan timeline marker glides past matching shots ten and twenty; 7-10s synchronized audio waveform pulses cleanly beneath the picture. Ends on: Polished borderless output.
-SOUND:      Smooth whoosh transition, clean UI detent click, subtle steady waveform hum.
+ASSETS:     Velvet Screening Room (Interior)
+ON-SCREEN:  WATCH THE FILM FIRST
+DELIVERY:   Quiet anticipation as cinema wall sconces slowly dim.
+NARRATION:  Before opening a single notebook, settle into the dark and watch what happens when every creative choice belongs together.
+VISUAL:     Start frame: Center aisle of Velvet Screening Room (Interior). Action: 0-3s warm sconces fade over crimson chairs; 3-7s dolly pushes toward the luminous borderless frame; 7-10s golden beam lights floating dust. Ends on: Theatrical immersion.
+SOUND:      Soft dimmer click, quiet room tone, warm projector whirr.
 
 ---
-SCENE 4: LIVE FINISHED PIPELINE DEMO  [00:30 - 00:40]  (10 sec)
+SCENE 4: WORDLESS CINEMA SHOWCASE  [00:30 - 00:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Demo Preview Stage (Interior), Five-Stage Lightboard Canvas (Interior)
-ON-SCREEN:  DEMO • 5:00 CONSISTENT CUT
-VISUAL:     Start frame: Borderless playback on Cropped Demo Preview Stage (Interior). Action: 0-3s camera glides cleanly as a locked hero scene transitions seamlessly into an interior shot; 3-7s an animated cyan check badge sweeps across matching palette swatches; 7-10s view pulls cleanly onto Five-Stage Lightboard Canvas (Interior) with all five stage lamps green. Ends on: Five green stage indicators ready to build.
-SOUND:      Crisp kinetic transition whoosh, subtle lock chimes, rhythmic mechanical click.
+ASSETS:     Misty Coastal Lighthouse (Exterior), Candlelit Grand Hallway (Interior), Velvet Screening Room (Interior)
+ON-SCREEN:  ONE UNIFIED WORLD
+VISUAL:     Start frame: Twilight Misty Coastal Lighthouse (Exterior) in swirling teal mist. Action: 0-3s camera arcs wet cliffs beneath the golden beacon; 3-7s amber light dissolves seamlessly into Candlelit Grand Hallway (Interior); 7-10s pull-back reveals the frame inside Velvet Screening Room (Interior). Ends on: Unified 35mm cinema.
+SOUND:      Ocean surf melting into candle crackle beneath soaring solo cello.
 
 ---
-SCENE 5: GOOGLE CLOUD STACK OVERVIEW  [00:40 - 00:50]  (10 sec)
+SCENE 5: THINK LIKE A FILM CREW  [00:40 - 00:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Studio Soundstage Floor (Interior), Vintage Brass Viewfinder
+ON-SCREEN:  FIVE CREATIVE DEPARTMENTS
+DELIVERY:   Grounded studio mentor voice naming creative collaborators lightly.
+NARRATION:  Great cinema takes a crew: Story, Look, Cast and Sets, Voice and Score, Final Cut — with Gemini, Imagen, Veo, and Lyria.
+VISUAL:     Start frame: Wide Studio Soundstage Floor (Interior) under one overhead golden beam. Action: 0-3s slow crane glides through haze; 3-7s camera orbits the brass viewfinder as five warm floor pools ignite; 7-10s deep teal shadows settle. Ends on: Lit soundstage.
+SOUND:      Five stage lamps clicking on, footsteps, soft piano pulse.
+
+---
+SCENE 6: SEPARATING CREATIVE CHOICES  [00:50 - 01:00]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Five-Stage Lightboard Canvas (Interior)
-ON-SCREEN:  VERTEX AI STACK
-DELIVERY:   Clear, measured architecture overview naming official Google Cloud products.
-NARRATION:  We'll orchestrate four Vertex AI models: Gemini for planning, Imagen for references, Veo for video, and Lyria for score.
-VISUAL:     Start frame: Clean overview of Five-Stage Lightboard Canvas (Interior). Action: 0-3s glowing cyan circle highlights the Gemini node; 3-7s animated arrows light Imagen and Veo nodes in sequence; 7-10s amber pulse highlights the Lyria audio node alongside Cloud Text-to-Speech. Ends on: Connected Vertex AI stack diagram.
-SOUND:      Four crisp ascending soft glass tones synchronized to node highlights.
+ASSETS:     Studio Soundstage Floor (Interior), Open Linen Director's Notebook
+ON-SCREEN:  DIRECT WITH INTENTION
+DELIVERY:   Calm authority favoring directorial control over chance.
+NARRATION:  Give story, look, casting, music, and motion their own dedicated rooms. Suddenly you stop rolling dice and start genuinely directing.
+VISUAL:     Start frame: Open Linen Director's Notebook on a podium in Studio Soundstage Floor (Interior). Action: 0-3s breeze lifts one cream page; 3-7s crane rises revealing five warm pools across dark floor; 7-10s push aligns them cleanly. Ends on: Ordered stage vision.
+SOUND:      Crisp page turn, hall air, subtle cello pizzicato pulse.
 
 ---
-SCENE 6: WHAT DETERMINISTIC ORCHESTRATION MEANS  [00:50 - 01:00]  (10 sec)
+SCENE 7: DEPARTMENT ONE — STORY  [01:00 - 01:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Code Studio (Interior), Illuminated Callout Ring
-ON-SCREEN:  1 STAGE = 1 CONTRACT
-DELIVERY:   Approachable plain-English explanation defining orchestration without jargon.
-NARRATION:  Think of orchestration like a film crew. <short pause> Each model handles one strict contract and passes verified JSON downstream.
-VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing a large 18pt Python pipeline orchestrator function. Action: 0-3s syntax highlight bar illuminates the `plan_story` call; 3-7s Illuminated Callout Ring circles the typed Pydantic JSON output contract; 7-10s animated arrow links the return value to `generate_assets`. Ends on: Clean modular code flow.
-SOUND:      Crisp keyboard tap, subtle glowing highlight sweep, clean lock click.
+ASSETS:     Director's Rainy Study (Interior), Open Linen Director's Notebook
+ON-SCREEN:  STORY AND BEAT SHEET
+DELIVERY:   Intimate writers'-room warmth beneath the green desk lamp.
+NARRATION:  Department one is story. Before lighting a single set, Gemini helps sculpt one quiet sentence into a living beat sheet.
+VISUAL:     Start frame: Moody desk inside Director's Rainy Study (Interior). Action: 0-3s warm lamp pool glides over the open linen notebook; 3-7s rack focus catches delicate ink arcs on textured paper; 7-10s push deepens twilight rain bokeh. Ends on: Glowing screenplay spread.
+SOUND:      Pen nib scratching linen, steady window rain, gentle piano.
 
 ---
-SCENE 7: STAGE 1 — STRUCTURED STORY BLUEPRINT  [01:00 - 01:10]  (10 sec)
+SCENE 8: THIRTY EMOTIONAL BEATS  [01:10 - 01:20]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Code Studio (Interior)
-ON-SCREEN:  STAGE 1 • STORY JSON
-DELIVERY:   Hands-on build cadence; crisp focus on schema fields.
-NARRATION:  Stage One converts a raw idea into a JSON storyboard using Gemini structured outputs. Every scene gets one job.
-VISUAL:     Start frame: Dark Mode Code Studio (Interior) focused on an 18pt Pydantic `SceneSpec` class. Action: 0-3s glowing amber highlight sweeps `visual_action` and `duration_sec`; 3-7s smooth zoom centers on `response_schema=StoryBlueprint`; 7-10s clean JSON scene card animates out to the right margin. Ends on: Validated scene schema.
-SOUND:      Soft mechanical scroll tick, crisp schema validation chime.
+ASSETS:     Open Linen Director's Notebook, Director's Rainy Study (Interior)
+ON-SCREEN:  THIRTY EMOTIONAL BEATS
+DELIVERY:   Musical rhythmic cadence echoing a well-paced short film.
+NARRATION:  Sculpt five full minutes into thirty ten-second beats — enough room for a quiet breath, a camera push, and an earned turn.
+VISUAL:     Start frame: Overhead Open Linen Director's Notebook in Director's Rainy Study (Interior). Action: 0-3s warm light sweeps neat hand-ruled beat columns; 3-7s pan glides over sketched coastal cliffs and arches; 7-10s focus drifts toward rainy glass. Ends on: Rhythmic beat map.
+SOUND:      Soft brass pocket watch ticking, paper brush, cello drone.
 
 ---
-SCENE 8: SIZING CLIPS FOR VEO LIMITS  [01:10 - 01:20]  (10 sec)
+SCENE 9: ONE SHOT, ONE FEELING  [01:20 - 01:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Five-Stage Lightboard Canvas (Interior), Modular Stage Block
-ON-SCREEN:  10s MODULAR BEATS
-DELIVERY:   Practical engineering insight on clip boundaries.
-NARRATION:  Video models shine in short windows. Splitting a five-minute script into thirty ten-second beats stops mid-shot hallucination cold.
-VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) showing one long unstable timeline bar. Action: 0-3s animated divider blades slice the bar into crisp ten-second segments; 3-7s Modular Stage Block aligns over beat one with a steady cyan border; 7-10s glowing meter confirms `30 x 10s = 300s`. Ends on: Modular ten-second grid.
-SOUND:      Clean rhythmic slicing clicks and soft calibrated timer chime.
+ASSETS:     Misty Coastal Lighthouse (Exterior), Vintage Brass Viewfinder
+ON-SCREEN:  ONE SHOT, ONE FEELING
+DELIVERY:   Poetic unhurried clarity giving every frame emotional weight.
+NARRATION:  Hand every single shot one unmistakable feeling — longing on a misty cliff, courage in a doorway — never restless clutter.
+VISUAL:     Start frame: Misty Coastal Lighthouse (Exterior) framed through Vintage Brass Viewfinder. Action: 0-3s brass rim pulls back revealing twilight cliffs; 3-7s silver mist parts around weathered stone under the sweeping beacon; 7-10s horizon holds still. Ends on: Singular quiet image.
+SOUND:      Distant foghorn sigh, brisk salt breeze, aching solo cello.
 
 ---
-SCENE 9: DECLARING ASSETS UPFRONT  [01:20 - 01:30]  (10 sec)
+SCENE 10: NAME CAST AND WORLDS  [01:30 - 01:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Code Studio (Interior), Illuminated Callout Ring
-ON-SCREEN:  EXPLICIT ASSET ROSTER
-DELIVERY:   Crisp code walkthrough tone emphasizing reusability.
-NARRATION:  Notice how Stage One extracts a reusable asset roster upfront — separating characters, isolated props, and single-angle sets before rendering.
-VISUAL:     Start frame: Dark Mode Code Studio (Interior) displaying a modular 18pt `asset_roster` JSON block. Action: 0-3s cyan highlight illuminates `characters` array; 3-7s Illuminated Callout Ring moves down to highlight `props` and `locations`; 7-10s animated connector lines link IDs directly to scenes one through thirty. Ends on: Linked asset IDs.
-SOUND:      Three distinct soft UI tap chimes as each array illuminates.
+ASSETS:     Open Linen Director's Notebook, Candlelit Grand Hallway (Interior)
+ON-SCREEN:  NAME YOUR WORLD
+DELIVERY:   Practical craft wisdom shared warmly across the desk.
+NARRATION:  Name your hero, signature props, and recurring sets right on page one so every hallway and face returns like family.
+VISUAL:     Start frame: Warm close-up of Open Linen Director's Notebook with sepia archway sketches. Action: 0-3s golden glare dissolves off textured paper; 3-7s Candlelit Grand Hallway (Interior) materializes with tall glowing tapers; 7-10s camera tracks damp stone. Ends on: Anchored physical hall.
+SOUND:      Soft blotter press melting into echoing hall and candle wax.
 
 ---
-SCENE 10: STAGE 2 — LOCKING VISUAL STYLE  [01:30 - 01:40]  (10 sec)
+SCENE 11: WRITING IN LIGHT AND MOTION  [01:40 - 01:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Visual Asset Inspection Desk (Interior)
-ON-SCREEN:  STAGE 2 • STYLE KEY
-DELIVERY:   Clear teaching momentum transitioning into Stage Two.
-NARRATION:  Next, Stage Two solves style drift. Instead of repeating adjectives, Imagen generates one Master Style Key anchoring palette and light.
-VISUAL:     Start frame: Visual Asset Inspection Desk (Interior) dim at start. Action: 0-3s one vibrant Master Style Key frame illuminates center-left; 3-7s extracted color palette swatches and lighting vectors animate outward; 7-10s subtle zoom locks onto the crisp texture and amber rim light. Ends on: Anchored Master Style Key.
-SOUND:      Warm lightbox switch click and smooth harmonic chord swell.
+ASSETS:     Director's Rainy Study (Interior), Open Linen Director's Notebook
+ON-SCREEN:  LIGHT AND MOTION
+DELIVERY:   Kinetic visual warmth painting camera craft onto paper.
+NARRATION:  Describe each beat as a cinematographer sees: where the frame opens, how the camera glides, and what image lingers last.
+VISUAL:     Start frame: Low profile inside Director's Rainy Study (Interior) past wet glass. Action: 0-3s lens arcs across the linen journal in raking amber light; 3-7s brass pen gleams beside sketched camera arrows; 7-10s focus lifts to twilight rain halos. Ends on: Director's blueprint.
+SOUND:      Steady rain tapping glass, wood creak, felt piano arpeggio.
 
 ---
-SCENE 11: EXTRACTING SUBJECT-FREE VISUAL DNA  [01:40 - 01:50]  (10 sec)
+SCENE 12: FROM PAGE TO BEAT SHEET  [01:50 - 02:00]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Code Studio (Interior), Visual Asset Inspection Desk (Interior)
-ON-SCREEN:  VISUAL DNA EXTRACTION
-DELIVERY:   Sharp insight explaining how Gemini separates style from subject.
-NARRATION:  Gemini inspects that Style Key and extracts subject-free Visual DNA — lighting, lens, and palette — without leaking background objects.
-VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing an 18pt Gemini vision extraction call. Action: 0-3s amber line highlight marks the system instruction `describe style only, ignore subjects`; 3-7s clean animated arrow transfers lighting tags to Visual Asset Inspection Desk (Interior); 7-10s clean green lock badge appears on the style profile. Ends on: Locked Visual DNA JSON.
-SOUND:      Soft keyboard click, clean scan sweep, subtle lock chime.
+ASSETS:     Open Linen Director's Notebook, Vintage Brass Viewfinder
+ON-SCREEN:  STORY LOCKED
+DELIVERY:   Satisfied mid-act breath closing the first creative act.
+NARRATION:  Close your linen notebook with thirty vivid beats ready. Before filming one frame, you can already feel the whole movie breathe.
+VISUAL:     Start frame: Overhead Open Linen Director's Notebook beside Vintage Brass Viewfinder on walnut. Action: 0-3s warm lamp sweeps as cream cover closes gently; 3-7s slow push approaches gleaming brass glass; 7-10s background softens to velvet slate. Ends on: Poised brass optics.
+SOUND:      Soft thud of closing journal, cello harmonic, studio hush.
 
 ---
-SCENE 12: INTERMEDIATE RECAP — STAGES 1 & 2  [01:50 - 02:00]  (10 sec)
+SCENE 13: DEPARTMENT TWO — THE LOOK  [02:00 - 02:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Five-Stage Lightboard Canvas (Interior)
-ON-SCREEN:  RECAP • STORY + STYLE
-DELIVERY:   Crisp section recap energy; brisk transition into Stage Three.
-NARRATION:  Quick checkpoint: Stage One locked our thirty-scene JSON blueprint, and Stage Two locked our visual look. Now let's build reusable assets.
-VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) highlighting nodes one and two. Action: 0-3s green checkmarks animate smoothly above Story and Style pedestals; 3-7s glowing cyan pulse travels across the connecting bridge into pedestal three; 7-10s camera glides smoothly toward Stage Three. Ends on: Stage Three illuminated ready.
-SOUND:      Two crisp confirmation pings and smooth sliding transition whoosh.
+ASSETS:     Studio Soundstage Floor (Interior), Vintage Brass Viewfinder
+ON-SCREEN:  ONE NORTH STAR LOOK
+DELIVERY:   Painterly confidence celebrating 35mm light and color harmony.
+NARRATION:  Department two defines your visual look. Imagen crafts one North Star look frame balancing warm tungsten highlights against twilight teal shadows.
+VISUAL:     Start frame: Wide Studio Soundstage Floor (Interior) lit by one amber shaft in teal haze. Action: 0-3s camera orbits Vintage Brass Viewfinder above dark slate; 3-7s warm flare blooms across 35mm optics; 7-10s push balances amber and teal. Ends on: Signature look key.
+SOUND:      Warm stage hum, soft brass ring turn, shimmering strings.
 
 ---
-SCENE 13: STAGE 3 — CONSISTENT CAST & SETS  [02:00 - 02:10]  (10 sec)
+SCENE 14: LOCKING COLOR AND TEXTURE  [02:10 - 02:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Visual Asset Inspection Desk (Interior), Illuminated Callout Ring
-ON-SCREEN:  STAGE 3 • CAST & SETS
-DELIVERY:   Practical engineering clarity introducing reference conditioning.
-NARRATION:  Stage Three builds every recurring cast member, prop, and location as standalone Imagen reference images conditioned on our Style Key.
-VISUAL:     Start frame: Visual Asset Inspection Desk (Interior) showing three clean slots. Action: 0-3s Master Style Key sends glowing lines into each slot; 3-7s a portrait, an isolated prop, and an empty room plate illuminate sequentially; 7-10s Illuminated Callout Ring verifies matching color temperature across all three. Ends on: Cohesive asset sheet.
-SOUND:      Three crisp polaroid-style shutter clicks and soft alignment hum.
+ASSETS:     Candlelit Grand Hallway (Interior), Misty Coastal Lighthouse (Exterior)
+ON-SCREEN:  TUNGSTEN AND TWILIGHT
+DELIVERY:   Sensory, evocative tone savoring unbroken visual atmosphere.
+NARRATION:  Watch that shared lookbook travel everywhere — from storm-swept coastal cliffs into candlelit stone halls — with identical grain, light, and weather.
+VISUAL:     Start frame: Wide twilight Misty Coastal Lighthouse (Exterior) above dark swells. Action: 0-3s steady push reveals organic film grain in sea mist; 3-7s warm beacon dissolves into tapers inside Candlelit Grand Hallway (Interior); 7-10s amber kisses damp arches. Ends on: Unbroken atmosphere.
+SOUND:      Coastal breeze blending into stone stillness and tender cello.
 
 ---
-SCENE 14: THE 1-IMAGE = 1-PERSPECTIVE RULE  [02:10 - 02:20]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Visual Asset Inspection Desk (Interior)
-ON-SCREEN:  1 IMAGE = 1 VIEW
-DELIVERY:   Emphatic developer tip preventing a common generation trap.
-NARRATION:  Here's a huge reliability tip: never generate cutaways or split-screens. Give every exterior and interior its own clean single-perspective plate.
-VISUAL:     Start frame: Visual Asset Inspection Desk (Interior) showing a cluttered split-view diagram with an amber warning ring. Action: 0-3s animated gesture splits the card cleanly into two separate frames; 3-7s left plate labels `EXTERIOR`, right plate labels `INTERIOR`; 7-10s both frames turn crisp green. Ends on: Two clean single-view plates.
-SOUND:      Soft warning tick followed by crisp double separation snap and chime.
-
----
-SCENE 15: AUTOMATED GEMINI VISION QA GATE  [02:20 - 02:30]  (10 sec)
+SCENE 15: DEPARTMENT THREE — CASTING  [02:20 - 02:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Code Studio (Interior), Illuminated Callout Ring
-ON-SCREEN:  GEMINI VISION QA
-DELIVERY:   Confident engineering walk-through of automated quality gates.
-NARRATION:  Before spending video compute, Gemini Vision audits every reference image against a JSON checklist and retries once if anything fails.
-VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing a compact 18pt `audit_asset_with_gemini` function. Action: 0-3s cyan highlight illuminates `style_match` and `no_extra_people` checks; 3-7s Illuminated Callout Ring highlights `max_retries = 1` preventing runaway loops; 7-10s green `PASS` status badge animates beside the asset thumbnail. Ends on: Bounded QA loop.
-SOUND:      Quick digital scan chirp, crisp retry click, warm confirmation chime.
+ASSETS:     Studio Soundstage Floor (Interior), Vintage Brass Viewfinder
+ON-SCREEN:  CAST A TRUE HERO
+DELIVERY:   Warm human-centered appreciation for believable hero continuity.
+NARRATION:  Department three is casting and wardrobe. Lock quiet screen-test portraits upfront so audiences recognize one soulful hero from opening to finale.
+VISUAL:     Start frame: Quiet corner of Studio Soundstage Floor (Interior) bathed in warm key light. Action: 0-3s brass viewfinder glides past creating golden bokeh; 3-7s dolly advances through haze toward a lit portrait mark; 7-10s rim light steadies calmly. Ends on: Screen-test poise.
+SOUND:      Medium-format shutter snap, cloth rustle, tender felt piano.
 
 ---
-SCENE 16: STAGE 4 — AUDIO-FIRST TIMING  [02:30 - 02:40]  (10 sec)
+SCENE 16: PHYSICAL, GROUNDED SETS  [02:30 - 02:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio and Assembly Console (Interior)
-ON-SCREEN:  STAGE 4 • AUDIO FIRST
-DELIVERY:   Clear reveal of the counterintuitive audio-first ordering.
-NARRATION:  Stage Four flips the usual order. We record or synthesize narration first, measure exact audio duration, then size the video clip.
-VISUAL:     Start frame: Audio and Assembly Console (Interior) showing a clean vocal waveform. Action: 0-3s glowing cyan caliper measures the waveform at `8.4 seconds`; 3-7s an animated arrow sets the Veo clip length slider to `10s`; 7-10s clean breathing room glows green at the tail. Ends on: Perfectly sized clip container.
-SOUND:      Crisp audio playhead click, subtle caliper slide, clean detent snap.
+ASSETS:     Misty Coastal Lighthouse (Exterior), Candlelit Grand Hallway (Interior)
+ON-SCREEN:  GROUNDED PHYSICAL SETS
+DELIVERY:   Tactile architectural pride in believable movie spaces.
+NARRATION:  Design empty, physical sets before actors enter — damp stone, flickering beeswax, salt mist — spaces so real you could step inside.
+VISUAL:     Start frame: Eye-level Candlelit Grand Hallway (Interior) glowing with amber tapers. Action: 0-3s camera tracks tall arched windows framing cool mist; 3-7s match cut reveals Misty Coastal Lighthouse (Exterior) against dark spray; 7-10s lateral glide honors stone depth. Ends on: Tangible geography.
+SOUND:      Water drop on stone, cliff wind sigh, warm low woodwind.
 
 ---
-SCENE 17: RENDERING SHOTS WITH VEO  [02:40 - 02:50]  (10 sec)
+SCENE 17: TACTILE HERO PROPS  [02:40 - 02:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Code Studio (Interior)
-ON-SCREEN:  CONDITIONED VEO CALL
-DELIVERY:   Focused code explanation highlighting image conditioning parameters.
-NARRATION:  Now we call Veo on Vertex AI, passing our locked Style Key, scene assets, and optional start frame for seamless continuity.
-VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing a clean 18pt Vertex AI Veo API call. Action: 0-3s amber highlight sweeps `reference_images=[style_key, set_plate]`; 3-7s cyan highlight illuminates `start_frame=prev_last_frame`; 7-10s smooth zoom highlights `aspect_ratio="16:9"` and `duration_seconds=10`. Ends on: Clean conditioned API payload.
-SOUND:      Three measured keystroke highlights and soft render trigger chime.
+ASSETS:     Director's Rainy Study (Interior), Vintage Brass Viewfinder, Open Linen Director's Notebook
+ON-SCREEN:  TACTILE CINEMA PROPS
+DELIVERY:   Intimate appreciation for physical details that anchor memory.
+NARRATION:  Small props carry memory too. A worn brass viewfinder or linen journal bridges distant scenes effortlessly without speaking a single word.
+VISUAL:     Start frame: Walnut desk inside Director's Rainy Study (Interior) with both hero props. Action: 0-3s lamp paints honeyed reflections across brushed brass; 3-7s lens glides over cream linen and pen; 7-10s soft focus blooms twilight rain bokeh. Ends on: Glowing hero props.
+SOUND:      Gentle brass chime on wood, soft rain, plucked cello string.
 
 ---
-SCENE 18: MID-BUILD LIVE OUTPUT CHECKPOINT  [02:50 - 03:00]  (10 sec)
+SCENE 18: THE SOUNDSTAGE ALIVE  [02:50 - 03:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Demo Preview Stage (Interior), Five-Stage Lightboard Canvas (Interior)
-ON-SCREEN:  CHECKPOINT • STAGES 1–4
-VISUAL:     Start frame: Cropped Demo Preview Stage (Interior) playing two chained 10-second clips seamlessly. Action: 0-3s smooth animated seam marker flashes green as Shot 1 flows into Shot 2 with matching lighting; 3-7s camera pulls smoothly back onto Five-Stage Lightboard Canvas (Interior); 7-10s pedestals one through four glow solid green while pedestal five pulses amber. Ends on: Ready for Stage Five assembly.
-SOUND:      Crisp seamless film-splice whoosh and four rising confirmation chimes.
+ASSETS:     Studio Soundstage Floor (Interior), Misty Coastal Lighthouse (Exterior), Candlelit Grand Hallway (Interior)
+ON-SCREEN:  WORLDS IN MOTION
+VISUAL:     Start frame: Wide Studio Soundstage Floor (Interior) as golden overhead light surges through haze. Action: 0-3s sweeping push enters warm tungsten flare; 3-7s dissolve reveals Misty Coastal Lighthouse (Exterior) in wind before gliding down Candlelit Grand Hallway (Interior); 7-10s motion settles in amber poise. Ends on: Living worlds united.
+SOUND:      Soaring cello crescendo, felt piano flourish, distant thunder.
 
 ---
-SCENE 19: STAGE 5 — THREE-BUS AUDIO ARCHITECTURE  [03:00 - 03:10]  (10 sec)
+SCENE 19: VOICE SETS THE TEMPO  [03:00 - 03:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio and Assembly Console (Interior), Illuminated Callout Ring
-ON-SCREEN:  3-BUS AUDIO MIX
-DELIVERY:   Crisp sound-engineering clarity defining the three buses simply.
-NARRATION:  Stage Five masters sound across three buses — scene effects, clean voiceover, and one continuous Lyria music track that never restarts.
-VISUAL:     Start frame: Audio and Assembly Console (Interior) showing three distinct glowing horizontal tracks. Action: 0-3s cyan meter pulses on Bus 1 (`Scene Foley`); 3-7s Illuminated Callout Ring highlights Bus 2 (`Voiceover`) sitting cleanly in front; 7-10s smooth continuous amber wave spans Bus 3 (`Lyria Score`) across cuts. Ends on: Balanced three-bus console.
-SOUND:      Three gentle fader slides with subtle tactile detent clicks.
+ASSETS:     Director's Rainy Study (Interior), Open Linen Director's Notebook
+ON-SCREEN:  VOICE SETS THE TEMPO
+DELIVERY:   Unhurried, conversational warmth letting silences breathe cleanly.
+NARRATION:  Department four starts with voice. Record a warm table-read first so natural breath and silence set the cadence of every cut.
+VISUAL:     Start frame: Calm dusk inside Director's Rainy Study (Interior). Action: 0-3s camera pushes past the green shade toward the open linen notebook; 3-7s golden lamp shimmer pulses softly across textured margins; 7-10s raindrops slide slowly down window glass. Ends on: Quiet studio breath.
+SOUND:      Warm studio room tone, soft exhale, hushed felt piano.
 
 ---
-SCENE 20: AUTOMATIC SIDECHAIN DUCKING EXPLAINED  [03:10 - 03:20]  (10 sec)
+SCENE 20: UNBROKEN ORIGINAL SCORE  [03:10 - 03:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Velvet Screening Room (Interior), Studio Soundstage Floor (Interior)
+ON-SCREEN:  UNBROKEN ORIGINAL SCORE
+DELIVERY:   Lyrical joy celebrating seamless, breathing film music.
+NARRATION:  Next, compose one unbroken score with Lyria — solo cello bowing gently under voice and swelling naturally whenever images speak alone.
+VISUAL:     Start frame: Side angle inside Velvet Screening Room (Interior) bathed in amber shimmer. Action: 0-3s camera floats up through golden dust motes; 3-7s soft dissolve opens onto Studio Soundstage Floor (Interior) in twilight glow; 7-10s crane sways gently. Ends on: Musical atmosphere.
+SOUND:      Lush solo cello phrase gliding over felt piano harmonics.
+
+---
+SCENE 21: DIRECTING MOVING CAMERAS  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Misty Coastal Lighthouse (Exterior), Vintage Brass Viewfinder
+ON-SCREEN:  CHOREOGRAPHED CAMERA MOTION
+DELIVERY:   Confident director's precision honoring purposeful lens craft.
+NARRATION:  Department five brings motion alive with Veo: patient dolly pushes, silky rack focuses, and steady horizons faithful to your lookbook.
+VISUAL:     Start frame: Low twilight angle gazing at Misty Coastal Lighthouse (Exterior). Action: 0-3s silky dolly glides along damp cliff stone toward the lantern; 3-7s lens pulls focus from mist spray to beacon; 7-10s brass viewfinder frames the horizon softly. Ends on: Choreographed grace.
+SOUND:      Smooth dolly glide on stone, sea wind, steady cello pulse.
+
+---
+SCENE 22: SEAMLESS STORY CUTS  [03:30 - 03:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Candlelit Grand Hallway (Interior), Velvet Screening Room (Interior)
+ON-SCREEN:  SEAMLESS STORY CUTS
+DELIVERY:   Flowing admiration for invisible theatrical editorial grace.
+NARRATION:  Carry the final image of one beat smoothly into the next, weaving thirty separate scenes into one unbroken emotional river.
+VISUAL:     Start frame: Forward tracking shot down Candlelit Grand Hallway (Interior) toward a lit arch. Action: 0-3s tapers shimmer over worn flagstones; 3-7s glowing doorway expands seamlessly into Velvet Screening Room (Interior); 7-10s camera eases behind crimson chairs. Ends on: Invisible cut.
+SOUND:      Soft air whoosh bridging stone echoes into velvet acoustics.
+
+---
+SCENE 23: THE DIRECTOR'S EYE  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Director's Rainy Study (Interior), Vintage Brass Viewfinder
+ON-SCREEN:  THE DIRECTOR'S EYE
+DELIVERY:   Discerning craftsperson pride honoring patient quality inspection.
+NARRATION:  Always trust your director's eye. Study every shadow, glance, and cut closely, reshooting any hesitant beat until every frame belongs.
+VISUAL:     Start frame: Tight walnut tabletop inside Director's Rainy Study (Interior). Action: 0-3s camera arcs around Vintage Brass Viewfinder catching warm lamp reflections; 3-7s focus sweeps engraved brass markings; 7-10s golden warmth settles against rainy window bokeh. Ends on: Discerning craft.
+SOUND:      Crisp optical brass detent, calm rain, poised piano chord.
+
+---
+SCENE 24: FIVE DEPARTMENTS ALIGNED  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Studio Soundstage Floor (Interior), Velvet Screening Room (Interior)
+ON-SCREEN:  FIVE DEPARTMENTS ALIGNED
+DELIVERY:   Uplifting warmth as every creative craft locks together.
+NARRATION:  Story, look, cast, voice, original score, and camera — watch all five creative departments lock together into one unmistakable screening print.
+VISUAL:     Start frame: Elevated wide Studio Soundstage Floor (Interior) with converging golden beams. Action: 0-3s crane sweeps down through glowing haze; 3-7s warm flare dissolves softly into Velvet Screening Room (Interior); 7-10s symmetrical framing holds steady in rich glow. Ends on: Harmonious cinema.
+SOUND:      Warm cello swell lifting smoothly alongside a soft curtain rise.
+
+---
+SCENE 25: THE FINISHED SCREENING  [04:00 - 04:10]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Audio and Assembly Console (Interior)
-ON-SCREEN:  AUTO-DUCKING MIX
-DELIVERY:   Approachable analogy defining audio ducking on first mention.
-NARRATION:  Sidechain ducking simply lowers music automatically whenever someone speaks, then lifts it smoothly during visual transitions — zero muddy audio overlap.
-VISUAL:     Start frame: Close view of Bus 2 and Bus 3 waveforms on Audio and Assembly Console (Interior). Action: 0-3s voiceover spike enters on Bus 2; 3-7s animated cyan arrow pushes the Bus 3 music curve smoothly down by fourteen decibels; 7-10s voice finishes and the music curve glides back up cleanly. Ends on: Clean readable loudness envelope.
-SOUND:      Smooth subtle fader glide and crisp studio clarity tone.
+ASSETS:     Velvet Screening Room (Interior)
+ON-SCREEN:  THE FINISHED PRINT
+DELIVERY:   Proud serenity savoring a complete five-minute film.
+NARRATION:  Lean back in crimson velvet as five cohesive minutes glow ahead — true atmosphere, patient pacing, and heart from opening to fade.
+VISUAL:     Start frame: Rear aisle inside Velvet Screening Room (Interior) over plush crimson rows. Action: 0-3s amber and teal glow dances softly across velvet; 3-7s slow dolly advances through sparkling projector dust; 7-10s luminous frame fills obsidian stillness. Ends on: Premiere presence.
+SOUND:      Warm projector hum, sustained cello warmth, soft piano shimmer.
 
 ---
-SCENE 21: STREAMING ASSEMBLY WITH PYTHON & PYAV  [03:20 - 03:30]  (10 sec)
+SCENE 26: AVOID RANDOM CLIPS  [04:10 - 04:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Code Studio (Interior)
-ON-SCREEN:  STREAMING PYAV MUX
-DELIVERY:   Sharp Python implementation insight defining PyAV clearly.
-NARRATION:  To assemble thirty scenes without running out of memory, we stream frames into MP4 using PyAV — Python bindings for FFmpeg.
-VISUAL:     Start frame: Dark Mode Code Studio (Interior) displaying an 18pt Python `assemble_film_stream` loop. Action: 0-3s syntax highlight marks `av.open(output_path, "w")`; 3-7s glowing arrow traces packet-by-packet frame encoding without loading every frame into RAM; 7-10s compact memory gauge stays flat and green. Ends on: Low-memory streaming encoder.
-SOUND:      Crisp typing clicks and steady subtle streaming pulse.
+ASSETS:     Director's Rainy Study (Interior), Open Linen Director's Notebook
+ON-SCREEN:  SKIP RANDOM CLIPS
+DELIVERY:   Honest mentor candor steering storytellers past trap one.
+NARRATION:  Before rolling camera, avoid two traps. First, never abandon your beat sheet for shiny random clips — spectacle without story vanishes quickly.
+VISUAL:     Start frame: Angled Director's Rainy Study (Interior) with the notebook cast in cool shadow. Action: 0-3s restless cyan light darts over bare walnut; 3-7s camera returns to the open journal as amber lamp light rises; 7-10s calm golden focus settles. Ends on: Story reclaimed.
+SOUND:      Brief restless gust resolving into steady rain and piano note.
 
 ---
-SCENE 22: CLOUD STORAGE & CLOUD RUN SCALING  [03:30 - 03:40]  (10 sec)
+SCENE 27: GUARD YOUR MOOD  [04:20 - 04:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Five-Stage Lightboard Canvas (Interior), Modular Stage Block
-ON-SCREEN:  CLOUD RUN + STORAGE
-DELIVERY:   Confident cloud-architecture cadence using official product names.
-NARRATION:  In production, deploy the orchestrator on Cloud Run, persist assets in Cloud Storage, and stream real-time progress back to users.
-VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) expanding into a clean cloud topology diagram. Action: 0-3s Modular Stage Block snaps into a glowing Cloud Run container icon; 3-7s clean animated arrows connect Cloud Run to Vertex AI and Cloud Storage buckets; 7-10s subtle progress pulse streams cleanly to the client viewport. Ends on: Production Google Cloud topology.
-SOUND:      Clean container lock snap and soft ascending network ping.
+ASSETS:     Candlelit Grand Hallway (Interior), Velvet Screening Room (Interior)
+ON-SCREEN:  PROTECT YOUR MOOD
+DELIVERY:   Protective cinematographer's resolve guarding visual consistency.
+NARRATION:  Second, protect your visual mood fiercely. Mixing clashing lighting tones halfway through a movie wakes your audience straight out of the dream.
+VISUAL:     Start frame: Candlelit Grand Hallway (Interior) grazed harshly by cold pale glare on one arch. Action: 0-3s harsh glare flattens warm shadow briefly; 3-7s golden beeswax candlelight swells back restoring amber-teal depth; 7-10s match cut settles in Velvet Screening Room (Interior). Ends on: Protected palette.
+SOUND:      Subtle lamp buzz vanishing into soft wax crackle and cello.
 
 ---
-SCENE 23: HUMAN VOICEOVER & GCT AUDIO QUALITY  [03:40 - 03:50]  (10 sec)
+SCENE 28: TONIGHT'S CREATIVE CHALLENGE  [04:30 - 04:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio and Assembly Console (Interior), Illuminated Callout Ring
-ON-SCREEN:  STUDIO AUDIO QUALITY
-DELIVERY:   Practical creator best-practice advice on clean voiceover workflow.
-NARRATION:  Pro tip for publishing: prototype timing with text-to-speech, then swap in clean recorded human voiceover before your final public render.
-VISUAL:     Start frame: Audio and Assembly Console (Interior) displaying Bus 2 draft audio track. Action: 0-3s animated waveform card labeled `Draft TTS` slides cleanly upward; 3-7s crisp `Recorded Mic WAV` waveform drops into the exact same time slot; 7-10s Illuminated Callout Ring highlights clean noise-gate and compression meters. Ends on: Broadcast-ready vocal chain.
-SOUND:      Smooth audio swap click and crisp clean mic-check tap.
+ASSETS:     Director's Rainy Study (Interior), Open Linen Director's Notebook
+ON-SCREEN:  WRITE YOUR SPARK
+DELIVERY:   Encouraging spark inviting viewers to write tonight.
+NARRATION:  Your challenge tonight: write one vivid three-sentence short film spark, then name its signature light, its hero, and its music.
+VISUAL:     Start frame: Inviting close-up of Open Linen Director's Notebook in Director's Rainy Study (Interior). Action: 0-3s lens glides over untouched cream paper beside the fountain pen; 3-7s warm banker's lamp glows beside sparkling rain; 7-10s gentle push invites creation. Ends on: Ready blank page.
+SOUND:      Brass pen uncapping, cozy window rain, hopeful piano motif.
 
 ---
-SCENE 24: VERIFYING CAPTIONS FOR MUTED VIEWERS  [03:50 - 04:00]  (10 sec)
+SCENE 29: COMPANION GUIDE BELOW  [04:40 - 04:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Demo Preview Stage (Interior)
-ON-SCREEN:  EXPORT .SRT CAPTIONS
-DELIVERY:   Thoughtful developer-empathy reminder about accessibility and silent viewing.
-NARRATION:  Many developers watch technical videos muted. Export an accurate SRT subtitle file directly from your script timestamps alongside your MP4.
-VISUAL:     Start frame: Cropped Demo Preview Stage (Interior) showing a borderless technical frame. Action: 0-3s clean high-contrast subtitle strip animates smoothly along the lower third; 3-7s subtle callout arrow points to exact millisecond sync markers; 7-10s crisp `.SRT` file badge locks neatly beside `.MP4`. Ends on: Paired video and caption outputs.
-SOUND:      Soft caption pop tick and gentle confirmation chime.
+ASSETS:     Velvet Screening Room (Interior), Open Linen Director's Notebook
+ON-SCREEN:  GUIDE IN DESCRIPTION
+DELIVERY:   Generous closing pointer keeping the screen completely pure.
+NARRATION:  Explore our Season One filmmaker companion guide and example short films right in the description below at your own creative pace.
+VISUAL:     Start frame: Pure uncluttered Velvet Screening Room (Interior) in obsidian-gold glow with zero overlays. Action: 0-3s linen journal rests calmly in amber foreground light; 3-7s push reveals the glowing borderless screening canvas; 7-10s serene shimmer holds breathing room. Ends on: Clean study frame.
+SOUND:      Gentle page rustle, soft descending harmonic, low cello bed.
 
 ---
-SCENE 25: FULL END-TO-END TRACE  [04:00 - 04:10]  (10 sec)
+SCENE 30: NEXT — STORYBOARD WALL  [04:50 - 05:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Five-Stage Lightboard Canvas (Interior)
-ON-SCREEN:  END-TO-END TRACE
-DELIVERY:   Energetic synthesis tying all five stages into one memorable flow.
-NARRATION:  Put it together: Gemini plans, Imagen locks assets, audio sets timing, Veo renders conditioned motion, and PyAV streams your final cut.
-VISUAL:     Start frame: Wide crisp view of Five-Stage Lightboard Canvas (Interior). Action: 0-3s bright cyan signal races smoothly through pedestals one, two, and three; 3-7s signal passes audio timing and Veo motion on pedestal four; 7-10s final luminous pulse reaches pedestal five lighting a finished `16:9 MP4` badge. Ends on: Illuminated five-stage flow.
-SOUND:      Ascending five-note marimba-like glass sequence ending in a crisp lock.
-
----
-SCENE 26: PITFALL #1 — SKIPPING REFERENCE LOCKS  [04:10 - 04:20]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Visual Asset Inspection Desk (Interior), Illuminated Callout Ring
-ON-SCREEN:  PITFALL • NO STYLE LOCK
-DELIVERY:   Sharp cautionary takeaway — clear and actionable.
-NARRATION:  Two pitfalls to avoid. First, never jump straight from text to video. Locking style and cast references upfront saves countless retries.
-VISUAL:     Start frame: Visual Asset Inspection Desk (Interior) showing a direct text-to-video shortcut arrow pulsing amber warning. Action: 0-3s Illuminated Callout Ring marks the unstable shortcut with an `X`; 3-7s clean cyan reroute curves smoothly through Style Key and Asset Lock nodes; 7-10s green stability bar fills cleanly. Ends on: Rerouted reference-first path.
-SOUND:      Soft muted error thud followed by crisp clean reroute chime.
-
----
-SCENE 27: PITFALL #2 — IGNORING AUDIO DURATION  [04:20 - 04:30]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Audio and Assembly Console (Interior)
-ON-SCREEN:  PITFALL • AUDIO OVERFLOW
-DELIVERY:   Clear second takeaway rounding out the architecture recap.
-NARRATION:  Second, never guess clip length before hearing the script. Measuring audio first guarantees every single line lands with natural rhythm.
-VISUAL:     Start frame: Audio and Assembly Console (Interior) comparing an overflowed red track above a calibrated green track. Action: 0-3s red clip edges highlight the cut-off word; 3-7s camera glides down to the audio-first calibrated track with exact headroom; 7-10s green check badge seals the waveform. Ends on: Synchronized calibrated timeline.
-SOUND:      Brief clipped static tap transitioning into a smooth clean chime.
-
----
-SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode Code Studio (Interior), Illuminated Callout Ring
-ON-SCREEN:  TRY IT YOURSELF
-DELIVERY:   Encouraging developer challenge tone inviting hands-on action.
-NARRATION:  Here's your five-minute challenge: open the starter repo, change one premise, and generate a three-scene JSON blueprint with Gemini.
-VISUAL:     Start frame: Dark Mode Code Studio (Interior) showing a clean 18pt starter snippet with `premise = "..."` highlighted. Action: 0-3s Illuminated Callout Ring circles the editable premise string; 3-7s terminal pane below smoothly prints three valid JSON scene blocks; 7-10s crisp green `3 SCENES READY` badge animates in. Ends on: Clean hands-on starter code.
-SOUND:      Brisk keyboard tap burst and upbeat terminal success chime.
-
----
-SCENE 29: CODE REPO & GOOGLE CLOUD DOCS  [04:40 - 04:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Five-Stage Lightboard Canvas (Interior), Modular Stage Block
-ON-SCREEN:  CODE & DOCS BELOW
-DELIVERY:   Helpful, concise resource pointer — no raw URLs on screen.
-NARRATION:  Grab the complete sample architecture, schemas, and Vertex AI documentation links down in the description so you can build along.
-VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) clean and centered with zero browser URLs visible. Action: 0-3s Modular Stage Block glows softly beneath a clean downward animated arrow icon; 3-7s sleek resource icons for `Sample Code` and `Vertex AI Docs` illuminate side by side; 7-10s subtle zoom settles cleanly. Ends on: Clean resource card visual.
-SOUND:      Soft downward chime and clean subtle hover click.
-
----
-SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Five-Stage Lightboard Canvas (Interior)
-ON-SCREEN:  NEXT • JSON STORYBOARDS
-DELIVERY:   Warm, confident closing CTA building excitement for Episode Two.
-NARRATION:  In Episode Two, we'll write Gemini JSON storyboards that eliminate scene drift. Subscribe, try the demo, and tell us what you build.
-VISUAL:     Start frame: Five-Stage Lightboard Canvas (Interior) fully illuminated. Action: 0-3s glowing cyan spotlight focuses cleanly on Stage One (`JSON Storyboards`); 3-7s smooth animated arrow glides forward toward an `S1 E 02` preview badge; 7-10s minimal clean end frame holds steady with generous breathing room. Ends on: Crisp Series 1 Episode 2 teaser.
-SOUND:      Warm resolving final chord chime tapering cleanly to silence.
+ASSETS:     Studio Soundstage Floor (Interior), Vintage Brass Viewfinder
+ON-SCREEN:  NEXT: STORYBOARD WALL
+DELIVERY:   Warm filmmaker sign-off teasing Episode Two with excitement.
+NARRATION:  In Episode Two, The Storyboard Wall, we turn your spark into thirty unforgettable beats. Subscribe, and share your story below.
+VISUAL:     Start frame: Wide heroic Studio Soundstage Floor (Interior) beneath one warm golden beam. Action: 0-3s camera glides past the brass viewfinder catching amber flare; 3-7s crane lifts revealing studio haze in gold and teal; 7-10s wide frame softens toward fade. Ends on: Theatrical fade-out.
+SOUND:      Resolving solo cello and piano cadence fading into silence.

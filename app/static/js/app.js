@@ -8,7 +8,7 @@ import { apiGet, apiPost, apiUpload, clearClientAuth, setCsrfToken, setSessionRe
 import { createInfoTrigger, openSkillsLibraryModal } from "./craft_info.js?v=20261203c";
 import { clear, el } from "./dom.js?v=20261201b";
 import { closeModal, confirmDialog, openImageLightbox, openModal, showToast } from "./modals.js?v=20261202d";
-import { openSeason1CalendarModal } from "./season1_calendar.js?v=20261208d";
+import { openSeason1CalendarModal } from "./season1_calendar.js?v=20261208e";
 import { openVoiceStudioModal } from "./voice_studio.js?v=20261202b";
 
 const STAGES = [

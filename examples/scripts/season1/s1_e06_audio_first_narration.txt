@@ -1,351 +1,352 @@
 ========================================
-TITLE:          S1 E 06: SYNC NARRATION TO AI VIDEO WITHOUT AUDIO DRIFT (AUDIO-FIRST TIMING)
-PLAYBOOK:       faceless_2d_explainer (2D Illustrated & Infographic Explainer)
-LOGLINE:        Eliminate clipped sentences and awkward video pauses by flipping generative video pipelines to Audio-First timing — measuring narration WAV duration first, then sizing Veo clips and SRT captions cleanly.
-AUDIENCE:       Developers and Cloud Builders (Google Cloud Tech YouTube)
+TITLE:          S1 E 06: VOICE AND RHYTHM — LETTING THE STORYTELLER LEAD THE EDIT
+PLAYBOOK:       faceless_2d_explainer (Filmmaker Sound & Rhythm Walkthrough)
+LOGLINE:        Discover the voice-first rhythm method used by master documentary editors — letting natural spoken cadence, gentle pauses, and warm human delivery dictate the exact breath of every picture cut.
+AUDIENCE:       Filmmakers, Creative Directors & Visual Storytellers (YouTube 16:9)
 ASPECT RATIO:   16:9
 RUNTIME:        5:00 (300 seconds — 30 Scenes, 10s each)
-NARRATOR VOICE: Rasalgethi (Warm, articulate technical audio-engineer clarity; zero filler)
-GCT FORMAT:     DevByte + Demo (Educational Developer Architecture Walkthrough — Non-Advertorial)
-GCT VOICE POLICY: Draft/unlisted timing preview with Gemini voice only. Before public GCT release, record clean human voiceover (quality mic, noise gate, light compression) and upload per-scene audio in Stage 4, OR obtain advance GCT channel-manager LGTM.
-GCT THUMBNAIL:  AUDIO FIRST. ZERO CUTOFF. (Measured waveform sizing a video timeline clip — use go/cloud-video-template)
-GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube auto-captions.
-VISUAL STYLE:   Crisp dark-mode audio engineering studio and animated waveform lightboard on matte obsidian-slate, high-contrast 18pt syntax-highlighted Python panels (browser URLs cropped out), luminous cyan waveforms, amber timing calipers, and animated callout arrows moving every 3-5 seconds, zero bullet-point slides, zero watermarks.
-TEMPORAL STYLE: Tight continuous motion with visual beat shifts every three to five seconds — pulsing waveforms, highlighted modular Python lines, synchronized caliper glides, and clean cropped timeline previews with zero dead air.
-MUSIC SCORE:    Precision studio-tech groove, 114 BPM, muted electric bass, subtle warm marimba pulse, clean electronic rim ticks; transparent under voiceover and lifting gently during the two brief live demo preview beats.
+NARRATOR VOICE: Rasalgethi (Warm, unhurried documentary-narrator resonance; musical cadence; zero filler)
+GCT FORMAT:     Filmmaker Voice & Pacing Walkthrough (Educational — Non-Advertorial)
+GCT VOICE POLICY: Draft/unlisted table-read rehearsal with studio preview voice only. Before public YouTube release, record warm studio human voiceover (quality mic, clean room tone, gentle compression) and swap per-scene audio in Stage 4, OR obtain advance channel-manager LGTM.
+GCT THUMBNAIL:  VOICE LEADS THE CUT. (Vintage brushed-brass studio microphone glowing under warm tungsten light in dark velvet booth — use go/cloud-video-template)
+GCT CAPTIONS:   Export and upload verified .srt subtitle file alongside YouTube captions.
+VISUAL STYLE:   Intimate 35mm cinema photography inside a hushed vintage voiceover booth and tactile darkened editing room on deep obsidian shadows, brushed brass microphones bathed in warm golden tungsten spotlights with drifting dust motes, velvet navy acoustic curtains, smooth picture cuts breathing with spoken tempo every 3-5 seconds, zero text walls, zero computer screens, zero watermarks.
+TEMPORAL STYLE: Musical documentary editing tempo with clear visual beats every three to five seconds — spotlight breaths, gentle focus pulls, calm visual pauses, and graceful picture-to-voice cadence with zero dead air.
+MUSIC SCORE:    Intimate acoustic documentary underscore, 102 BPM, gentle warm nylon guitar, muted upright bass, delicate felt piano; bows deeply whenever the narrator speaks and lifts gently during the two wordless visual showcase beats.
 ========================================
 
-ASSET ROSTER (Single-Perspective Assets)
+ASSET ROSTER (Single-Perspective Pure-Cinema Assets)
 - PROPS:
-  * Calibrated Audio Waveform Bar — Crisp horizontal glowing cyan WAV envelope encapsulated in dark anodized glass on matte charcoal slate, isolated and unoccupied.
-  * Precision Timing Caliper — Minimal luminous amber digital timing gauge reading exact milliseconds over matte charcoal slate, isolated and unoccupied.
+  * Vintage Brass Studio Microphone — Brushed-brass classic ribbon studio microphone suspended in a matte-black shock mount beneath a warm golden spotlight beam, isolated and unoccupied.
+  * Hand-Marked Narrator Script Page — Warm cream cotton screenplay page with soft pencil breath marks resting on a dark walnut stand under amber lamp light, isolated and unoccupied.
 - SETS:
-  * Audio-First Waveform Lightboard (Interior) — Eye-level dark charcoal architectural lightboard displaying synchronized narration tracks, clip-duration brackets, and SRT subtitle markers, unoccupied.
-  * Dark Mode Audio Code Editor (Interior) — Eye-level high-contrast dark-mode code editor displaying 18pt Python WAV measurement, Cloud Text-to-Speech, and Veo clip-sizing code with all browser URLs cropped out, unoccupied.
-  * Cropped Timeline Sync Stage (Interior) — Eye-level borderless 16:9 editing timeline comparison viewport showing clipped video-first narration versus calibrated audio-first timing with zero browser chrome, unoccupied.
+  * Velvet Voiceover Booth (Interior) — Eye-level darkened Hollywood sound booth draped in deep midnight-navy velvet acoustic curtains and mahogany wood slats lit by one warm overhead tungsten spotlight, unoccupied.
+  * Acoustic Walnut Soundstage (Interior) — Eye-level serene wooden ADR recording room featuring a dark walnut music stand, warm amber reading lamp, and dark studio glass fading into deep obsidian shadow, unoccupied.
+  * Quiet Harbor Pier at Dusk (Exterior) — Eye-level serene misty wooden pier overlooking calm silver-blue twilight water reflecting distant golden harbor lanterns, unoccupied.
+  * Darkened Screening Room Wall (Interior) — Eye-level hushed independent cinema room displaying crisp borderless widescreen film imagery glowing warmly amid deep velvet darkness, unoccupied.
 
 ---
-SCENE 1: HOOK — FIX CLIPPED NARRATION WITH AUDIO-FIRST TIMING  [00:00 - 00:10]  (10 sec)
+SCENE 1: HOOK — LET THE STORYTELLER LEAD THE CUT  [00:00 - 00:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior), Calibrated Audio Waveform Bar, Precision Timing Caliper
-ON-SCREEN:  AUDIO-FIRST VIDEO SYNC
-DELIVERY:   Immediate outcome hook right at second zero; crisp and engaging.
-NARRATION:  In this video, we'll eliminate clipped AI narration by measuring voice duration first before sizing every Veo video clip.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) with Calibrated Audio Waveform Bar pulsing left. Action: 0-3s Precision Timing Caliper slides across measuring `8.42 seconds`; 3-7s glowing cyan arrow snaps a `10.0s` Veo clip container cleanly around the wave; 7-10s green `ZERO CLIPPING` seal illuminates. Ends on: Audio-sized video container.
-SOUND:      Crisp caliper slide, soft digital lock chime, clean studio tone.
+ASSETS:     Velvet Voiceover Booth (Interior), Vintage Brass Studio Microphone
+ON-SCREEN:  VOICE LEADS THE CUT
+DELIVERY:   Warm documentary stillness; crisp opening hook.
+NARRATION:  One clipped syllable breaks a movie's spell. Today, we let the narrator's natural breath lead every cut.
+VISUAL:     Start frame: Velvet Voiceover Booth lit warm over Vintage Brass Studio Microphone. Action: 0-3s slow push catches dust motes on brass; 3-7s focus shifts to navy velvet drapes; 7-10s tungsten glow crowns the mesh. Ends on: Waiting mic in gold.
+SOUND:      Hushed velvet air and one warm piano note.
 
 ---
-SCENE 2: WHY VIDEO-FIRST PIPELINES ALWAYS DRIFT  [00:10 - 00:20]  (10 sec)
+SCENE 2: THE TRAP OF EDITING PICTURE FIRST  [00:10 - 00:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Timeline Sync Stage (Interior)
-ON-SCREEN:  THE VIDEO-FIRST BUG
-DELIVERY:   Direct diagnostic clarity showing the failure every builder runs into.
-NARRATION:  Render an eight-second video clip first, then record an eleven-second sentence, and your last three words crash straight into the next scene.
-VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) showing an `8.0s` video block on top and an `11.2s` red waveform overflowing right. Action: 0-3s amber warning circle flashes over the final three cut-off words colliding with Scene 2; 3-7s red clipping bar spikes sharply; 7-10s timeline highlights the ugly mid-word cutoff. Ends on: Clear diagnosis of audio collision.
-SOUND:      Abrupt clipped vocal blip and soft muted alert tone.
+ASSETS:     Darkened Screening Room Wall (Interior), Hand-Marked Narrator Script Page
+ON-SCREEN:  WHEN PICTURES RUSH VOICE
+DELIVERY:   Candid filmmaker insight with wry tension.
+NARRATION:  Edit pictures first, and your narrator must sprint to keep pace — or stall in awkward, frozen silence.
+VISUAL:     Start frame: Darkened Screening Room Wall glowing in shadow. Action: 0-3s restless shots snap early mid-turn; 3-7s focus drops to cramped Hand-Marked Narrator Script Page; 7-10s frame freezes on empty wall. Ends on: Awkward stillness of rushed cut.
+SOUND:      Abrupt splice click into hollow room silence.
 
 ---
-SCENE 3: FINISHED RESULT DEMO INTRO  [00:20 - 00:30]  (10 sec)
+SCENE 3: SEEING VOICE-LED CINEMA FIRST  [00:20 - 00:30]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Cropped Timeline Sync Stage (Interior), Calibrated Audio Waveform Bar
-ON-SCREEN:  FINISHED RESULT FIRST
-DELIVERY:   Confident demo-first reveal introducing tight zero-drift pacing.
-NARRATION:  Look at the finished timeline first: thirty scenes across five minutes, zero cut-off syllables, zero awkward dead air, and exact captions.
-VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) cleanly cropped with zero URL bar. Action: 0-3s clean glass wipe swaps the broken track for Calibrated Audio Waveform Bar neatly nested inside every clip; 3-7s glowing green padding cushions show exact `0.8s` breathing room; 7-10s lower subtitle strip tracks word-for-word cleanly. Ends on: Synchronized five-minute timeline.
-SOUND:      Smooth swipe whoosh and calm precision tick cascade.
+ASSETS:     Darkened Screening Room Wall (Interior)
+ON-SCREEN:  BREATH BEFORE PICTURE
+DELIVERY:   Calm, assured reveal inviting viewers to feel pace.
+NARRATION:  Watch voice-led cinema first: every widescreen shot opens gently, breathes with each line, and releases cleanly.
+VISUAL:     Start frame: Darkened Screening Room Wall in deep shadow. Action: 0-3s twilight frames bloom borderless across the wall; 3-7s golden lantern ripples glide in widescreen; 7-10s slow dissolve opens calm dusk water. Ends on: Poised glowing cinema frame.
+SOUND:      Warm nylon-guitar harmonic rising in hushed air.
 
 ---
-SCENE 4: LIVE AUDIO-FIRST SYNC DEMO  [00:30 - 00:40]  (10 sec)
+SCENE 4: QUIET HARBOR — A WORDLESS RHYTHM STUDY  [00:30 - 00:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Timeline Sync Stage (Interior), Audio-First Waveform Lightboard (Interior)
-ON-SCREEN:  DEMO • 5:00 EXACT SYNC
-VISUAL:     Start frame: Borderless playback on Cropped Timeline Sync Stage (Interior). Action: 0-3s playhead glides seamlessly across Scene 1, Scene 2, and Scene 3 cuts with calibrated waveforms landing squarely inside each bracket; 3-7s green sync delta gauge stays locked at `0.00s drift`; 7-10s view glides cleanly onto Audio-First Waveform Lightboard (Interior). Ends on: Zero-drift timeline verification.
-SOUND:      Crisp rhythmic playhead sweeps finishing on a clean harmonic chime.
+ASSETS:     Quiet Harbor Pier at Dusk (Exterior), Darkened Screening Room Wall (Interior)
+ON-SCREEN:  FEEL THE CADENCE
+VISUAL:     Start frame: Quiet Harbor Pier at Dusk in misty twilight. Action: 0-3s unhurried glide drifts over planks as amber lantern light ripples; 3-7s serene dissolve shifts angle softly, breathing like a spoken phrase; 7-10s evening water settles onto Darkened Screening Room Wall. Ends on: Voice-paced dusk horizon.
+SOUND:      Warm nylon guitar, upright bass, felt piano, harbor water.
 
 ---
-SCENE 5: STACK & WHY AUDIO QUALITY IS NON-NEGOTIABLE  [00:40 - 00:50]  (10 sec)
+SCENE 5: THE VOICE-FIRST FILMMAKING CRAFT  [00:40 - 00:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Velvet Voiceover Booth (Interior), Vintage Brass Studio Microphone, Hand-Marked Narrator Script Page
+ON-SCREEN:  VOICE SETS THE TEMPO
+DELIVERY:   Grounded craft guidance with quiet authority.
+NARRATION:  Master documentary editors flip the order: time the spoken track first, then choose how long each Veo shot lives.
+VISUAL:     Start frame: Velvet Voiceover Booth under one golden beam. Action: 0-3s arc frames Vintage Brass Studio Microphone left; 3-7s focus glides to amber-lit Hand-Marked Narrator Script Page; 7-10s light widens over mahogany slats. Ends on: Voice tools poised as heartbeat.
+SOUND:      Soft booth air, cotton page brush, upright bass.
+
+---
+SCENE 6: WRITING FOR THE EAR, NOT THE PAGE  [00:50 - 01:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Acoustic Walnut Soundstage (Interior), Hand-Marked Narrator Script Page
+ON-SCREEN:  WRITE FOR THE EAR
+DELIVERY:   Warm editorial wisdom celebrating spoken music.
+NARRATION:  Writing for the ear obeys different laws than print: short phrases, vivid verbs, and natural rhythm lead effortlessly.
+VISUAL:     Start frame: Acoustic Walnut Soundstage in walnut shadow. Action: 0-3s amber lamp pools over Hand-Marked Narrator Script Page; 3-7s macro glides past airy short lines and clean margins; 7-10s shallow focus melts into gold bokeh. Ends on: Crisp prose on cotton.
+SOUND:      Quiet pencil whisper over muted nylon-guitar chords.
+
+---
+SCENE 7: TRIMMING ADJECTIVES FOR CLEAR MOTION  [01:00 - 01:10]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior)
-ON-SCREEN:  AUDIO COMES FIRST
-DELIVERY:   Clear technical rationale citing viewer expectations directly.
-NARRATION:  Viewers forgive modest visuals, never bad audio. We'll pair Cloud Text-to-Speech for rapid drafts with clean human voiceover slots and Veo.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing two clean audio inputs feeding one timing engine. Action: 0-3s glowing cyan icon highlights `Cloud Text-to-Speech (Drafts & Timing)`; 3-7s warm amber badge highlights `Studio Mic WAV (Public Release)`; 7-10s unified timing arrow connects straight into `Veo Clip Sizing`. Ends on: Clean hybrid audio workflow.
-SOUND:      Two distinct crisp studio clicks merging into a steady tone.
+ASSETS:     Hand-Marked Narrator Script Page, Acoustic Walnut Soundstage (Interior)
+ON-SCREEN:  SHARP VERBS BREATHE
+DELIVERY:   Crisp story-editor coaching with clean emphasis.
+NARRATION:  Trim bloated adjectives that clog the tongue. One vivid verb carries stronger motion than three stacked descriptors.
+VISUAL:     Start frame: Hand-Marked Narrator Script Page lit amber in Acoustic Walnut Soundstage. Action: 0-3s overhead push reveals neat penciled cuts; 3-7s lamp spotlights spare active verbs alone; 7-10s tilt frames rich walnut grain. Ends on: Lean lines ready for breath.
+SOUND:      Gentle pencil stroke and crisp felt-piano accent.
 
 ---
-SCENE 6: THE FOUR-STEP AUDIO-FIRST LOOP  [00:50 - 01:00]  (10 sec)
+SCENE 8: CARVING THE HALF-SECOND BREATH  [01:10 - 01:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior), Precision Timing Caliper
-ON-SCREEN:  MEASURE → CLAMP → RENDER
-DELIVERY:   Simple four-step mental model easy to remember and implement.
-NARRATION:  Our four-step architecture is simple: capture or synthesize voice WAVs, measure exact milliseconds, clamp clip budgets, then render Veo frames.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) revealing four clean glowing nodes (zero bullet lists). Action: 0-3s cyan pulse activates `1. Voice WAV`; 3-7s Precision Timing Caliper glides over `2. Measure ms` and `3. Clamp Clip`; 7-10s bright arrow lights `4. Render Veo`. Ends on: Clean linear four-step diagram.
-SOUND:      Four brisk ascending studio chimes in crisp sequence.
+ASSETS:     Velvet Voiceover Booth (Interior), Vintage Brass Studio Microphone
+ON-SCREEN:  THE HALF-SECOND PAUSE
+DELIVERY:   Unhurried; pause softly right after "pause."
+NARRATION:  Give pivotal ideas a half-second pause. That brief silence lets viewers actually feel what just landed.
+VISUAL:     Start frame: Close portrait of Vintage Brass Studio Microphone inside Velvet Voiceover Booth. Action: 0-3s golden beam gleams on shock mount; 3-7s dust motes hover in hushed amber air; 7-10s focus breathes over brushed brass. Ends on: Poised stillness in gold.
+SOUND:      Quiet natural breath settling into velvet silence.
 
 ---
-SCENE 7: STEP 1 — MEASURING REAL WAV DURATION IN PYTHON  [01:00 - 01:10]  (10 sec)
+SCENE 9: LETTING PICTURES SPEAK UNSAID WORDS  [01:20 - 01:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior), Precision Timing Caliper
-ON-SCREEN:  STEP 1 • MEASURE WAV
-DELIVERY:   Hands-on Python walkthrough showing exact sample-accurate math.
-NARRATION:  Step one: never estimate timing from word counts alone. Read exact WAV duration directly from audio frames divided by sample rate.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt Python `measure_wav_seconds` helper using the standard `wave` module. Action: 0-3s cyan highlight illuminates `frames = wf.getnframes()`; 3-7s amber highlight marks `return frames / float(wf.getframerate())`; 7-10s Precision Timing Caliper confirms `8.420s` exact output. Ends on: Sample-accurate timing function.
-SOUND:      Crisp keystroke tap and exact digital measurement ping.
+ASSETS:     Darkened Screening Room Wall (Interior), Quiet Harbor Pier at Dusk (Exterior)
+ON-SCREEN:  TRUST THE IMAGE
+DELIVERY:   Generous restraint; calm storytelling authority.
+NARRATION:  Never narrate what the lens already shows. Let pictures carry the scenery while your voice reveals deeper meaning.
+VISUAL:     Start frame: Darkened Screening Room Wall displaying Quiet Harbor Pier at Dusk. Action: 0-3s twilight mist curls past wooden pilings; 3-7s silver ripples reflect distant golden lanterns untouched; 7-10s lens eases into velvet dark. Ends on: Quiet cinema speaking alone.
+SOUND:      Distant gentle water lap beneath muted upright bass.
 
 ---
-SCENE 8: PROTOTYPING FAST WITH CLOUD TEXT-TO-SPEECH  [01:10 - 01:20]  (10 sec)
+SCENE 10: SHAPING SHORT MUSICAL PHRASES  [01:30 - 01:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Acoustic Walnut Soundstage (Interior), Hand-Marked Narrator Script Page
+ON-SCREEN:  THREE-BEAT PHRASING
+DELIVERY:   Lyrical cadence modeling a gentle spoken arc.
+NARRATION:  Break long sentences into musical phrases. Let each thought rise gently, turn on one image, and land cleanly.
+VISUAL:     Start frame: Acoustic Walnut Soundstage under amber lamp glow. Action: 0-3s glide tracks Hand-Marked Narrator Script Page on walnut stand; 3-7s penciled phrasing arcs glow under three lines; 7-10s light grazes dark studio glass. Ends on: Balanced three-beat cream page.
+SOUND:      Three ascending nylon-guitar plucks resolving softly.
+
+---
+SCENE 11: MARKING BREATHS BEFORE RECORDING  [01:40 - 01:50]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior)
-ON-SCREEN:  DRAFT TIMING WITH TTS
-DELIVERY:   Practical developer iteration speed tip using official product names.
-NARRATION:  While iterating on a script, synthesize quick draft takes with Cloud Text-to-Speech so you can test pacing before recording final studio audio.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt Cloud Text-to-Speech synthesis call. Action: 0-3s teal highlight marks `audio_encoding=AudioEncoding.LINEAR16`; 3-7s amber highlight marks `sample_rate_hertz=24000`; 7-10s draft WAV file `scene_01_draft.wav` animates cleanly into the preview slot. Ends on: Fast draft waveform generation.
-SOUND:      Quick keystroke tap and brisk clean audio render chime.
+ASSETS:     Hand-Marked Narrator Script Page, Velvet Voiceover Booth (Interior)
+ON-SCREEN:  MAP EVERY BREATH
+DELIVERY:   Tactile studio ritual shared warmly.
+NARRATION:  Pencil breath marks onto your page before recording — just like a cellist marking rests in sheet music.
+VISUAL:     Start frame: Hand-Marked Narrator Script Page in Velvet Voiceover Booth under gold light. Action: 0-3s macro catches diagonal graphite breath marks; 3-7s tilt lifts toward navy velvet curtains; 7-10s amber beam pools across page. Ends on: Glowing breath map.
+SOUND:      Soft graphite on cotton and warm bass hum.
 
 ---
-SCENE 9: SEPARATING SCRIPT TEXT FROM DELIVERY CUES  [01:20 - 01:30]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior), Calibrated Audio Waveform Bar
-ON-SCREEN:  CLEAN SPOKEN TEXT
-DELIVERY:   Clean engineering detail preventing models from reading stage directions aloud.
-NARRATION:  Keep vocal delivery notes in a separate metadata field, never inside spoken text — otherwise a synthesizer reads stage notes straight aloud.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) displaying an 18pt `SceneAudioSpec` dataclass. Action: 0-3s red strike removes `[enthusiastic tone]` from `spoken_text`; 3-7s glowing arrow moves it cleanly into `delivery_style`; 7-10s Calibrated Audio Waveform Bar renders pure clean speech. Ends on: Separated delivery metadata.
-SOUND:      Soft reject beep followed by crisp clean snap chime.
-
----
-SCENE 10: STEP 2 — THE CLIP-SIZING FORMULA  [01:30 - 01:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior), Precision Timing Caliper
-ON-SCREEN:  CLIP = WAV + 0.8s
-DELIVERY:   Clear mathematical formula visualized cleanly without dense slides.
-NARRATION:  Step two: add zero-point-eight seconds of natural breathing room to your WAV duration, then round up to Veo's supported clip duration.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) centering Calibrated Audio Waveform Bar (`7.6s`). Action: 0-3s amber cushion bars expand `0.4s` lead-in and `0.4s` tail-out; 3-7s Precision Timing Caliper sums `8.4s` and snaps cleanly up to a `10s` Veo bracket; 7-10s green `HEADROOM OK` check illuminates. Ends on: Calibrated clip-length calculation.
-SOUND:      Two soft cushion ticks and a solid bracket snap.
-
----
-SCENE 11: AUTO-TIGHTENING OVERFLOWING LINES WITH GEMINI  [01:40 - 01:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior)
-ON-SCREEN:  AUTO-TIGHTEN OVERRUNS
-DELIVERY:   Practical automation loop solving long lines before rendering pixels.
-NARRATION:  What if a measured WAV exceeds your ten-second scene ceiling? Call Gemini automatically to trim three filler words and re-measure immediately.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt `enforce_scene_budget` Python function. Action: 0-3s amber highlight catches `if wav_sec > 9.2:`; 3-7s cyan arrow invokes `gemini_tighten(scene.narration, target_words=17)`; 7-10s updated WAV drops cleanly from `11.1s` to `8.3s`. Ends on: Self-tightening narration budget.
-SOUND:      Quick alert ping, crisp snip click, warm pass chime.
-
----
-SCENE 12: INTERMEDIATE RECAP — TIMING LOCKED  [01:50 - 02:00]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior), Calibrated Audio Waveform Bar
-ON-SCREEN:  CHECKPOINT • EXACT TIMING
-DELIVERY:   Crisp halfway checkpoint keeping rhythm tight with zero dead air.
-NARRATION:  Checkpoint: every narration WAV is measured in milliseconds and fits inside its clip budget. Next, let's upgrade audio to broadcast quality.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing green checkmarks across `Measure WAV` and `Clamp Clip`. Action: 0-3s bright cyan timing lock seals the left pipeline half; 3-7s glowing amber arrow points right toward `Studio Mic & DSP Chain`; 7-10s camera glides smoothly forward. Ends on: Ready for studio audio craft.
-SOUND:      Double confirmation chime and swift forward slide whoosh.
-
----
-SCENE 13: SWAPPING IN RECORDED HUMAN VOICEOVER  [02:00 - 02:10]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Cropped Timeline Sync Stage (Interior), Calibrated Audio Waveform Bar
-ON-SCREEN:  HUMAN VOICEOVER SWAP
-DELIVERY:   Clear GCT-aligned production step bridging draft TTS to human recording.
-NARRATION:  For public developer channel videos, replace draft text-to-speech by uploading clean recorded human voiceover WAVs right into each scene's locked slot.
-VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) showing a borderless scene audio panel with zero URL chrome. Action: 0-3s draft waveform labeled `Draft TTS (8.4s)` highlights softly; 3-7s rich recorded human `studio_mic_take.wav` drops cleanly into slot two; 7-10s pipeline re-measures duration automatically and turns green. Ends on: Seamless human audio override.
-SOUND:      Crisp file-drop click and warm studio mic tap.
-
----
-SCENE 14: CLEAN MIC CHAIN — NOISE GATE & COMPRESSION  [02:10 - 02:20]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior)
-ON-SCREEN:  NOISE GATE + COMPRESSOR
-DELIVERY:   Approachable plain-English definitions of noise gate and compression.
-NARRATION:  Clean up room hum in two simple steps: a noise gate silences quiet gaps, and light compression evens out loud and soft words.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing faint gray room hiss between spoken peaks. Action: 0-3s glowing cyan threshold line activates `Noise Gate`, turning noisy pauses flat silent black; 3-7s amber `3:1 Compressor` gently lowers spiky peaks while lifting quiet syllables; 7-10s smooth even vocal waveform glows green. Ends on: Polished broadcast voice chain.
-SOUND:      Faint hiss vanishing instantly into pure clean studio silence.
-
----
-SCENE 15: EDITING OUT UMS, PAUSES, AND DEAD AIR  [02:20 - 02:30]  (10 sec)
+SCENE 12: MID-ACT CHECKPOINT — FEELING THE PULSE  [01:50 - 02:00]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior)
-ON-SCREEN:  TRIM DEAD AIR IN CODE
-DELIVERY:   Practical Python audio-hygiene pattern removing awkward silence automatically.
-NARRATION:  Trim leading and trailing silence automatically in Python using a simple decibel threshold — keeping pacing tight with zero accidental dead air.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) displaying an 18pt `trim_silence(wav_array, threshold_db=-42)` helper. Action: 0-3s amber highlight marks `active_idx = np.where(db > threshold_db)[0]`; 3-7s animated trim bars snip `1.4s` of empty air off both ends of a waveform; 7-10s crisp tightened clip snaps forward cleanly. Ends on: Tight automated silence trimmer.
-SOUND:      Crisp audio scissor snip and tight rhythmic click.
+ASSETS:     Velvet Voiceover Booth (Interior), Vintage Brass Studio Microphone, Hand-Marked Narrator Script Page
+ON-SCREEN:  READ IT ALOUD FIRST
+DELIVERY:   Warm mid-act pause inviting filmmakers in.
+NARRATION:  Pause here and read your scene aloud in a quiet room. Wherever your breath rests is where the cut belongs.
+VISUAL:     Start frame: Wide frame of Velvet Voiceover Booth in obsidian shadow. Action: 0-3s dolly centers Vintage Brass Studio Microphone beside Hand-Marked Narrator Script Page; 3-7s gold spotlight halos drifting motes; 7-10s mahogany slats frame calm. Ends on: Booth poised for voice.
+SOUND:      Warm resolving felt-piano chord in hushed room.
 
 ---
-SCENE 16: VALIDATING UPLOADED AUDIO SAFELY  [02:30 - 02:40]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior)
-ON-SCREEN:  VERIFY AUDIO UPLOADS
-DELIVERY:   Responsible cloud-security practice for studio upload endpoints.
-NARRATION:  When accepting custom voiceover uploads, verify audio magic bytes, enforce a duration ceiling, and transcode safely into standardized 48-kilohertz WAV.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt `validate_and_normalize_audio` function. Action: 0-3s cyan shield illuminates `RIFF/WAVE` and `ID3/MP3` magic-byte check; 3-7s amber highlight enforces `pcm_s16le, 48000Hz, stereo`; 7-10s random UUID filename saves safely to Cloud Storage. Ends on: Hardened studio audio ingest.
-SOUND:      Clean shield lock chime and steady sample-rate snap.
-
----
-SCENE 17: DRIVING VEO CLIP DURATION FROM MEASURED AUDIO  [02:40 - 02:50]  (10 sec)
+SCENE 13: TABLE READ REHEARSAL WITH A DRAFT VOICE  [02:00 - 02:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior), Precision Timing Caliper
-ON-SCREEN:  AUDIO → VEO DURATION
-DELIVERY:   Clean wiring step connecting measured voice duration to video rendering.
-NARRATION:  Now pass that measured duration straight into your Veo render job so visual motion unfolds across the exact seconds your voice speaks.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) highlighting an 18pt Vertex AI Veo request payload. Action: 0-3s Precision Timing Caliper feeds `duration_seconds=scene.computed_clip_sec` cleanly into the parameter; 3-7s glowing arrow links the vocal waveform directly beneath the Veo progress rail; 7-10s green `SYNCED RENDER` badge illuminates. Ends on: Audio-driven Veo request.
-SOUND:      Crisp keystroke tap and smooth aligned render trigger chime.
+ASSETS:     Darkened Screening Room Wall (Interior), Hand-Marked Narrator Script Page
+ON-SCREEN:  PRIVATE TABLE READ
+DELIVERY:   Practical studio workflow with steady momentum.
+NARRATION:  Rehearse pacing quickly on private unlisted cuts with a studio preview voice. Hearing rough flow catches rushing immediately.
+VISUAL:     Start frame: Darkened Screening Room Wall projecting a quiet workprint. Action: 0-3s twilight cuts transition gently across the wall; 3-7s focus pulls onto Hand-Marked Narrator Script Page foreground; 7-10s focus returns to smooth image. Ends on: Workprint auditioning rhythm.
+SOUND:      Quiet room air, page turn, steady guitar pulse.
 
 ---
-SCENE 18: MID-BUILD LIVE AUDIO-TO-VIDEO CHECKPOINT  [02:50 - 03:00]  (10 sec)
+SCENE 14: WHY HUMAN DELIVERY OWNS PREMIERE NIGHT  [02:10 - 02:20]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Acoustic Walnut Soundstage (Interior), Vintage Brass Studio Microphone
+ON-SCREEN:  HUMAN WARMTH WINS
+DELIVERY:   Sincere resonance celebrating human vocal craft.
+NARRATION:  Save preview voices for table reads only. On premiere night, step to a studio microphone and deliver human soul.
+VISUAL:     Start frame: Acoustic Walnut Soundstage glowing in amber light. Action: 0-3s slow push honors Vintage Brass Studio Microphone by walnut stand; 3-7s warm lamp skims brass and dark glass; 7-10s golden rim parts brass from obsidian. Ends on: Reverent premiere mic portrait.
+SOUND:      Warm nylon-guitar melody blooming into quiet poise.
+
+---
+SCENE 15: CAPTURING VELVET ROOM TONE  [02:20 - 02:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Velvet Voiceover Booth (Interior), Vintage Brass Studio Microphone
+ON-SCREEN:  CLEAN QUIET ROOM TONE
+DELIVERY:   Attentive advice rooted in warm acoustics.
+NARRATION:  Warm voiceover starts with clean room tone. Heavy velvet drapes soften echoes so every whispered turn feels close.
+VISUAL:     Start frame: Velvet Voiceover Booth angled along navy velvet curtains. Action: 0-3s lateral glide traces deep draped folds; 3-7s lens passes mahogany slats toward Vintage Brass Studio Microphone; 7-10s warm overhead light crowns the mount. Ends on: Hushed velvet recording room.
+SOUND:      Deep velvet room quiet and one piano tone.
+
+---
+SCENE 16: GENTLE WARMTH AND EVEN PRESENCE  [02:30 - 02:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Acoustic Walnut Soundstage (Interior), Vintage Brass Studio Microphone
+ON-SCREEN:  EVEN WARM PRESENCE
+DELIVERY:   Smooth and reassuring; effortless vocal comfort.
+NARRATION:  Pair a quality mic with quiet air and gentle compression so soft whispers and bold moments stay effortlessly comfortable.
+VISUAL:     Start frame: Acoustic Walnut Soundstage under balanced amber lamp. Action: 0-3s steady push centers Vintage Brass Studio Microphone; 3-7s golden light washes walnut panels without glare; 7-10s soft obsidian shadows deepen behind glass. Ends on: Even golden vocal warmth.
+SOUND:      Smooth upright bass under gentle guitar harmonics.
+
+---
+SCENE 17: SWAPPING THE PREMIERE VOICE INTO EACH SCENE  [02:40 - 02:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Velvet Voiceover Booth (Interior), Darkened Screening Room Wall (Interior)
+ON-SCREEN:  THE PREMIERE SWAP
+DELIVERY:   Quiet satisfaction as rehearsal turns cinematic.
+NARRATION:  Once pacing feels musical, lift out the rehearsal voice and lay your warm human performance cleanly into every scene.
+VISUAL:     Start frame: Velvet Voiceover Booth glowing under tungsten light. Action: 0-3s beam brightens gently over mahogany slats; 3-7s dissolve carries amber warmth onto Darkened Screening Room Wall; 7-10s dusk frames glow richer in velvet dark. Ends on: Cut alive with human voice.
+SOUND:      Silky acoustic swell settling into screening silence.
+
+---
+SCENE 18: AMBER LIGHT AND SILENCE — A BOOTH STUDY  [02:50 - 03:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: music_action
-ASSETS:     Cropped Timeline Sync Stage (Interior), Audio-First Waveform Lightboard (Interior)
-ON-SCREEN:  DEMO • VOICE + VEO LOCK
-VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) playing three back-to-back scenes with crisp broadcast voice waveforms locked under borderless 16:9 visuals. Action: 0-3s glowing beat indicators confirm every spoken sentence finishes `0.6s` before each cut; 3-7s view pulls smoothly onto Audio-First Waveform Lightboard (Interior); 7-10s green `ZERO OVERFLOW • 30/30` seal lights cleanly. Ends on: Tight synchronized playback.
-SOUND:      Crisp seamless edit ticks resolving into a bright studio chord.
+ASSETS:     Velvet Voiceover Booth (Interior), Vintage Brass Studio Microphone, Hand-Marked Narrator Script Page
+ON-SCREEN:  THE QUIET INSTRUMENT
+VISUAL:     Start frame: Intimate macro inside Velvet Voiceover Booth in deep obsidian. Action: 0-3s warm golden tungsten glides across brushed brass of Vintage Brass Studio Microphone; 3-7s drifting dust motes dance in hushed amber air by navy curtains; 7-10s downward tilt reveals breath marks on Hand-Marked Narrator Script Page. Ends on: Lyrical golden stillness.
+SOUND:      Felt-piano arpeggio weaving with warm guitar and bass.
 
 ---
-SCENE 19: NORMALIZING LOUDNESS ACROSS ALL 30 SCENES  [03:00 - 03:10]  (10 sec)
+SCENE 19: GIVING EVERY SHOT A GENTLE VISUAL INHALE  [03:00 - 03:10]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior)
-ON-SCREEN:  TARGET -14 LUFS
-DELIVERY:   Clear explanation of loudness normalization using simple everyday terms.
-NARRATION:  Normalize every scene's voice track to minus-fourteen LUFS — YouTube's loudness standard — so viewers never reach for their volume knob mid-video.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing uneven tall and short volume bars across Scenes 1 to 10. Action: 0-3s glowing cyan target line marks `-14 LUFS`; 3-7s animated gain sliders pull loud spikes down and lift quiet scenes up cleanly onto the line; 7-10s uniform green loudness bar glows steadily. Ends on: Broadcast-consistent loudness.
-SOUND:      Smooth subtle fader glides locking onto one steady clean tone.
+ASSETS:     Quiet Harbor Pier at Dusk (Exterior), Darkened Screening Room Wall (Interior)
+ON-SCREEN:  THE VISUAL INHALE
+DELIVERY:   Spacious and gentle; pause softly before opening.
+NARRATION:  Give every shot a brief visual inhale before speech opens. Letting the eye settle first makes narration effortless.
+VISUAL:     Start frame: Quiet Harbor Pier at Dusk in misty calm. Action: 0-3s dusk breeze ripples golden lantern reflections silently; 3-7s camera drifts down weathered timber planks; 7-10s twilight frame settles onto Darkened Screening Room Wall. Ends on: Calm visual arrival before voice.
+SOUND:      Soft dusk breeze opening into warm guitar chord.
 
 ---
-SCENE 20: PREVENTING DRIFT WITH CUMULATIVE TIMESTAMPS  [03:10 - 03:20]  (10 sec)
+SCENE 20: SIZING PICTURE DURATION TO SPOKEN BREATH  [03:10 - 03:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior)
-ON-SCREEN:  SAMPLE-EXACT TIMELINE
-DELIVERY:   Subtle audio-engineering bug fix that saves five-minute exports from sync drift.
-NARRATION:  Watch out for rounding errors over thirty clips. Track cumulative duration in integer audio samples rather than rounded seconds to eliminate drift.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) highlighting an 18pt `cumulative_samples` accumulator. Action: 0-3s amber callout flags `float` rounding drifting `+0.45s` by minute five; 3-7s cyan highlight switches cleanly to `total_samples += len(scene_pcm)`; 7-10s drift indicator drops to exact `0.000ms`. Ends on: Sample-accurate five-minute sync.
-SOUND:      Crisp clock-crystal ticks locking into exact phase.
+ASSETS:     Velvet Voiceover Booth (Interior), Hand-Marked Narrator Script Page, Darkened Screening Room Wall (Interior)
+ON-SCREEN:  MATCH SHOT TO BREATH
+DELIVERY:   Decisive directorial poise on the core principle.
+NARRATION:  Let your spoken take decide how long each Veo shot lives. Picture stretches gracefully to honor voice, never backward.
+VISUAL:     Start frame: Hand-Marked Narrator Script Page lit amber in Velvet Voiceover Booth. Action: 0-3s push traces one sentence to its breath mark; 3-7s dissolve opens wide twilight glide on Darkened Screening Room Wall; 7-10s motion lands cleanly. Ends on: Picture sized to breath.
+SOUND:      Steady upright-bass stride with warm piano chime.
 
 ---
-SCENE 21: GENERATING ACCURATE .SRT CAPTIONS AUTOMATICALLY  [03:20 - 03:30]  (10 sec)
+SCENE 21: HOLDING THE BEAT AFTER A BIG REVEAL  [03:20 - 03:30]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Quiet Harbor Pier at Dusk (Exterior)
+ON-SCREEN:  HOLD THE AFTERGLOW
+DELIVERY:   Reflective and unhurried; let final words linger.
+NARRATION:  After a big reveal, hold the picture one quiet beat longer. That gentle afterglow lets emotion sink deep.
+VISUAL:     Start frame: Wide shot of Quiet Harbor Pier at Dusk beneath indigo sky. Action: 0-3s forward drift passes mist-kissed wooden posts; 3-7s golden lanterns stretch across still water; 7-10s lens rests quietly as dusk glow lingers. Ends on: Peaceful afterglow over water.
+SOUND:      Sustained felt-piano chord fading into dusk air.
+
+---
+SCENE 22: CRAFTING CAPTIONS THAT BREATHE WITH SPEECH  [03:30 - 03:40]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Darkened Screening Room Wall (Interior)
+ON-SCREEN:  CAPTIONS WITH CADENCE
+DELIVERY:   Thoughtful clarity honoring silent-mode viewers.
+NARRATION:  Pair your voice with clean readable captions broken at natural pauses so quiet viewers feel every rhythmic turn.
+VISUAL:     Start frame: Darkened Screening Room Wall glowing with twilight harbor cinema. Action: 0-3s minimal subtitle phrase fades gently along bottom edge; 3-7s second clean phrase enters on a natural pause; 7-10s text clears cleanly. Ends on: Subtitles mirroring spoken cadence.
+SOUND:      Hushed cinema air with muted acoustic-guitar pulse.
+
+---
+SCENE 23: THE FOUR-BEAT VOICE-FIRST CADENCE  [03:40 - 03:50]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Acoustic Walnut Soundstage (Interior), Hand-Marked Narrator Script Page, Vintage Brass Studio Microphone
+ON-SCREEN:  INHALE • SPEAK • ECHO • CUT
+DELIVERY:   Crisp rhythmic synthesis uniting four movements.
+NARRATION:  Every scene follows four graceful beats: visual inhale, unhurried phrase, quiet emotional echo, and clean transition forward.
+VISUAL:     Start frame: Acoustic Walnut Soundstage in amber and obsidian contrast. Action: 0-3s arc sweeps past Hand-Marked Narrator Script Page; 3-7s lens glides by Vintage Brass Studio Microphone catching gold light; 7-10s frame opens to quiet glass. Ends on: Four-beat rhythm unified.
+SOUND:      Four warm acoustic notes locking into harmony.
+
+---
+SCENE 24: BEFORE — WHEN PICTURE OUTRUNS THE STORYTELLER  [03:50 - 04:00]  (10 sec)
+CONTINUITY: establish
+AUDIO MODE: narration
+ASSETS:     Darkened Screening Room Wall (Interior)
+ON-SCREEN:  RUSHED PICTURE-FIRST EDIT
+DELIVERY:   Slightly brisk, evoking impatient editing tension.
+NARRATION:  Hear how uneasy a film grows when restless cuts outrun the storyteller — ideas collide before viewers can breathe.
+VISUAL:     Start frame: Darkened Screening Room Wall flickering with rushed cuts. Action: 0-3s harbor lantern shot snaps away too soon; 3-7s choppy angles jump without visual rest; 7-10s restless rhythm stalls awkwardly mid-turn. Ends on: Tense contrast of picture-first strain.
+SOUND:      Hurried acoustic pluck halting in uneasy stillness.
+
+---
+SCENE 25: AFTER — HEARING THE WHOLE FILM RELAX AND SING  [04:00 - 04:10]  (10 sec)
 CONTINUITY: cut_anchor
 AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior), Calibrated Audio Waveform Bar
-ON-SCREEN:  AUTO-GENERATE .SRT
-DELIVERY:   High-value accessibility payoff for silent technical viewers.
-NARRATION:  Because you already know exact start and end milliseconds for every scene WAV, write an accurate YouTube SRT subtitle file automatically.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) showing an 18pt `write_srt_captions(scenes)` loop. Action: 0-3s cyan highlight maps `start_ms` and `end_ms` into `00:01:20,000 --> 00:01:28,420`; 3-7s Calibrated Audio Waveform Bar streams crisp technical terms like `Vertex AI` and `PyAV` cleanly into caption cards; 7-10s green `SUBTITLES.SRT` badge snaps on. Ends on: Accurate technical captions.
-SOUND:      Brisk caption-line ticks finishing with a clean chime.
+ASSETS:     Darkened Screening Room Wall (Interior), Quiet Harbor Pier at Dusk (Exterior)
+ON-SCREEN:  SERENE VOICE-LED CINEMA
+DELIVERY:   Warm exhale of relief; luminous poise.
+NARRATION:  Now let voice guide those same images. Instantly, tension melts, transitions glide smoothly, and the whole film sings.
+VISUAL:     Start frame: Darkened Screening Room Wall softening into amber dusk. Action: 0-3s Quiet Harbor Pier at Dusk unfolds in silky motion; 3-7s golden reflections shimmer across unhurried dissolves; 7-10s widescreen glow breathes calmly. Ends on: Effortless voice-led cinema singing.
+SOUND:      Blooming nylon-guitar chord with deep upright bass.
 
 ---
-SCENE 22: WHY MANUAL .SRT BEATS AUTO-CAPTIONS FOR CODE  [03:30 - 03:40]  (10 sec)
+SCENE 26: PITFALL ONE — OVERCROWDING A TEN-SECOND SHOT  [04:10 - 04:20]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Cropped Timeline Sync Stage (Interior)
-ON-SCREEN:  EXACT PRODUCT SPELLING
-DELIVERY:   Relatable developer pain point showing why verified captions matter.
-NARRATION:  Auto-captions frequently mangle cloud terms like PyAV, Veo, or Imagen. Uploading your script-derived SRT guarantees clean technical spelling for muted viewers.
-VISUAL:     Start frame: Cropped Timeline Sync Stage (Interior) showing a lower-third subtitle card with zero browser chrome. Action: 0-3s amber squiggle highlights mangled auto-caption text `"pie a v"` and `"veal"`; 3-7s crisp swipe replaces it with verified `"PyAV"` and `"Veo on Vertex AI"`; 7-10s green `100% ACCURATE` seal lights. Ends on: Crisp readable technical subtitles.
-SOUND:      Soft error squiggle blip turning into a crisp clean chime.
+ASSETS:     Acoustic Walnut Soundstage (Interior), Hand-Marked Narrator Script Page
+ON-SCREEN:  PITFALL • TOO MANY WORDS
+DELIVERY:   Gentle cautionary wisdom from a veteran director.
+NARRATION:  Skip two common traps. First, stuffing too many words into ten seconds forces speed and steals every shot's grace.
+VISUAL:     Start frame: Close view of Hand-Marked Narrator Script Page in Acoustic Walnut Soundstage. Action: 0-3s crowded lines sit cramped in shadow; 3-7s amber light reveals a pared page with open margins; 7-10s three spare lines glow calmly. Ends on: Restraint rescuing the beat.
+SOUND:      Brief paper rustle yielding to calm felt piano.
 
 ---
-SCENE 23: HANDLING SILENT VISUAL DEMO BEATS  [03:40 - 03:50]  (10 sec)
+SCENE 27: PITFALL TWO — FEARING WORDLESS SILENCE  [04:20 - 04:30]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior)
-ON-SCREEN:  KINETIC DEMO BEATS
-DELIVERY:   Practical pacing nuance balancing narration with visual showcases.
-NARRATION:  For brief visual demo reveals with no narration, pass an explicit clip duration instead of a WAV — keeping tight visual movement every three seconds.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) inspecting Scene 4 (`audio_mode="music_action"`). Action: 0-3s cyan bypass arrow routes around WAV measurement straight to `duration=10.0s`; 3-7s three crisp kinetic motion markers (`0s`, `3s`, `7s`) pulse across the clip; 7-10s zero dead-air gauge stays solid green. Ends on: Clean non-narrated beat handling.
-SOUND:      Three crisp kinetic rhythm ticks and smooth soft chord.
+ASSETS:     Velvet Voiceover Booth (Interior), Quiet Harbor Pier at Dusk (Exterior)
+ON-SCREEN:  PITFALL • FEARING SILENCE
+DELIVERY:   Quiet confidence honoring wordless visual beats.
+NARRATION:  Second, never fear silence. When a stunning frame can breathe for ten quiet seconds with music alone, let it.
+VISUAL:     Start frame: Velvet Voiceover Booth softening beneath its golden beam. Action: 0-3s tungsten dims gently over navy velvet drapes; 3-7s serene dissolve opens Quiet Harbor Pier at Dusk glowing warmly; 7-10s calm twilight horizon holds. Ends on: Confident wordless twilight beauty.
+SOUND:      Hushed booth fade blooming into guitar and dusk.
 
 ---
-SCENE 24: STORING VOICE STEMS IN CLOUD STORAGE  [03:50 - 04:00]  (10 sec)
+SCENE 28: CREATIVE MINI-CHALLENGE — TIME THREE SPOKEN BEATS  [04:30 - 04:40]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior)
-ON-SCREEN:  CACHE VOICE STEMS
-DELIVERY:   Clean cloud-architecture pattern making re-edits nearly instantaneous.
-NARRATION:  Cache every normalized scene WAV in Cloud Storage keyed by script text hash. Editing Scene Twelve only re-renders Scene Twelve — never all thirty.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) displaying an 18pt content-addressed Cloud Storage cache lookup. Action: 0-3s cyan highlight computes `sha256(narration + voice_id)`; 3-7s twenty-nine scene blocks flash green `CACHE HIT`, while only Scene 12 updates; 7-10s total rebuild timer finishes in two seconds. Ends on: Fast incremental audio rebuilds.
-SOUND:      Rapid cache-hit chime sweep ending on one clean update click.
+ASSETS:     Acoustic Walnut Soundstage (Interior), Hand-Marked Narrator Script Page
+ON-SCREEN:  YOUR THREE-BEAT EXERCISE
+DELIVERY:   Warm invitation sparking tonight's creative practice.
+NARRATION:  Try this tonight: write a three-sentence opening for your short film, read it slowly with a stopwatch, and time three visual beats.
+VISUAL:     Start frame: Acoustic Walnut Soundstage glowing beneath amber lamp. Action: 0-3s fresh Hand-Marked Narrator Script Page settles onto walnut stand; 3-7s golden light shows three lines beside breath timings; 7-10s push honors clean cotton margin. Ends on: Inviting filmmaker exercise.
+SOUND:      Warm felt-piano figure and subtle stopwatch tick.
 
 ---
-SCENE 25: COMPLETE AUDIO-FIRST PIPELINE RECAP  [04:00 - 04:10]  (10 sec)
+SCENE 29: STUDYING VOICE-PACED FILMS IN ACTION  [04:40 - 04:50]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior), Calibrated Audio Waveform Bar
-ON-SCREEN:  END-TO-END AUDIO FLOW
-DELIVERY:   Crisp wrap-up uniting every step of the audio-first workflow.
-NARRATION:  Put it together: measure exact WAV samples, tighten overruns, swap in clean recorded voiceover, normalize to minus-fourteen LUFS, and export SRT captions.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing five connected glowing studio nodes. Action: 0-3s bright cyan signal races through `Measure WAV` and `Auto-Tighten`; 3-7s signal sweeps `Mic Swap + Gate` and `-14 LUFS`; 7-10s final pulse illuminates `Veo + SRT` glowing solid green. Ends on: Complete verified audio pipeline.
-SOUND:      Five crisp ascending glass tones locking cleanly into harmony.
+ASSETS:     Darkened Screening Room Wall (Interior)
+ON-SCREEN:  WATCH EXAMPLES BELOW
+DELIVERY:   Collegial pointer with warm restraint.
+NARRATION:  Hear voice-led rhythm in action inside Habits and Trip to Puerto Rico, both linked right below in the description.
+VISUAL:     Start frame: Darkened Screening Room Wall pure in velvet darkness with zero clutter. Action: 0-3s borderless glow evokes calm morning light of Habits; 3-7s golden dissolve drifts to sunlit coastal stone of Trip to Puerto Rico; 7-10s room settles warmly. Ends on: Poised film showcase.
+SOUND:      Warm acoustic phrase closing on sunlit guitar harmonic.
 
 ---
-SCENE 26: PITFALL #1 — ESTIMATING BY WORD COUNT  [04:10 - 04:20]  (10 sec)
+SCENE 30: NEXT EPISODE — ORIGINAL SCORE AND SOUNDSCAPES  [04:50 - 05:00]  (10 sec)
 CONTINUITY: establish
 AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior), Precision Timing Caliper
-ON-SCREEN:  PITFALL • GUESSING TIME
-DELIVERY:   Sharp memorable recap for mistake number one.
-NARRATION:  Two audio pitfalls to skip. First, never guess clip length from character count — technical acronyms take longer to pronounce than short words.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) comparing `"API"` (`0.9s`) against `"the"` (`0.2s`). Action: 0-3s red error ring flags a naive word-count formula underestimating duration; 3-7s Precision Timing Caliper measures actual WAV frames accurately; 7-10s green `MEASURED TRUTH` badge seals the clip. Ends on: Sample-measured timing win.
-SOUND:      Soft error tick followed by exact caliper lock chime.
-
----
-SCENE 27: PITFALL #2 — SKIPPING ROOM NOISE CLEANUP  [04:20 - 04:30]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior)
-ON-SCREEN:  PITFALL • ROOM HUM
-DELIVERY:   Second clear takeaway reinforcing studio audio discipline.
-NARRATION:  Second, never mix raw untreated room audio straight into final renders. One lightweight noise gate and compressor pass instantly doubles perceived quality.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) showing noisy laptop fan hum pulsing amber underneath speech. Action: 0-3s clean DSP filter sweeps across the track; 3-7s noisy floor drops silent while vocal peaks shine crisp cyan; 7-10s green `STUDIO CLEAN` seal locks. Ends on: Clean broadcast vocal waveform.
-SOUND:      Brief laptop hum snapping instantly into crisp studio quiet.
-
----
-SCENE 28: TRY IT YOURSELF MINI-CHALLENGE  [04:30 - 04:40]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Dark Mode Audio Code Editor (Interior)
-ON-SCREEN:  TRY IT YOURSELF
-DELIVERY:   Encouraging five-minute hands-on developer exercise.
-NARRATION:  Try it yourself: record or synthesize a fifteen-word explanation, measure its WAV duration in Python, and emit the exact clip length plus SRT line.
-VISUAL:     Start frame: Dark Mode Audio Code Editor (Interior) highlighting `python audio_first_check.py sample.wav` in 18pt font. Action: 0-3s terminal prints `wav_duration: 6.84s -> clip_target: 8.0s`; 3-7s matching `.SRT` timestamp block prints cleanly underneath; 7-10s bright green `SYNC VERIFIED` badge lights up. Ends on: Working developer mini-challenge.
-SOUND:      Brisk Enter-key tap and upbeat terminal verification chime.
-
----
-SCENE 29: CODE & GOOGLE CLOUD DOCS IN DESCRIPTION  [04:40 - 04:50]  (10 sec)
-CONTINUITY: establish
-AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior), Calibrated Audio Waveform Bar
-ON-SCREEN:  CODE & DOCS BELOW
-DELIVERY:   Clear resource pointer with zero browser URLs on screen.
-NARRATION:  Grab the Python WAV timing helper, SRT exporter, and Cloud Text-to-Speech documentation linked right below in the video description.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) clean and unobstructed with zero URLs visible. Action: 0-3s Calibrated Audio Waveform Bar centers beside a clean downward animated arrow; 3-7s sleek icons for `Timing Script` and `Cloud TTS Docs` glow evenly; 7-10s subtle zoom settles cleanly. Ends on: Minimal clean resource pointer.
-SOUND:      Soft downward digital chime and crisp hover click.
-
----
-SCENE 30: SUBSCRIBE & NEXT EPISODE CTA  [04:50 - 05:00]  (10 sec)
-CONTINUITY: cut_anchor
-AUDIO MODE: narration
-ASSETS:     Audio-First Waveform Lightboard (Interior)
-ON-SCREEN:  NEXT • 3-BUS AUDIO MIX
-DELIVERY:   Warm energetic closing CTA teeing up Episode Seven cleanly.
-NARRATION:  Next episode, we'll mix voice, scene effects, and continuous Lyria music cleanly in Python using three audio buses. Subscribe and build along.
-VISUAL:     Start frame: Audio-First Waveform Lightboard (Interior) illuminated cleanly. Action: 0-3s glowing cyan arrow glides from `S1 E 06` tile to `S1 E 07 • 3-Bus Sound & Lyria`; 3-7s three glowing stereo audio stem bars animate beside the Episode Seven card; 7-10s minimal clean end frame holds steady. Ends on: Crisp Episode Seven teaser.
-SOUND:      Warm resolving electronic-marimba chord fading cleanly to silence.
+ASSETS:     Velvet Voiceover Booth (Interior), Vintage Brass Studio Microphone
+ON-SCREEN:  NEXT • FILM SCORE & SOUND
+DELIVERY:   Gracious closing wrap teasing Episode Seven.
+NARRATION:  Next episode, we layer original film score and lush cinema soundscapes around your voice. Subscribe, and craft along with us.
+VISUAL:     Start frame: Velvet Voiceover Booth in navy velvet and obsidian shadow. Action: 0-3s pull-back widens around Vintage Brass Studio Microphone in tungsten glow; 3-7s golden dust motes drift past mahogany slats; 7-10s frame dims gently. Ends on: Luminous brass fading to dark velvet.
+SOUND:      Resolving nylon-guitar, upright-bass, and felt-piano chord fading out.
