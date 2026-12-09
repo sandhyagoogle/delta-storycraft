@@ -830,6 +830,7 @@ def _invalidate_stale_final_cut(project_id: str) -> None:
         updates: dict[str, Any] = {
             "final_video_media_id": None,
             "final_srt_media_id": None,
+            "stitch_report_json": "{}",
         }
         if project.get("status") == "assembled":
             updates["status"] = "scenes"

@@ -199,7 +199,12 @@ async def trigger_assemble_film(
 
     async def _run(job_id: str):
         loop = asyncio.get_running_loop()
-        u = db.update_job(job_id, progress_pct=12, message=f"Stitching {len(scenes)} scenes + 3-bus audio mix (dialogue, narrator, Lyria music)...")
+        stitch_label = (
+            "AI Smart Stitch + 3-bus audio mix"
+            if (body.smart_stitch and body.smart_stitch_use_ai)
+            else ("Smart Stitch DSP + 3-bus audio mix" if body.smart_stitch else "3-bus audio mix")
+        )
+        u = db.update_job(job_id, progress_pct=12, message=f"Stitching {len(scenes)} scenes ({stitch_label})...")
         if u:
             await job_manager.publish(project_id, "job_update", u)
 
@@ -222,6 +227,8 @@ async def trigger_assemble_film(
             music_duck_db=body.music_duck_db,
             crossfade_sec=body.crossfade_sec,
             include_subtitles=body.include_subtitles,
+            smart_stitch=body.smart_stitch,
+            smart_stitch_use_ai=body.smart_stitch_use_ai,
             progress_cb=_on_progress,
         )
 
@@ -229,7 +236,11 @@ async def trigger_assemble_film(
         project_id=project_id,
         job_type="assemble_film",
         target_id=project_id,
-        initial_message="Assembling final MP4 film, 3-bus mix & subtitles...",
+        initial_message=(
+            "Running AI Smart Stitch & mastering 3-bus final MP4..."
+            if body.smart_stitch
+            else "Assembling final MP4 film, 3-bus mix & subtitles..."
+        ),
         coro_factory=_run,
     )
     return {"job": job}
@@ -243,6 +254,7 @@ async def export_project_audio_stems(
     music_gain_db: float = Query(default=0.0, ge=-24.0, le=6.0),
     music_duck_db: float = Query(default=-17.0, ge=-32.0, le=0.0),
     crossfade_sec: float = Query(default=0.25, ge=0.0, le=1.0),
+    smart_stitch: bool = Query(default=True),
     session: SessionRecord = Depends(require_authenticated_session),
 ):
     """Download time-aligned 48 kHz WAV audio stems (.zip) for Premiere / DaVinci Resolve / CapCut."""
@@ -257,6 +269,7 @@ async def export_project_audio_stems(
             music_gain_db=music_gain_db,
             music_duck_db=music_duck_db,
             crossfade_sec=crossfade_sec,
+            smart_stitch=smart_stitch,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

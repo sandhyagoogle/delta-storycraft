@@ -55,6 +55,7 @@ class Database:
                     final_video_media_id TEXT,
                     final_srt_media_id TEXT,
                     continuity_report_json TEXT NOT NULL DEFAULT '{}',
+                    stitch_report_json TEXT NOT NULL DEFAULT '{}',
                     source_script TEXT NOT NULL DEFAULT '',
                     script_filename TEXT NOT NULL DEFAULT '',
                     owner_email TEXT NOT NULL DEFAULT '',
@@ -217,6 +218,8 @@ class Database:
                 conn.execute("ALTER TABLE projects ADD COLUMN script_filename TEXT NOT NULL DEFAULT ''")
             if "continuity_report_json" not in existing_cols:
                 conn.execute("ALTER TABLE projects ADD COLUMN continuity_report_json TEXT NOT NULL DEFAULT '{}'")
+            if "stitch_report_json" not in existing_cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN stitch_report_json TEXT NOT NULL DEFAULT '{}'")
             if "owner_email" not in existing_cols:
                 conn.execute("ALTER TABLE projects ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''")
             if "is_example" not in existing_cols:
@@ -468,6 +471,7 @@ class Database:
             "final_video_media_id",
             "final_srt_media_id",
             "continuity_report_json",
+            "stitch_report_json",
             "source_script",
             "script_filename",
             "owner_email",
@@ -498,6 +502,7 @@ class Database:
         d["style_guide"] = json.loads(d.pop("style_guide_json", "{}") or "{}")
         d["style_config"] = json.loads(d.pop("style_config_json", "{}") or "{}")
         d["continuity_report"] = json.loads(d.pop("continuity_report_json", "{}") or "{}")
+        d["stitch_report"] = json.loads(d.pop("stitch_report_json", "{}") or "{}")
         d["owner_email"] = (d.get("owner_email") or "").strip().lower()
         d["is_example"] = bool(d.get("is_example", 0))
         return d

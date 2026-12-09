@@ -5,6 +5,7 @@ from __future__ import annotations
 import array
 import gc
 import io
+import json
 import logging
 import math
 import os
@@ -24,6 +25,20 @@ from app.services.prompt_compiler import (
     extract_character_dialogue_lines,
     resolve_scene_audio_mode,
     strip_vocal_markup_tags,
+)
+from app.services.smart_stitch import (
+    ShotSignalProfile,
+    SmartStitchShotEdit,
+    _synthesize_pingpong_bed,
+    analyze_shot_signal,
+    extract_room_tone_donor_stereo,
+    mix_j_cut_prelap_into_timeline,
+    mix_l_cut_postlap_into_incoming,
+    overlap_append_stereo_bus_equal_power,
+    patch_dead_audio_head_stereo,
+    patch_dead_audio_tail_stereo,
+    plan_smart_stitch_edl,
+    stitch_report_matches_scenes,
 )
 from app.services.storage import get_media_storage
 
@@ -61,13 +76,22 @@ def _format_srt_ts(seconds: float) -> str:
     return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
 
 
-def build_srt_text(scenes: list[dict[str, Any]], crossfade_sec: float = 0.0) -> str:
-    """Build standard .srt subtitle file synced to scene durations (skipping pure music/ambient scenes)."""
+def build_srt_text(
+    scenes: list[dict[str, Any]],
+    crossfade_sec: float = 0.0,
+    scene_timings: Optional[list[tuple[float, float]]] = None,
+) -> str:
+    """Build standard .srt subtitle file synced to actual assembled scene timings (skipping pure music/ambient scenes)."""
     lines: list[str] = []
     cursor = 0.0
     cue_idx = 1
+    use_explicit = bool(scene_timings and len(scene_timings) == len(scenes))
     for i, sc in enumerate(scenes):
-        dur = float(sc.get("duration_sec") or 8)
+        if use_explicit and scene_timings is not None:
+            start_t, dur = scene_timings[i]
+        else:
+            dur = float(sc.get("duration_sec") or 8)
+            start_t = cursor
         eff_mode = resolve_scene_audio_mode(sc)
         text = ""
         if eff_mode == "narration":
@@ -76,7 +100,6 @@ def build_srt_text(scenes: list[dict[str, Any]], crossfade_sec: float = 0.0) -> 
             dial_lines = extract_character_dialogue_lines(sc.get("action_prompt") or "")
             if dial_lines:
                 text = strip_vocal_markup_tags(" ".join(dial_lines))
-        start_t = cursor
         end_t = max(start_t + 0.5, start_t + dur - 0.15)
         if text:
             lines.append(str(cue_idx))
@@ -84,8 +107,9 @@ def build_srt_text(scenes: list[dict[str, Any]], crossfade_sec: float = 0.0) -> 
             lines.append(text)
             lines.append("")
             cue_idx += 1
-        step = dur - (crossfade_sec if i < len(scenes) - 1 else 0.0)
-        cursor += max(0.5, step)
+        if not use_explicit:
+            step = dur - (crossfade_sec if i < len(scenes) - 1 else 0.0)
+            cursor += max(0.5, step)
     return "\n".join(lines).strip() + "\n"
 
 
@@ -1254,8 +1278,10 @@ def _iter_resampled_clip_frames(
     *,
     extra_hold_frames: int = 0,
     src_len: Optional[int] = None,
+    trim_in_frames: int = 0,
+    trim_out_frames: int = 0,
 ) -> Iterator[Image.Image]:
-    """Stream-decode and resample video frames one-by-one (~1 frame in RAM instead of entire clip)."""
+    """Stream-decode, resample, and optionally head/tail-trim video frames one-by-one (~1 frame in RAM)."""
     if target_count <= 0:
         return
     total_src = src_len if (src_len is not None and src_len > 0) else _count_video_frames(mp4_path)
@@ -1263,7 +1289,10 @@ def _iter_resampled_clip_frames(
         return
 
     hold = max(0, int(extra_hold_frames))
-    total_out = target_count + hold
+    total_virtual = target_count + hold
+    start_out = max(0, min(total_virtual - 1, int(trim_in_frames)))
+    end_out = max(start_out + 1, total_virtual - max(0, int(trim_out_frames)))
+    expected_out = end_out - start_out
 
     if total_src == target_count:
         repeats = [1] * total_src
@@ -1277,29 +1306,37 @@ def _iter_resampled_clip_frames(
     repeats[-1] += hold
 
     emitted = 0
+    v_cursor = 0
     last_img: Optional[Image.Image] = None
     with av.open(str(mp4_path)) as container:
         if not container.streams.video:
             return
         for src_idx, frame in enumerate(container.decode(video=0)):
-            if src_idx >= total_src:
+            if src_idx >= total_src or v_cursor >= end_out:
                 break
             rep = repeats[src_idx]
-            if rep <= 0 and last_img is not None:
+            seg_start = v_cursor
+            seg_end = v_cursor + rep
+            v_cursor = seg_end
+            if rep <= 0:
+                continue
+            ov_start = max(seg_start, start_out)
+            ov_end = min(seg_end, end_out)
+            if ov_end <= ov_start:
                 continue
             img = frame.to_image().convert("RGB")
             if img.size != (out_w, out_h):
                 img = img.resize((out_w, out_h), Image.Resampling.BILINEAR)
             last_img = img
-            for _ in range(rep):
+            for _ in range(ov_end - ov_start):
                 yield img
                 emitted += 1
-                if emitted >= total_out:
+                if emitted >= expected_out:
                     return
 
     # Guarantee exact frame count if decoded frame count was slightly below demuxed packet count
     if last_img is not None:
-        while emitted < total_out:
+        while emitted < expected_out:
             yield last_img
             emitted += 1
 
@@ -1384,6 +1421,402 @@ def _sum_three_stereo_buses_master(
     return out_l, out_r
 
 
+def _slice_stereo_rms(stereo: StereoSamples) -> float:
+    """Compute fast RMS amplitude of a stereo sample pair."""
+    left, right = stereo
+    n = min(len(left), len(right))
+    if n <= 0:
+        return 0.0
+    sq = 0.0
+    cnt = 0
+    for i in range(0, n, 4):
+        lv = left[i]
+        rv = right[i]
+        sq += 0.5 * (lv * lv + rv * rv)
+        cnt += 1
+    return math.sqrt(sq / cnt) if cnt > 0 else 0.0
+
+
+def _scale_stereo(stereo: StereoSamples, gain: float) -> tuple[array.array, array.array]:
+    left, right = stereo
+    n = min(len(left), len(right))
+    if n <= 0:
+        return _empty_f32(), _empty_f32()
+    if abs(gain - 1.0) < 1e-4:
+        return array.array("f", left[:n]), array.array("f", right[:n])
+    return (
+        array.array("f", (left[i] * gain for i in range(n))),
+        array.array("f", (right[i] * gain for i in range(n))),
+    )
+
+
+def _extract_scene_j_cut_prelap(
+    raw_amb: StereoSamples,
+    amb_kept: StereoSamples,
+    *,
+    trim_in_samples: int,
+    j_len: int,
+    gain: float,
+) -> Optional[tuple[array.array, array.array]]:
+    """Build a lip-sync-safe J-cut pre-roll stereo handle (real trimmed head handle, or room-tone pre-lap)."""
+    if j_len < 640:
+        return None
+    raw_l, raw_r = raw_amb
+    n_raw = min(len(raw_l), len(raw_r))
+    # Prefer real audio handle right before `trim_in_samples` when audible & not loud foreground speech
+    if trim_in_samples >= j_len and n_raw >= trim_in_samples:
+        h_l = array.array("f", raw_l[trim_in_samples - j_len : trim_in_samples])
+        h_r = array.array("f", raw_r[trim_in_samples - j_len : trim_in_samples])
+        h_rms = _slice_stereo_rms((h_l, h_r))
+        if 0.0025 <= h_rms <= 0.14:
+            return _scale_stereo((h_l, h_r), gain)
+
+    # Otherwise borrow clean room-tone ambience from the incoming shot so frame-0 lip-sync stays 100% locked
+    donor = extract_room_tone_donor_stereo(amb_kept[0], amb_kept[1], sample_rate=AUDIO_SAMPLE_RATE)
+    if donor is None:
+        return None
+    bed = _synthesize_pingpong_bed(donor, j_len)
+    return _scale_stereo(bed, gain * 0.85)
+
+
+def _extract_scene_l_cut_postlap(
+    raw_amb: StereoSamples,
+    amb_kept: StereoSamples,
+    *,
+    trim_out_end_sample: int,
+    l_len: int,
+    gain: float,
+) -> Optional[tuple[array.array, array.array]]:
+    """Build a lip-sync-safe L-cut post-roll stereo handle (real trimmed tail handle, or room-tone tail)."""
+    if l_len < 640:
+        return None
+    raw_l, raw_r = raw_amb
+    n_raw = min(len(raw_l), len(raw_r))
+    if n_raw >= trim_out_end_sample + l_len:
+        h_l = array.array("f", raw_l[trim_out_end_sample : trim_out_end_sample + l_len])
+        h_r = array.array("f", raw_r[trim_out_end_sample : trim_out_end_sample + l_len])
+        h_rms = _slice_stereo_rms((h_l, h_r))
+        if 0.0025 <= h_rms <= 0.14:
+            return _scale_stereo((h_l, h_r), gain)
+
+    donor = extract_room_tone_donor_stereo(amb_kept[0], amb_kept[1], sample_rate=AUDIO_SAMPLE_RATE)
+    if donor is None:
+        return None
+    bed = _synthesize_pingpong_bed(donor, l_len)
+    return _scale_stereo(bed, gain * 0.82)
+
+
+def _slice_raw_music_for_scene_stereo(
+    sc: dict[str, Any],
+    *,
+    eff_mode: str,
+    clip_sample_count: int,
+    film_score_stereo: StereoSamples,
+    scene_cue_stereo: StereoSamples,
+    timeline_sample_cursor: int,
+) -> tuple[StereoSamples, str]:
+    """Slice raw un-ducked True Stereo Bus 3 music for one scene (for continuous timeline-level ducking)."""
+    req_music_source = str(sc.get("music_source") or "film_score").strip().lower()
+    if eff_mode == "ambient_only" or req_music_source == "none":
+        zeros = _zeros_f32(clip_sample_count)
+        return (zeros, _clone_f32(zeros)), "none"
+
+    if req_music_source == "scene_cue" and scene_cue_stereo[0]:
+        offset_sec = sc.get("music_offset_sec")
+        start_idx = (
+            int(float(offset_sec) * AUDIO_SAMPLE_RATE)
+            if offset_sec is not None and float(offset_sec) >= 0.0
+            else 0
+        )
+        raw_l, raw_r = _slice_looped_music_stereo(scene_cue_stereo, start_idx, clip_sample_count)
+        edge = min(int(0.35 * AUDIO_SAMPLE_RATE), clip_sample_count // 4)
+        for k in range(edge):
+            a = k / float(max(1, edge))
+            raw_l[k] *= a
+            raw_r[k] *= a
+            raw_l[clip_sample_count - 1 - k] *= a
+            raw_r[clip_sample_count - 1 - k] *= a
+        return (raw_l, raw_r), "scene_cue"
+
+    if film_score_stereo[0]:
+        offset_sec = sc.get("music_offset_sec")
+        start_idx = (
+            int(float(offset_sec) * AUDIO_SAMPLE_RATE)
+            if offset_sec is not None and float(offset_sec) >= 0.0
+            else timeline_sample_cursor
+        )
+        raw_l, raw_r = _slice_looped_music_stereo(film_score_stereo, start_idx, clip_sample_count)
+        return (raw_l, raw_r), "film_score"
+
+    zeros = _zeros_f32(clip_sample_count)
+    return (zeros, _clone_f32(zeros)), "none"
+
+
+def _apply_timeline_continuous_music_ducking(
+    bus3_stereo: tuple[array.array, array.array],
+    bus1_stereo: StereoSamples,
+    bus2_stereo: StereoSamples,
+    music_spans: list[dict[str, Any]],
+) -> None:
+    """Apply ONE continuous, musical speech-gated ducking envelope across the full assembled Bus 3 timeline.
+
+    Eliminates per-shot music pumping across brief pauses between shots while letting Music + Action scenes
+    swell smoothly to foreground and ducking cleanly under Bus 2 narrator or Bus 1 dialogue.
+    """
+    b3_l, b3_r = bus3_stereo
+    total_len = min(len(b3_l), len(b3_r))
+    if total_len <= 0 or not music_spans:
+        return
+
+    block_len = AUDIO_SAMPLE_RATE // 20  # 50 ms
+    num_blocks = max(1, (total_len + block_len - 1) // block_len)
+
+    b1_l, b1_r = bus1_stereo
+    b2_l = bus2_stereo[0]
+    n_b1 = min(len(b1_l), len(b1_r))
+    n_b2 = len(b2_l)
+
+    # Map each 50 ms block to its owning scene span and detect active speech across the whole timeline
+    span_for_block: list[Optional[dict[str, Any]]] = [None] * num_blocks
+    speech_active = [False] * num_blocks
+    span_cursor = 0
+    n_spans = len(music_spans)
+
+    for b in range(num_blocks):
+        s0 = b * block_len
+        s1 = min(total_len, s0 + block_len)
+        mid = (s0 + s1) // 2
+        while span_cursor + 1 < n_spans and mid >= music_spans[span_cursor]["end"]:
+            span_cursor += 1
+        sp = music_spans[span_cursor]
+        span_for_block[b] = sp
+
+        if sp["active_music"] == "none" or sp["mode"] in ("music_action", "ambient_only"):
+            continue
+        if sp["mode"] == "narration" and sp["use_tts"]:
+            hi = min(s1, n_b2)
+            peak = 0.0
+            for j in range(s0, hi, 8):
+                v = abs(b2_l[j])
+                if v > peak:
+                    peak = v
+            if peak > 0.012:
+                speech_active[b] = True
+        elif (sp["mode"] == "narration" and sp["has_native_omni_narration"]) or sp["mode"] == "dialogue":
+            hi = min(s1, n_b1)
+            peak = 0.0
+            for j in range(s0, hi, 8):
+                vl = abs(b1_l[j])
+                vr = abs(b1_r[j])
+                v = vl if vl >= vr else vr
+                if v > peak:
+                    peak = v
+            if peak > 0.022:
+                speech_active[b] = True
+
+    # Continuous lookahead (200 ms) + hold (500 ms) across shot boundaries prevents awkward pumping in brief pauses
+    lookahead_blocks = 4
+    hold_blocks = 10
+    expanded = list(speech_active)
+    for b in range(num_blocks):
+        if speech_active[b]:
+            lo = max(0, b - lookahead_blocks)
+            hi = min(num_blocks, b + hold_blocks + 1)
+            for k in range(lo, hi):
+                expanded[k] = True
+
+    # Smooth exponential attack/release envelope across the entire assembled film
+    gains = [0.0] * num_blocks
+
+    def _target_for_block(idx: int) -> float:
+        sp = span_for_block[idx]
+        if not sp or sp["active_music"] == "none" or sp["mode"] == "ambient_only":
+            return 0.0
+        base_g = float(sp["base_music_gain"])
+        if sp["mode"] == "music_action":
+            return base_g
+        if sp["mode"] in ("narration", "dialogue"):
+            return (float(sp["duck_ratio"]) if expanded[idx] else float(sp["bed_ratio"])) * base_g
+        return float(sp["bed_ratio"]) * base_g
+
+    cur = _target_for_block(0)
+    for b in range(num_blocks):
+        target = _target_for_block(b)
+        if target < cur:
+            cur = cur + (target - cur) * 0.40
+        else:
+            cur = cur + (target - cur) * 0.14
+        gains[b] = cur
+
+    n_g = len(gains)
+    for i in range(total_len):
+        b_idx = i // block_len
+        if b_idx >= n_g - 1:
+            g = gains[-1]
+        else:
+            frac = (i - b_idx * block_len) / float(block_len)
+            g = gains[b_idx] * (1.0 - frac) + gains[b_idx + 1] * frac
+        b3_l[i] *= g
+        b3_r[i] *= g
+
+
+def _inspect_scene_audio_flags(
+    sc: dict[str, Any],
+    has_ambient: bool,
+) -> tuple[bool, bool, str]:
+    """Return `(has_native_omni_narration, has_native_char_dialogue, eff_mode_pre)` for a rendered scene."""
+    compiled_p = str(sc.get("compiled_prompt") or "")
+    is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
+    has_native_omni_narration = (
+        not is_mock_clip
+        and has_ambient
+        and "Off-screen narrator voiceover overlay" in compiled_p
+    )
+    has_native_char_dialogue = (
+        not is_mock_clip
+        and has_ambient
+        and "Character voice references:" in compiled_p
+    )
+    eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
+    return has_native_omni_narration, has_native_char_dialogue, eff_mode_pre
+
+
+def _plan_project_smart_stitch(
+    project: dict[str, Any],
+    scenes: list[dict[str, Any]],
+    storage: Any,
+    *,
+    crossfade_sec: float,
+    use_ai: bool,
+    reuse_saved_report: bool = False,
+    emit_progress: Optional[Callable[[int, str], None]] = None,
+) -> tuple[dict[str, SmartStitchShotEdit], dict[str, ShotSignalProfile], bool, str, str]:
+    """Run Phase 1 Smart Stitch signal profiling + optional Gemini multimodal EDL planning.
+
+    Returns `(edits_by_scene_id, profiles_by_scene_id, ai_used, engine_label, summary_text)`.
+    """
+    saved_report = project.get("stitch_report")
+    if reuse_saved_report and stitch_report_matches_scenes(saved_report, scenes):
+        saved_edits: dict[str, SmartStitchShotEdit] = {}
+        for item in saved_report.get("edits") or []:
+            sid = str(item.get("scene_id") or "")
+            if not sid:
+                continue
+            saved_edits[sid] = SmartStitchShotEdit(
+                scene_index=int(item.get("scene_index") or 1),
+                trim_in_sec=float(item.get("trim_in_sec") or 0.0),
+                trim_out_sec=float(item.get("trim_out_sec") or 0.0),
+                transition_to_next=str(item.get("transition_to_next") or "j_cut"),  # type: ignore[arg-type]
+                audio_overlap_sec=float(item.get("audio_overlap_sec") or 0.0),
+                fill_tail_room_tone=bool(item.get("fill_tail_room_tone", True)),
+                rationale=str(item.get("rationale") or ""),
+            )
+        return (
+            saved_edits,
+            {},
+            bool(saved_report.get("ai_used")),
+            str(saved_report.get("engine") or "Saved Smart Stitch EDL"),
+            str(saved_report.get("summary") or ""),
+        )
+
+    profiles: list[ShotSignalProfile] = []
+    profiled_scenes: list[dict[str, Any]] = []
+    extract_media = bool(use_ai and len(scenes) >= 2)
+    total = max(1, len(scenes))
+
+    for idx, sc in enumerate(scenes):
+        v_media = db.get_media_file(sc["video_media_id"])
+        if not v_media or not storage.exists(v_media["stored_filename"]):
+            continue
+        if emit_progress:
+            emit_progress(
+                13 + int((idx / float(total)) * 7),
+                f"Smart Stitch: analyzing audio & motion on Scene {idx + 1}/{len(scenes)}...",
+            )
+        dur_sec = int(sc.get("duration_sec") or 8)
+        base_target_frames = max(TARGET_FPS, dur_sec * TARGET_FPS)
+        with storage.local_copy(v_media["stored_filename"]) as v_path:
+            src_frame_count = _count_video_frames(v_path)
+            if src_frame_count <= 0:
+                continue
+            amb_stereo = _decode_audio_stereo_float(v_path, AUDIO_SAMPLE_RATE)
+            has_amb = bool(amb_stereo[0])
+            has_omni_narr, has_char_dial, eff_mode = _inspect_scene_audio_flags(sc, has_amb)
+
+            tts: FloatSamples = _empty_f32()
+            if eff_mode == "narration" and not has_omni_narr and sc.get("tts_media_id"):
+                t_media = db.get_media_file(sc["tts_media_id"])
+                if t_media and storage.exists(t_media["stored_filename"]):
+                    with storage.local_copy(t_media["stored_filename"]) as t_path:
+                        tts = _calibrate_loudness_mono(_read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE))
+
+            tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
+            clip_samples = int(round((base_target_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+            extra_hold = 0
+            if tts:
+                needed = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
+                if needed > clip_samples:
+                    extra_hold = min(
+                        int(4.5 * TARGET_FPS),
+                        math.ceil(((needed - clip_samples) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
+                    )
+            total_virtual_frames = base_target_frames + extra_hold
+
+            prof = analyze_shot_signal(
+                sc,
+                mp4_path=v_path,
+                ambient_stereo=amb_stereo,
+                tts_mono=tts,
+                tts_offset_samples=tts_offset,
+                target_frame_count=total_virtual_frames,
+                src_frame_count=src_frame_count,
+                eff_mode=eff_mode,
+                has_native_omni_narration=has_omni_narr,
+                has_native_char_dialogue=has_char_dial,
+                extract_boundary_media=extract_media,
+            )
+            profiles.append(prof)
+            profiled_scenes.append(sc)
+            # Release decoded clip audio promptly before profiling the next shot
+            amb_stereo = (_empty_f32(), _empty_f32())
+            tts = _empty_f32()
+
+    if not profiles:
+        return {}, {}, False, "Signal + Motion DSP", ""
+
+    if emit_progress:
+        emit_progress(
+            21,
+            "AI Smart Stitch: planning dead-air trims & J/L-cut bridges..."
+            if extract_media
+            else "Smart Stitch: computing dead-air trims & J/L-cut bridges...",
+        )
+
+    plan, ai_used, engine_label = plan_smart_stitch_edl(
+        project,
+        profiled_scenes,
+        profiles,
+        crossfade_sec=crossfade_sec,
+        use_ai=use_ai,
+    )
+
+    # Free temporary boundary frames & audio snippets immediately after EDL planning
+    for p in profiles:
+        p.head_thumb_frames.clear()
+        p.tail_thumb_frames.clear()
+        p.head_audio_snippet = _empty_f32()
+        p.tail_audio_snippet = _empty_f32()
+
+    prof_by_idx = {p.scene_index: p for p in profiles}
+    edits_by_sid: dict[str, SmartStitchShotEdit] = {}
+    profiles_by_sid: dict[str, ShotSignalProfile] = {p.scene_id: p for p in profiles}
+    for ed in plan.edits:
+        prof = prof_by_idx.get(ed.scene_index)
+        if prof:
+            edits_by_sid[prof.scene_id] = ed
+    return edits_by_sid, profiles_by_sid, ai_used, engine_label, plan.summary
+
+
 def assemble_project_film(
     project_id: str,
     *,
@@ -1392,9 +1825,11 @@ def assemble_project_film(
     music_duck_db: float = -17.0,
     crossfade_sec: float = 0.25,
     include_subtitles: bool = True,
+    smart_stitch: bool = True,
+    smart_stitch_use_ai: bool = True,
     progress_cb: Optional[Callable[[int, str], None]] = None,
 ) -> dict[str, Any]:
-    """Concatenate rendered scene clips, run the True Stereo 48 kHz 3-bus audio mixer (256 kbps AAC), and export MP4 + SRT."""
+    """Concatenate rendered scene clips with optional AI Smart Stitch, True Stereo 3-bus audio mastering, and SRT export."""
     def _emit_progress(pct: int, msg: str) -> None:
         if progress_cb is None:
             return
@@ -1437,13 +1872,40 @@ def assemble_project_film(
     film_score_stereo = _load_project_film_score_stereo(project, storage)
     has_any_music = False
 
+    # Phase 1: Optional AI Smart Stitch analysis & EDL planning
+    edits_by_sid: dict[str, SmartStitchShotEdit] = {}
+    profiles_by_sid: dict[str, ShotSignalProfile] = {}
+    ai_used = False
+    engine_label = "Classic Raw Stitch"
+    stitch_summary = "Raw clip stitching without dead-air trimming or J/L-cut bridging."
+    if smart_stitch:
+        edits_by_sid, profiles_by_sid, ai_used, engine_label, stitch_summary = _plan_project_smart_stitch(
+            project,
+            scenes,
+            storage,
+            crossfade_sec=crossfade_sec,
+            use_ai=smart_stitch_use_ai,
+            reuse_saved_report=False,
+            emit_progress=_emit_progress,
+        )
+
     # Stream-encode video frames one-by-one into H.264 while building compact float32 True Stereo 3-bus timelines,
     # then zero-copy interleave video + audio into a progressive +faststart MP4 with a front-loaded moov seek table.
-    bus1_stereo: StereoSamples = (_empty_f32(), _empty_f32())
-    bus2_stereo: StereoSamples = (_empty_f32(), _empty_f32())
-    bus3_stereo: StereoSamples = (_empty_f32(), _empty_f32())
+    bus1_stereo: tuple[array.array, array.array] = (_empty_f32(), _empty_f32())
+    bus2_stereo: tuple[array.array, array.array] = (_empty_f32(), _empty_f32())
+    bus3_stereo: tuple[array.array, array.array] = (_empty_f32(), _empty_f32())
+    music_spans: list[dict[str, Any]] = []
+    scene_timings: list[tuple[float, float]] = []
+    report_edits: list[dict[str, Any]] = []
     tail_frames: list[Image.Image] = []
     encoded_frame_count = 0
+
+    prev_edit: Optional[SmartStitchShotEdit] = None
+    prev_music_source = "none"
+    pending_l_cut_handle: Optional[tuple[array.array, array.array]] = None
+    room_tone_patched_count = 0
+    total_trimmed_sec = 0.0
+    j_l_cut_count = 0
 
     with tempfile.TemporaryDirectory(prefix="storycraft_assemble_") as tmp_dir:
         v_tmp_path = Path(tmp_dir) / "video_only.mp4"
@@ -1470,7 +1932,9 @@ def assemble_project_film(
                 v_media = db.get_media_file(sc["video_media_id"])
                 if not v_media:
                     continue
-                scene_pct = 15 + int((s_idx / max(1, total_scenes)) * 63)
+                base_pct = 24 if smart_stitch else 15
+                span_pct = 54 if smart_stitch else 63
+                scene_pct = base_pct + int((s_idx / max(1, total_scenes)) * span_pct)
                 scene_title = str(sc.get("title") or f"Scene {s_idx + 1}")[:48]
                 _emit_progress(scene_pct, f"Encoding Scene {s_idx + 1}/{total_scenes} ({scene_title})...")
 
@@ -1480,22 +1944,12 @@ def assemble_project_film(
                     src_frame_count = _count_video_frames(v_path)
                     if src_frame_count <= 0:
                         continue
-                    ambient_stereo = _decode_audio_stereo_float(v_path, AUDIO_SAMPLE_RATE)
+                    raw_ambient_stereo = _decode_audio_stereo_float(v_path, AUDIO_SAMPLE_RATE)
 
-                    has_ambient = bool(ambient_stereo[0])
-                    compiled_p = str(sc.get("compiled_prompt") or "")
-                    is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
-                    has_native_omni_narration = (
-                        not is_mock_clip
-                        and has_ambient
-                        and "Off-screen narrator voiceover overlay" in compiled_p
+                    has_ambient = bool(raw_ambient_stereo[0])
+                    has_native_omni_narration, has_native_char_dialogue, eff_mode_pre = _inspect_scene_audio_flags(
+                        sc, has_ambient
                     )
-                    has_native_char_dialogue = (
-                        not is_mock_clip
-                        and has_ambient
-                        and "Character voice references:" in compiled_p
-                    )
-                    eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
 
                     tts: FloatSamples = _empty_f32()
                     if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
@@ -1505,24 +1959,81 @@ def assemble_project_film(
                                 tts = _calibrate_loudness_mono(_read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE))
 
                     tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
-                    clip_sample_count = int(round((target_frame_count / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+                    base_clip_samples = int(round((target_frame_count / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
                     extra_hold_frames = 0
 
                     # Zero mid-word truncation safety net for narrated scenes
                     if tts:
                         needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
-                        if needed_samples > clip_sample_count:
+                        if needed_samples > base_clip_samples:
                             max_pad_frames = int(4.5 * TARGET_FPS)
                             extra_hold_frames = min(
                                 max_pad_frames,
-                                math.ceil(((needed_samples - clip_sample_count) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
+                                math.ceil(((needed_samples - base_clip_samples) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
                             )
-                            if extra_hold_frames > 0:
-                                clip_sample_count = int(
-                                    round(((target_frame_count + extra_hold_frames) / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE)
-                                )
 
-                    total_clip_frames = target_frame_count + extra_hold_frames
+                    total_virtual_frames = target_frame_count + extra_hold_frames
+
+                    # Resolve Smart Stitch trim window for this shot
+                    edit = edits_by_sid.get(sc["id"]) if smart_stitch else None
+                    trim_in_frames = 0
+                    trim_out_frames = 0
+                    if edit is not None:
+                        trim_in_frames = max(0, int(round(edit.trim_in_sec * TARGET_FPS)))
+                        trim_out_frames = max(0, int(round(edit.trim_out_sec * TARGET_FPS)))
+                        if total_virtual_frames - trim_in_frames - trim_out_frames < TARGET_FPS:
+                            trim_in_frames = 0
+                            trim_out_frames = 0
+
+                    total_clip_frames = total_virtual_frames - trim_in_frames - trim_out_frames
+                    trim_in_samples = int(round((trim_in_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+                    clip_sample_count = int(round((total_clip_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+                    trim_out_end_sample = trim_in_samples + clip_sample_count
+
+                    # Align Bus 1 ambient audio & Bus 2 TTS cleanly to the trimmed window
+                    if trim_in_samples > 0 or trim_out_frames > 0:
+                        amb_l_raw, amb_r_raw = raw_ambient_stereo
+                        n_amb_raw = min(len(amb_l_raw), len(amb_r_raw))
+                        lo_s = min(n_amb_raw, trim_in_samples)
+                        hi_s = min(n_amb_raw, trim_out_end_sample)
+                        ambient_stereo: StereoSamples = (
+                            array.array("f", amb_l_raw[lo_s:hi_s]),
+                            array.array("f", amb_r_raw[lo_s:hi_s]),
+                        )
+                        if tts:
+                            if trim_in_samples <= tts_offset:
+                                tts_offset -= trim_in_samples
+                            else:
+                                cut_tts = trim_in_samples - tts_offset
+                                tts = array.array("f", tts[cut_tts:]) if cut_tts < len(tts) else _empty_f32()
+                                tts_offset = 0
+                    else:
+                        ambient_stereo = raw_ambient_stereo
+
+                    # Room-tone head & tail continuity fill when audio ends or starts with dead digital silence
+                    was_room_tone_patched = False
+                    if smart_stitch and (edit is None or edit.fill_tail_room_tone) and ambient_stereo[0]:
+                        patched_l, patched_r, tail_patched = patch_dead_audio_tail_stereo(
+                            ambient_stereo[0],
+                            ambient_stereo[1],
+                            clip_sample_count,
+                            sample_rate=AUDIO_SAMPLE_RATE,
+                        )
+                        if tail_patched:
+                            ambient_stereo = (patched_l, patched_r)
+                            was_room_tone_patched = True
+                        if s_idx > 0:
+                            h_l, h_r, head_patched = patch_dead_audio_head_stereo(
+                                ambient_stereo[0],
+                                ambient_stereo[1],
+                                sample_rate=AUDIO_SAMPLE_RATE,
+                            )
+                            if head_patched:
+                                ambient_stereo = (h_l, h_r)
+                                was_room_tone_patched = True
+                        if was_room_tone_patched:
+                            room_tone_patched_count += 1
+
                     will_xfade = bool(tail_frames and xfade_frames > 0 and total_clip_frames > xfade_frames)
                     planned_overlap = min(xfade_samples, len(bus1_stereo[0]), clip_sample_count) if will_xfade else 0
                     timeline_cursor = max(0, len(bus3_stereo[0]) - planned_overlap)
@@ -1532,7 +2043,7 @@ def assemble_project_film(
                         if sc.get("music_source") == "scene_cue"
                         else (_empty_f32(), _empty_f32())
                     )
-                    b1, b2, b3, _eff_mode, active_m_src = _mix_scene_three_buses_stereo(
+                    b1, b2, b3, eff_mode, active_m_src = _mix_scene_three_buses_stereo(
                         sc,
                         clip_sample_count=clip_sample_count,
                         ambient_stereo=ambient_stereo,
@@ -1547,7 +2058,79 @@ def assemble_project_film(
                         music_gain_db=music_gain_db,
                         music_duck_db=music_duck_db,
                     )
+
+                    # In Smart Stitch mode, replace per-scene ducked Bus 3 with raw music so Phase 3 applies
+                    # ONE smooth, continuous timeline-level ducking envelope across shot cuts!
+                    if smart_stitch:
+                        raw_b3, active_m_src = _slice_raw_music_for_scene_stereo(
+                            sc,
+                            eff_mode=eff_mode,
+                            clip_sample_count=clip_sample_count,
+                            film_score_stereo=film_score_stereo,
+                            scene_cue_stereo=scene_cue_stereo,
+                            timeline_sample_cursor=timeline_cursor,
+                        )
+                        b3 = raw_b3
+                        scene_music_trim_db = float(sc.get("music_gain_db") or 0.0)
+                        base_music_gain = 10.0 ** ((music_gain_db + scene_music_trim_db) / 20.0)
+                        duck_ratio = 10.0 ** (music_duck_db / 20.0)
+                        bed_ratio = max(duck_ratio, 10.0 ** (-9.0 / 20.0))
+                        use_tts_flag = bool(tts) and eff_mode == "narration" and not has_native_omni_narration
+                        music_spans.append(
+                            {
+                                "start": timeline_cursor,
+                                "end": timeline_cursor + clip_sample_count,
+                                "mode": eff_mode,
+                                "active_music": active_m_src,
+                                "use_tts": use_tts_flag,
+                                "has_native_omni_narration": has_native_omni_narration,
+                                "base_music_gain": base_music_gain,
+                                "duck_ratio": duck_ratio,
+                                "bed_ratio": bed_ratio,
+                            }
+                        )
+
+                    # Compute effective Bus 1 gain for lip-sync-safe J/L-cut handles
+                    video_trim_db = float(sc.get("video_audio_gain_db") or 0.0)
+                    foley_bal = (10.0 ** (-5.0 / 20.0)) if (eff_mode == "music_action" and active_m_src != "none") else 1.0
+                    eff_b1_handle_gain = (10.0 ** (video_trim_db / 20.0)) * foley_bal
+
+                    # Apply incoming L-cut tail handle from previous scene (lip-sync locked!)
+                    if smart_stitch and pending_l_cut_handle is not None:
+                        mix_l_cut_postlap_into_incoming(
+                            b1,
+                            pending_l_cut_handle,
+                            start_offset=planned_overlap,
+                            gain_scale=0.82,
+                        )
+                        pending_l_cut_handle = None
+
+                    # Extract lip-sync-safe J-cut pre-lap handle if previous junction requested a J-cut
+                    j_prelap_handle: Optional[tuple[array.array, array.array]] = None
+                    if smart_stitch and prev_edit is not None and prev_edit.transition_to_next == "j_cut":
+                        j_extra = max(0, int(round(prev_edit.audio_overlap_sec * AUDIO_SAMPLE_RATE)) - planned_overlap)
+                        j_prelap_handle = _extract_scene_j_cut_prelap(
+                            raw_ambient_stereo,
+                            ambient_stereo,
+                            trim_in_samples=trim_in_samples,
+                            j_len=j_extra,
+                            gain=eff_b1_handle_gain,
+                        )
+
+                    # Extract outgoing L-cut post-lap handle for the next scene if this junction requested an L-cut
+                    next_l_cut_handle: Optional[tuple[array.array, array.array]] = None
+                    if smart_stitch and edit is not None and edit.transition_to_next == "l_cut" and s_idx < total_scenes - 1:
+                        l_extra = max(0, int(round(edit.audio_overlap_sec * AUDIO_SAMPLE_RATE)) - xfade_samples)
+                        next_l_cut_handle = _extract_scene_l_cut_postlap(
+                            raw_ambient_stereo,
+                            ambient_stereo,
+                            trim_out_end_sample=trim_out_end_sample,
+                            l_len=l_extra,
+                            gain=eff_b1_handle_gain,
+                        )
+
                     # Release per-scene source audio before streaming video frames
+                    raw_ambient_stereo = (_empty_f32(), _empty_f32())
                     ambient_stereo = (_empty_f32(), _empty_f32())
                     tts = _empty_f32()
                     scene_cue_stereo = (_empty_f32(), _empty_f32())
@@ -1571,16 +2154,32 @@ def assemble_project_film(
                             target_frame_count,
                             extra_hold_frames=extra_hold_frames,
                             src_len=src_frame_count,
+                            trim_in_frames=trim_in_frames,
+                            trim_out_frames=trim_out_frames,
                         )
                     ):
                         if not decoded_any:
                             decoded_any = True
                             if active_m_src != "none":
                                 has_any_music = True
+
+                            if smart_stitch and j_prelap_handle is not None and bus1_stereo[0]:
+                                mix_j_cut_prelap_into_timeline(bus1_stereo, j_prelap_handle, gain_scale=0.82)
+                                j_prelap_handle = None
+
                             if will_xfade:
-                                _overlap_append_stereo_bus(bus1_stereo, b1, planned_overlap)
+                                if smart_stitch:
+                                    # Equal-power cosine/sine crossfade on Bus 1 prevents the -3 dB mid-cut loudness dip!
+                                    overlap_append_stereo_bus_equal_power(bus1_stereo, b1, planned_overlap)
+                                else:
+                                    _overlap_append_stereo_bus(bus1_stereo, b1, planned_overlap)
                                 _overlap_append_stereo_bus(bus2_stereo, b2, planned_overlap)
-                                _overlap_append_stereo_bus(bus3_stereo, b3, planned_overlap)
+                                # Correlated continuous film_score stays phase/amplitude flat with linear overlap;
+                                # scene_cue switches use equal-power overlap!
+                                if smart_stitch and not (prev_music_source == "film_score" and active_m_src == "film_score"):
+                                    overlap_append_stereo_bus_equal_power(bus3_stereo, b3, planned_overlap)
+                                else:
+                                    _overlap_append_stereo_bus(bus3_stereo, b3, planned_overlap)
                             else:
                                 for tf in tail_frames:
                                     _encode_video_frame(tf)
@@ -1607,6 +2206,41 @@ def assemble_project_film(
 
                     if decoded_any:
                         tail_frames = next_tail_frames
+                        pending_l_cut_handle = next_l_cut_handle
+                        prev_edit = edit
+                        prev_music_source = active_m_src
+
+                        assembled_start_s = round(timeline_cursor / float(AUDIO_SAMPLE_RATE), 3)
+                        assembled_dur_s = round(clip_sample_count / float(AUDIO_SAMPLE_RATE), 3)
+                        scene_timings.append((assembled_start_s, assembled_dur_s))
+
+                        t_in = round(trim_in_frames / float(TARGET_FPS), 2)
+                        t_out = round(trim_out_frames / float(TARGET_FPS), 2)
+                        total_trimmed_sec += t_in + t_out
+                        if edit is not None and s_idx < total_scenes - 1 and edit.transition_to_next in ("j_cut", "l_cut"):
+                            j_l_cut_count += 1
+                        prof = profiles_by_sid.get(sc["id"])
+                        report_edits.append(
+                            {
+                                "scene_id": sc["id"],
+                                "scene_index": int(sc.get("scene_index") or (s_idx + 1)),
+                                "title": str(sc.get("title") or f"Scene {s_idx + 1}"),
+                                "video_media_id": sc.get("video_media_id"),
+                                "tts_media_id": sc.get("tts_media_id"),
+                                "source_duration_sec": round(total_virtual_frames / float(TARGET_FPS), 2),
+                                "assembled_start_sec": round(assembled_start_s, 2),
+                                "assembled_duration_sec": round(assembled_dur_s, 2),
+                                "trim_in_sec": t_in,
+                                "trim_out_sec": t_out,
+                                "transition_to_next": edit.transition_to_next if edit else ("crossfade" if xfade_frames > 0 else "hard_cut"),
+                                "audio_overlap_sec": edit.audio_overlap_sec if edit else round(crossfade_sec, 2),
+                                "fill_tail_room_tone": bool(edit.fill_tail_room_tone) if edit else False,
+                                "room_tone_patched": bool(was_room_tone_patched),
+                                "tail_drop_db": prof.tail_drop_db if prof else 0.0,
+                                "rationale": edit.rationale if edit else "Raw stitch (Smart Stitch disabled).",
+                            }
+                        )
+
                     b1 = (_empty_f32(), _empty_f32())
                     b2 = (_empty_f32(), _empty_f32())
                     b3 = (_empty_f32(), _empty_f32())
@@ -1625,6 +2259,8 @@ def assemble_project_film(
         # Free full film score before final master sum & AAC encoding
         film_score_stereo = (_empty_f32(), _empty_f32())
         _emit_progress(82, "Mastering True Stereo 48 kHz 3-bus audio mix (256 kbps AAC)...")
+        if smart_stitch and has_any_music:
+            _apply_timeline_continuous_music_ducking(bus3_stereo, bus1_stereo, bus2_stereo, music_spans)
         if has_any_music:
             _apply_stereo_music_outro_fade(bus3_stereo, fade_sec=1.2)
         final_audio_stereo = _sum_three_stereo_buses_master(bus1_stereo, bus2_stereo, bus3_stereo)
@@ -1651,21 +2287,43 @@ def assemble_project_film(
 
     srt_media_id = None
     if include_subtitles:
-        srt_text = build_srt_text(scenes, crossfade_sec=crossfade_sec)
+        srt_text = build_srt_text(scenes, crossfade_sec=crossfade_sec, scene_timings=scene_timings or None)
         srt_bytes = srt_text.encode("utf-8")
         stored_srt = storage.put_bytes(srt_bytes, ".srt", mime_type="text/plain; charset=utf-8")
         srt_media = db.create_media_file(project_id, stored_srt, "text/plain; charset=utf-8", len(srt_bytes))
         srt_media_id = srt_media["id"]
 
+    stitch_report = {
+        "enabled": bool(smart_stitch),
+        "ai_used": bool(ai_used),
+        "engine": engine_label,
+        "summary": stitch_summary,
+        "total_trimmed_sec": round(total_trimmed_sec, 2),
+        "room_tone_patched_count": room_tone_patched_count,
+        "j_l_cut_count": j_l_cut_count,
+        "equal_power_crossfade": bool(smart_stitch),
+        "continuous_timeline_ducking": bool(smart_stitch and has_any_music),
+        "crossfade_sec": round(crossfade_sec, 2),
+        "edits": report_edits,
+    }
+
     db.update_project_fields(
         project_id,
         final_video_media_id=mp4_media["id"],
         final_srt_media_id=srt_media_id,
+        stitch_report_json=json.dumps(stitch_report),
         status="assembled",
     )
 
     total_duration = round(encoded_frame_count / float(TARGET_FPS), 1)
     music_note = " + True Stereo Lyria 3-bus mix" if has_any_music else " • True Stereo 48 kHz"
+    stitch_note = (
+        f" • Smart Stitch ({'AI' if ai_used else 'DSP'}"
+        + (f", -{total_trimmed_sec:.1f}s dead air" if total_trimmed_sec >= 0.1 else "")
+        + ")"
+        if smart_stitch
+        else ""
+    )
     return {
         "final_video_media_id": mp4_media["id"],
         "final_srt_media_id": srt_media_id,
@@ -1673,7 +2331,8 @@ def assemble_project_film(
         "total_duration_sec": total_duration,
         "has_music_mix": has_any_music,
         "audio_format": "True Stereo 48 kHz / 256 kbps AAC",
-        "message": f"Assembled {len(scenes)}-scene film ({total_duration}s MP4 + SRT{music_note})",
+        "stitch_report": stitch_report,
+        "message": f"Assembled {len(scenes)}-scene film ({total_duration}s MP4 + SRT{music_note}{stitch_note})",
     }
 
 
@@ -1684,6 +2343,8 @@ def build_project_audio_stems_zip_bytes(
     music_gain_db: float = 0.0,
     music_duck_db: float = -17.0,
     crossfade_sec: float = 0.25,
+    smart_stitch: bool = True,
+    smart_stitch_use_ai: bool = False,
 ) -> tuple[bytes, str]:
     """Export time-aligned True Stereo 48 kHz 16-bit WAV stems (Dialogue/Foley, Narrator, Lyria Music, Master Mix) as a ZIP."""
     project = db.get_project(project_id)
@@ -1699,15 +2360,29 @@ def build_project_audio_stems_zip_bytes(
     xfade_samples = int(round((xfade_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
     film_score_stereo = _load_project_film_score_stereo(project, storage)
 
-    bus1_stereo: StereoSamples = (_empty_f32(), _empty_f32())
-    bus2_stereo: StereoSamples = (_empty_f32(), _empty_f32())
-    bus3_stereo: StereoSamples = (_empty_f32(), _empty_f32())
+    edits_by_sid: dict[str, SmartStitchShotEdit] = {}
+    engine_label = "Classic Raw Stitch"
+    if smart_stitch:
+        edits_by_sid, _profiles_by_sid, _ai_used, engine_label, _summary = _plan_project_smart_stitch(
+            project,
+            scenes,
+            storage,
+            crossfade_sec=crossfade_sec,
+            use_ai=smart_stitch_use_ai,
+            reuse_saved_report=True,
+        )
+
+    bus1_stereo: tuple[array.array, array.array] = (_empty_f32(), _empty_f32())
+    bus2_stereo: tuple[array.array, array.array] = (_empty_f32(), _empty_f32())
+    bus3_stereo: tuple[array.array, array.array] = (_empty_f32(), _empty_f32())
+    music_spans: list[dict[str, Any]] = []
     manifest_lines: list[str] = [
         f"StoryCraft Multi-Stem Audio Export — {project.get('title', 'Untitled Film')}",
         f"Format: True Stereo (2ch), {AUDIO_SAMPLE_RATE} Hz, 16-bit PCM WAV (all stems start identically at 00:00:00.000)",
         "Audio Models: Bus 1 = Gemini Omni 1.2 Flash | Bus 2 = Gemini 3.8 Flash TTS | Bus 3 = Vertex AI Lyria 3 Pro",
         f"Mix Settings: ambient_duck_db={ambient_duck_db:+.1f} dB, music_gain_db={music_gain_db:+.1f} dB, "
-        f"music_duck_db={music_duck_db:+.1f} dB, crossfade={crossfade_sec:.2f}s",
+        f"music_duck_db={music_duck_db:+.1f} dB, crossfade={crossfade_sec:.2f}s, "
+        f"smart_stitch={'ON (' + engine_label + ')' if smart_stitch else 'OFF'}",
         "",
         "Included Stems:",
         "  - 01_dialogue_and_foley.wav : True Stereo on-screen character dialogue & spatial video foley (Bus 1)",
@@ -1720,6 +2395,11 @@ def build_project_audio_stems_zip_bytes(
 
     has_any_music = False
     prev_had_tail = False
+    prev_edit: Optional[SmartStitchShotEdit] = None
+    prev_music_source = "none"
+    pending_l_cut_handle: Optional[tuple[array.array, array.array]] = None
+    total_scenes = len(scenes)
+
     for s_idx, sc in enumerate(scenes):
         v_media = db.get_media_file(sc["video_media_id"])
         if not v_media or not storage.exists(v_media["stored_filename"]):
@@ -1727,22 +2407,12 @@ def build_project_audio_stems_zip_bytes(
         dur_sec = int(sc.get("duration_sec") or 8)
         frame_count = max(TARGET_FPS, dur_sec * TARGET_FPS)
         with storage.local_copy(v_media["stored_filename"]) as v_path:
-            ambient_stereo = _decode_audio_stereo_float(v_path, AUDIO_SAMPLE_RATE)
+            raw_ambient_stereo = _decode_audio_stereo_float(v_path, AUDIO_SAMPLE_RATE)
 
-        has_ambient = bool(ambient_stereo[0])
-        compiled_p = str(sc.get("compiled_prompt") or "")
-        is_mock_clip = str(sc.get("omni_interaction_id") or "").startswith("mock_")
-        has_native_omni_narration = (
-            not is_mock_clip
-            and has_ambient
-            and "Off-screen narrator voiceover overlay" in compiled_p
+        has_ambient = bool(raw_ambient_stereo[0])
+        has_native_omni_narration, has_native_char_dialogue, eff_mode_pre = _inspect_scene_audio_flags(
+            sc, has_ambient
         )
-        has_native_char_dialogue = (
-            not is_mock_clip
-            and has_ambient
-            and "Character voice references:" in compiled_p
-        )
-        eff_mode_pre = resolve_scene_audio_mode(sc, has_char_dialogue=has_native_char_dialogue)
 
         tts: FloatSamples = _empty_f32()
         if eff_mode_pre == "narration" and not has_native_omni_narration and sc.get("tts_media_id"):
@@ -1752,20 +2422,71 @@ def build_project_audio_stems_zip_bytes(
                     tts = _calibrate_loudness_mono(_read_audio_file_mono_float(t_path, AUDIO_SAMPLE_RATE))
 
         tts_offset = int(0.25 * AUDIO_SAMPLE_RATE)
-        clip_sample_count = int(round((frame_count / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+        base_samples = int(round((frame_count / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
         if tts:
             needed_samples = tts_offset + len(tts) + int(0.2 * AUDIO_SAMPLE_RATE)
-            if needed_samples > clip_sample_count:
+            if needed_samples > base_samples:
                 max_pad_frames = int(4.5 * TARGET_FPS)
                 extra_frames = min(
                     max_pad_frames,
-                    math.ceil(((needed_samples - clip_sample_count) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
+                    math.ceil(((needed_samples - base_samples) / float(AUDIO_SAMPLE_RATE)) * TARGET_FPS),
                 )
                 if extra_frames > 0:
                     frame_count += extra_frames
-                    clip_sample_count = int(round((frame_count / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
 
-        will_xfade = bool(prev_had_tail and xfade_frames > 0 and frame_count > xfade_frames)
+        edit = edits_by_sid.get(sc["id"]) if smart_stitch else None
+        trim_in_frames = 0
+        trim_out_frames = 0
+        if edit is not None:
+            trim_in_frames = max(0, int(round(edit.trim_in_sec * TARGET_FPS)))
+            trim_out_frames = max(0, int(round(edit.trim_out_sec * TARGET_FPS)))
+            if frame_count - trim_in_frames - trim_out_frames < TARGET_FPS:
+                trim_in_frames = 0
+                trim_out_frames = 0
+
+        kept_frames = frame_count - trim_in_frames - trim_out_frames
+        trim_in_samples = int(round((trim_in_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+        clip_sample_count = int(round((kept_frames / float(TARGET_FPS)) * AUDIO_SAMPLE_RATE))
+        trim_out_end_sample = trim_in_samples + clip_sample_count
+
+        if trim_in_samples > 0 or trim_out_frames > 0:
+            amb_l_raw, amb_r_raw = raw_ambient_stereo
+            n_amb_raw = min(len(amb_l_raw), len(amb_r_raw))
+            lo_s = min(n_amb_raw, trim_in_samples)
+            hi_s = min(n_amb_raw, trim_out_end_sample)
+            ambient_stereo: StereoSamples = (
+                array.array("f", amb_l_raw[lo_s:hi_s]),
+                array.array("f", amb_r_raw[lo_s:hi_s]),
+            )
+            if tts:
+                if trim_in_samples <= tts_offset:
+                    tts_offset -= trim_in_samples
+                else:
+                    cut_tts = trim_in_samples - tts_offset
+                    tts = array.array("f", tts[cut_tts:]) if cut_tts < len(tts) else _empty_f32()
+                    tts_offset = 0
+        else:
+            ambient_stereo = raw_ambient_stereo
+
+        if smart_stitch and (edit is None or edit.fill_tail_room_tone) and ambient_stereo[0]:
+            patched_l, patched_r, tail_patched = patch_dead_audio_tail_stereo(
+                ambient_stereo[0],
+                ambient_stereo[1],
+                clip_sample_count,
+                sample_rate=AUDIO_SAMPLE_RATE,
+            )
+            if tail_patched:
+                ambient_stereo = (patched_l, patched_r)
+            if s_idx > 0:
+                h_l, h_r, head_patched = patch_dead_audio_head_stereo(
+                    ambient_stereo[0],
+                    ambient_stereo[1],
+                    sample_rate=AUDIO_SAMPLE_RATE,
+                )
+                if head_patched:
+                    ambient_stereo = (h_l, h_r)
+
+        will_xfade = bool(prev_had_tail and xfade_frames > 0 and kept_frames > xfade_frames)
         planned_overlap = min(xfade_samples, len(bus1_stereo[0]), clip_sample_count) if will_xfade else 0
         timeline_cursor = max(0, len(bus3_stereo[0]) - planned_overlap)
 
@@ -1789,20 +2510,90 @@ def build_project_audio_stems_zip_bytes(
             music_gain_db=music_gain_db,
             music_duck_db=music_duck_db,
         )
+        if smart_stitch:
+            b3, active_m_src = _slice_raw_music_for_scene_stereo(
+                sc,
+                eff_mode=eff_mode,
+                clip_sample_count=clip_sample_count,
+                film_score_stereo=film_score_stereo,
+                scene_cue_stereo=scene_cue_stereo,
+                timeline_sample_cursor=timeline_cursor,
+            )
+            scene_music_trim_db = float(sc.get("music_gain_db") or 0.0)
+            base_music_gain = 10.0 ** ((music_gain_db + scene_music_trim_db) / 20.0)
+            duck_ratio = 10.0 ** (music_duck_db / 20.0)
+            bed_ratio = max(duck_ratio, 10.0 ** (-9.0 / 20.0))
+            use_tts_flag = bool(tts) and eff_mode == "narration" and not has_native_omni_narration
+            music_spans.append(
+                {
+                    "start": timeline_cursor,
+                    "end": timeline_cursor + clip_sample_count,
+                    "mode": eff_mode,
+                    "active_music": active_m_src,
+                    "use_tts": use_tts_flag,
+                    "has_native_omni_narration": has_native_omni_narration,
+                    "base_music_gain": base_music_gain,
+                    "duck_ratio": duck_ratio,
+                    "bed_ratio": bed_ratio,
+                }
+            )
+
         if active_m_src != "none":
             has_any_music = True
 
+        video_trim_db = float(sc.get("video_audio_gain_db") or 0.0)
+        foley_bal = (10.0 ** (-5.0 / 20.0)) if (eff_mode == "music_action" and active_m_src != "none") else 1.0
+        eff_b1_handle_gain = (10.0 ** (video_trim_db / 20.0)) * foley_bal
+
+        if smart_stitch and pending_l_cut_handle is not None:
+            mix_l_cut_postlap_into_incoming(b1, pending_l_cut_handle, start_offset=planned_overlap, gain_scale=0.82)
+            pending_l_cut_handle = None
+
+        if smart_stitch and prev_edit is not None and prev_edit.transition_to_next == "j_cut" and bus1_stereo[0]:
+            j_extra = max(0, int(round(prev_edit.audio_overlap_sec * AUDIO_SAMPLE_RATE)) - planned_overlap)
+            j_prelap = _extract_scene_j_cut_prelap(
+                raw_ambient_stereo,
+                ambient_stereo,
+                trim_in_samples=trim_in_samples,
+                j_len=j_extra,
+                gain=eff_b1_handle_gain,
+            )
+            if j_prelap is not None:
+                mix_j_cut_prelap_into_timeline(bus1_stereo, j_prelap, gain_scale=0.82)
+
+        next_l_cut_handle: Optional[tuple[array.array, array.array]] = None
+        if smart_stitch and edit is not None and edit.transition_to_next == "l_cut" and s_idx < total_scenes - 1:
+            l_extra = max(0, int(round(edit.audio_overlap_sec * AUDIO_SAMPLE_RATE)) - xfade_samples)
+            next_l_cut_handle = _extract_scene_l_cut_postlap(
+                raw_ambient_stereo,
+                ambient_stereo,
+                trim_out_end_sample=trim_out_end_sample,
+                l_len=l_extra,
+                gain=eff_b1_handle_gain,
+            )
+
         start_s = timeline_cursor / float(AUDIO_SAMPLE_RATE)
         end_s = (timeline_cursor + clip_sample_count) / float(AUDIO_SAMPLE_RATE)
+        trim_note = (
+            f" trim=({trim_in_frames/TARGET_FPS:.2f}s/{trim_out_frames/TARGET_FPS:.2f}s)"
+            if (trim_in_frames or trim_out_frames)
+            else ""
+        )
         manifest_lines.append(
             f"  Scene {sc['scene_index']:02d} [{start_s:05.2f}s - {end_s:05.2f}s] "
-            f"mode={eff_mode:<12s} music={active_m_src:<10s} | {sc.get('title', '')}"
+            f"mode={eff_mode:<12s} music={active_m_src:<10s}{trim_note} | {sc.get('title', '')}"
         )
 
         if will_xfade:
-            _overlap_append_stereo_bus(bus1_stereo, b1, planned_overlap)
+            if smart_stitch:
+                overlap_append_stereo_bus_equal_power(bus1_stereo, b1, planned_overlap)
+            else:
+                _overlap_append_stereo_bus(bus1_stereo, b1, planned_overlap)
             _overlap_append_stereo_bus(bus2_stereo, b2, planned_overlap)
-            _overlap_append_stereo_bus(bus3_stereo, b3, planned_overlap)
+            if smart_stitch and not (prev_music_source == "film_score" and active_m_src == "film_score"):
+                overlap_append_stereo_bus_equal_power(bus3_stereo, b3, planned_overlap)
+            else:
+                _overlap_append_stereo_bus(bus3_stereo, b3, planned_overlap)
         else:
             bus1_stereo[0].extend(b1[0])
             bus1_stereo[1].extend(b1[1])
@@ -1811,13 +2602,18 @@ def build_project_audio_stems_zip_bytes(
             bus3_stereo[0].extend(b3[0])
             bus3_stereo[1].extend(b3[1])
 
-        body_frames_len = frame_count - (xfade_frames if will_xfade else 0)
-        prev_had_tail = bool(xfade_frames > 0 and s_idx < len(scenes) - 1 and body_frames_len > xfade_frames)
+        pending_l_cut_handle = next_l_cut_handle
+        prev_edit = edit
+        prev_music_source = active_m_src
+        body_frames_len = kept_frames - (xfade_frames if will_xfade else 0)
+        prev_had_tail = bool(xfade_frames > 0 and s_idx < total_scenes - 1 and body_frames_len > xfade_frames)
 
     if not bus1_stereo[0]:
         raise ValueError("No audio timeline could be rendered from scene clips.")
 
     film_score_stereo = (_empty_f32(), _empty_f32())
+    if smart_stitch and has_any_music:
+        _apply_timeline_continuous_music_ducking(bus3_stereo, bus1_stereo, bus2_stereo, music_spans)
     if has_any_music:
         _apply_stereo_music_outro_fade(bus3_stereo, fade_sec=1.2)
     master_stereo = _sum_three_stereo_buses_master(bus1_stereo, bus2_stereo, bus3_stereo)

@@ -314,6 +314,8 @@ class AssembleFilmRequest(BaseModel):
     music_duck_db: float = Field(default=-17.0, ge=-32.0, le=0.0)
     crossfade_sec: float = Field(default=0.25, ge=0.0, le=1.0)
     include_subtitles: bool = True
+    smart_stitch: bool = True
+    smart_stitch_use_ai: bool = True
 
 
 class ApplyContinuityFeedbackRequest(BaseModel):

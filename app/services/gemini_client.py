@@ -199,6 +199,7 @@ class GeminiService:
         model: str = MODEL_PLANNER,
         system_instruction: Optional[str] = None,
         images: Optional[list[tuple[bytes, str]]] = None,
+        audio_clips: Optional[list[tuple[bytes, str]]] = None,
         fast: bool = False,
         thinking_level: Optional[str] = None,
     ) -> T:
@@ -210,10 +211,12 @@ class GeminiService:
             try:
                 vclient = self._vertex_models_client(timeout_sec=180)
                 contents: Any
-                if images:
+                if images or audio_clips:
                     contents = [prompt]
-                    for img_bytes, mime in images:
+                    for img_bytes, mime in images or []:
                         contents.append(types.Part.from_bytes(data=img_bytes, mime_type=mime))
+                    for aud_bytes, mime in audio_clips or []:
+                        contents.append(types.Part.from_bytes(data=aud_bytes, mime_type=mime))
                 else:
                     contents = prompt
                 lvl = (thinking_level or "LOW").strip().upper()
@@ -244,13 +247,21 @@ class GeminiService:
                 )
 
         client = self._client(timeout_sec=180)
-        if images:
+        if images or audio_clips:
             input_payload: Any = [{"type": "text", "text": prompt}]
-            for img_bytes, mime in images:
+            for img_bytes, mime in images or []:
                 input_payload.append(
                     {
                         "type": "image",
                         "data": base64.b64encode(img_bytes).decode("utf-8"),
+                        "mime_type": mime,
+                    }
+                )
+            for aud_bytes, mime in audio_clips or []:
+                input_payload.append(
+                    {
+                        "type": "audio",
+                        "data": base64.b64encode(aud_bytes).decode("utf-8"),
                         "mime_type": mime,
                     }
                 )

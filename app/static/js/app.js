@@ -9686,6 +9686,30 @@ function buildStage5FinalFilmView() {
     el("option", { value: "0.25", text: "Smooth Crossfade (0.25s)", selected: "true" }),
     el("option", { value: "0.5", text: "Gentle Dissolve (0.5s)" })
   );
+  const currentStitchMode = state.stage5SmartStitchMode || "ai";
+  const smartStitchSel = el(
+    "select",
+    {
+      onChange: (e) => {
+        state.stage5SmartStitchMode = e.target.value;
+      },
+    },
+    el("option", {
+      value: "ai",
+      text: "AI Smart Stitch (Gemini + DSP)",
+      selected: currentStitchMode === "ai" ? "true" : undefined,
+    }),
+    el("option", {
+      value: "dsp",
+      text: "Signal Smart Stitch (Fast DSP Only)",
+      selected: currentStitchMode === "dsp" ? "true" : undefined,
+    }),
+    el("option", {
+      value: "off",
+      text: "Off — Raw Fixed-Length Clips",
+      selected: currentStitchMode === "off" ? "true" : undefined,
+    })
+  );
   const srtChk = el("input", { type: "checkbox", checked: true });
 
   const assembleSt = getAssembleMediaStatus(project, rendered.length);
@@ -9693,6 +9717,10 @@ function buildStage5FinalFilmView() {
   async function triggerAssembleFilm() {
     if (assembleSt.isBusy || rendered.length === 0) return;
     ensureEventsConnected(project.id);
+    const stitchMode = smartStitchSel.value || "ai";
+    state.stage5SmartStitchMode = stitchMode;
+    const useSmartStitch = stitchMode !== "off";
+    const useAiStitch = stitchMode === "ai";
     state.assemblingFilm = true;
     renderWorkspace();
     try {
@@ -9702,11 +9730,17 @@ function buildStage5FinalFilmView() {
         music_duck_db: Number(musicDuckInput.value) || -17,
         crossfade_sec: Number(xfadeSel.value) || 0,
         include_subtitles: srtChk.checked,
+        smart_stitch: useSmartStitch,
+        smart_stitch_use_ai: useAiStitch,
       });
       if (res && res.job) {
         registerStartedJob(res.job);
       }
-      showToast("Assembling final film with 3-bus audio mix...");
+      showToast(
+        useSmartStitch
+          ? "Running Smart Stitch & 3-bus audio mastering..."
+          : "Assembling raw clips with 3-bus audio mix..."
+      );
     } catch (err) {
       state.assemblingFilm = false;
       renderWorkspace();
@@ -9714,21 +9748,32 @@ function buildStage5FinalFilmView() {
     }
   }
 
-  // Compute approximate timeline offsets for each rendered scene so clicking a filmstrip tile jumps the Final Film playhead
+  // Compute exact timeline offsets (using Smart Stitch report when available) so clicking a filmstrip tile jumps accurately
+  const stitchReport =
+    project.stitch_report && typeof project.stitch_report === "object" ? project.stitch_report : {};
+  const stitchEditsList = Array.isArray(stitchReport.edits) ? stitchReport.edits : [];
+  const stitchEditBySceneId = new Map(stitchEditsList.map((ed) => [ed.scene_id, ed]));
   let stage5VideoEl = null;
   let stage5ScrubberBar = null;
   const stage5SceneOffsets = [];
   let runningStage5OffsetSec = 0;
   for (const sc of rendered) {
-    const dSec = Number(sc.duration_sec || 8);
+    const savedEd = stitchEditBySceneId.get(sc.id);
+    const hasExact =
+      savedEd &&
+      savedEd.video_media_id === sc.video_media_id &&
+      typeof savedEd.assembled_start_sec === "number" &&
+      typeof savedEd.assembled_duration_sec === "number";
+    const startSec = hasExact ? savedEd.assembled_start_sec : runningStage5OffsetSec;
+    const dSec = hasExact ? savedEd.assembled_duration_sec : Number(sc.duration_sec || 8);
     stage5SceneOffsets.push({
       sceneId: sc.id,
       sceneIndex: sc.scene_index,
       label: `Scene ${sc.scene_index}: ${sc.title}`,
-      start: runningStage5OffsetSec,
+      start: startSec,
       duration: dSec,
     });
-    runningStage5OffsetSec += dSec;
+    runningStage5OffsetSec = Math.max(runningStage5OffsetSec, startSec + dSec);
   }
   const stage5OffsetById = new Map(stage5SceneOffsets.map((o) => [o.sceneId, o]));
 
@@ -9969,22 +10014,24 @@ function buildStage5FinalFilmView() {
       el(
         "span",
         { className: "title-with-info" },
-        el("span", { text: "3-Bus Mix & Transition Options" }),
+        el("span", { text: "AI Smart Stitch, 3-Bus Mix & Transition Options" }),
         infoIcon(() => ({
-          title: "3-Bus Multi-Stem Mastering & Audio Ducking",
-          stageLabel: "Step 5 of 5 • Mix Controls",
+          title: "AI Smart Stitch & 3-Bus Multi-Stem Mastering",
+          stageLabel: "Step 5 of 5 • Mix & Stitch Controls",
           summary:
-            "Fine-tune how StoryCraft balances Bus 1 (Video Dialogue & Foley), Bus 2 (Locked Narrator Voiceover), and Bus 3 (Lyria 3 Music Score & Scene Cues), plus transitions and .srt captions.",
+            "Eliminates dead-air shot tails and sudden quiet dips using Gemini multimodal editorial analysis + cinema DSP (motion-safe trimming, room-tone tail extension, lip-sync-locked J/L-cut bridges, equal-power crossfades, and continuous timeline music ducking).",
           models: [
-            { role: "Mastering Engine", model: "PyAV 3-Bus H.264 + AAC", detail: "In-process lossless-timestamp video stitching, speech-gated ducking, soft peak limiting, and 48 kHz WAV stem export." },
+            { role: "AI Assistant Editor", model: activeModels().vision_qa, detail: "Reviews shot boundary audio, visual tail motion, and speech curves to plan safe trims & J/L-cuts." },
+            { role: "Mastering Engine", model: "PyAV 3-Bus H.264 + AAC", detail: "In-process equal-power stereo stitching, room-tone continuity fill, timeline speech-gated ducking, and 48 kHz WAV stem export." },
           ],
           skillIds: ["lyria-music-scoring", "music-lipsync-timing"],
           steps: [
-            "Attenuates Bus 1 ambient SFX by Background Ducking dB while narrator speech plays.",
-            "Smoothly ducks Bus 3 Lyria music under spoken dialogue and narration (Music Ducking Under Speech dB), then swells to foreground on Music + Action scenes.",
-            "Continues the Step 2 Film Score phase-locked across scene cuts with a 1.2s outro fade and optional separated 48 kHz WAV stems (.zip) export.",
+            "Analyzes every rendered shot for dead-air tails, early audio cutoffs, speech boundaries, and visual tail motion.",
+            "Trims static dead tails safely (never clipping active speech) or keeps moving visual tails while filling quiet audio with matched room tone.",
+            "Applies lip-sync-safe J/L-cut audio handles, equal-power cosine/sine crossfades (zero -3 dB mid-cut dip), and one continuous Bus 3 music ducking envelope across the full timeline.",
           ],
           facts: [
+            ["Smart Stitch", smartStitchSel.value === "ai" ? "AI (Gemini + DSP)" : smartStitchSel.value === "dsp" ? "Signal DSP Only" : "Off (Raw Clips)"],
             ["Ambient Ducking", `${duckInput.value} dB`],
             ["Music Master Level", `${musicGainInput.value} dB`],
             ["Music Ducking (Speech)", `${musicDuckInput.value} dB`],
@@ -10000,14 +10047,100 @@ function buildStage5FinalFilmView() {
       el(
         "div",
         { className: "form-row" },
+        el("div", { className: "field" }, el("label", { text: "Smart Stitch Mode" }), smartStitchSel),
+        el("div", { className: "field" }, el("label", { text: "Scene Transition" }), xfadeSel),
         el("div", { className: "field" }, el("label", { text: "Background Foley Ducking (dB)" }), duckInput),
         el("div", { className: "field" }, el("label", { text: "Music Master Level (dB)" }), musicGainInput),
-        el("div", { className: "field" }, el("label", { text: "Music Ducking Under Speech (dB)" }), musicDuckInput),
-        el("div", { className: "field" }, el("label", { text: "Scene Transition" }), xfadeSel)
+        el("div", { className: "field" }, el("label", { text: "Music Ducking Under Speech (dB)" }), musicDuckInput)
       ),
+      el("p", {
+        className: "card-subtitle",
+        text: "AI Smart Stitch automatically trims dead quiet tails (preserving speech & active motion), fills early audio dropouts with matched room tone, bridges cuts with J/L audio handles, and uses equal-power crossfades.",
+      }),
       el("label", { className: "checkbox-row" }, srtChk, "Export synced .srt subtitles")
     )
   );
+
+  let smartStitchPanel = null;
+  if (project.final_video_media_id && stitchEditsList.length > 0) {
+    const stitchEnabled = Boolean(stitchReport.enabled);
+    const totalTrimmed = Number(stitchReport.total_trimmed_sec || 0);
+    const jlCount = Number(stitchReport.j_l_cut_count || 0);
+    const rtCount = Number(stitchReport.room_tone_patched_count || 0);
+    const engineBadgeText = stitchEnabled
+      ? stitchReport.ai_used
+        ? "✨ AI Smart Stitch"
+        : "⚡ Smart Stitch DSP"
+      : "Raw Clip Stitch";
+
+    const editRows = stitchEditsList.map((ed) => {
+      const tIn = Number(ed.trim_in_sec || 0);
+      const tOut = Number(ed.trim_out_sec || 0);
+      const badges = [];
+      if (tIn >= 0.05) badges.push(el("span", { className: "badge badge-muted", text: `-${tIn.toFixed(2)}s head` }));
+      if (tOut >= 0.05) badges.push(el("span", { className: "badge badge-pass", text: `-${tOut.toFixed(2)}s tail` }));
+      if (ed.room_tone_patched) badges.push(el("span", { className: "badge badge-music", text: "Room-tone fill" }));
+      const tr = String(ed.transition_to_next || "");
+      const ov = Number(ed.audio_overlap_sec || 0);
+      if (tr === "j_cut" && ov > 0) badges.push(el("span", { className: "badge badge-pass", text: `J-cut ${ov.toFixed(2)}s` }));
+      else if (tr === "l_cut" && ov > 0) badges.push(el("span", { className: "badge badge-pass", text: `L-cut ${ov.toFixed(2)}s` }));
+
+      return el(
+        "div",
+        { className: "rule-row" },
+        el(
+          "div",
+          { className: "row-between" },
+          el(
+            "div",
+            { className: "btn-row" },
+            el("strong", { text: `Shot ${ed.scene_index}: ${ed.title || ""}` }),
+            el("span", {
+              className: "badge badge-muted",
+              text: `${Number(ed.source_duration_sec || 0).toFixed(1)}s → ${Number(ed.assembled_duration_sec || 0).toFixed(1)}s`,
+            }),
+            ...badges
+          ),
+          el("span", {
+            className: "card-subtitle",
+            text: `@ ${formatScrubTime(Number(ed.assembled_start_sec || 0))}`,
+          })
+        ),
+        ed.rationale ? el("p", { className: "card-subtitle", text: String(ed.rationale) }) : null
+      );
+    });
+
+    smartStitchPanel = el(
+      "details",
+      { className: "disclosure" },
+      el(
+        "summary",
+        {},
+        el(
+          "div",
+          { className: "btn-row" },
+          el("span", {
+            className: stitchEnabled ? "badge badge-pass" : "badge badge-muted",
+            text: engineBadgeText,
+          }),
+          totalTrimmed >= 0.1
+            ? el("span", { className: "badge badge-muted", text: `-${totalTrimmed.toFixed(1)}s dead air removed` })
+            : null,
+          jlCount > 0
+            ? el("span", { className: "badge badge-muted", text: `${jlCount} J/L-cut bridge${jlCount === 1 ? "" : "s"}` })
+            : null,
+          rtCount > 0
+            ? el("span", { className: "badge badge-music", text: `${rtCount} room-tone fill${rtCount === 1 ? "" : "s"}` })
+            : null,
+          el("span", {
+            className: "card-subtitle",
+            text: String(stitchReport.summary || "View per-shot Smart Stitch cut decisions"),
+          })
+        )
+      ),
+      el("div", { className: "disclosure-body stack-col-10" }, ...editRows)
+    );
+  }
 
   const backups = state.workspace.backups || [];
   const isSavingStage5 = isSaveFilmRunning();
@@ -10428,6 +10561,7 @@ function buildStage5FinalFilmView() {
                   music_gain_db: String(Number(musicGainInput.value) || 0),
                   music_duck_db: String(Number(musicDuckInput.value) || -17),
                   crossfade_sec: String(Number(xfadeSel.value) || 0.25),
+                  smart_stitch: String((smartStitchSel.value || "ai") !== "off"),
                 });
                 return `/api/projects/${project.id}/export-stems?${params.toString()}`;
               },
@@ -10448,7 +10582,7 @@ function buildStage5FinalFilmView() {
         assembleBtn
       )
     ),
-    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5ScrubberBar, stage5OverflowNotice, continuityPanel, filmstrip, stage5ScoreBar, mixDrawer, backupsDrawer)
+    el("div", { className: "panel stack-col-18" }, screeningFrame, stage5ScrubberBar, smartStitchPanel, stage5OverflowNotice, continuityPanel, filmstrip, stage5ScoreBar, mixDrawer, backupsDrawer)
   );
 }
 
