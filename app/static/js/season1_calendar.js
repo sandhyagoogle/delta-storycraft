@@ -420,13 +420,12 @@ export const SEASON1_EPISODES = [
 const SHOWCASE_BY_ID = new Map(SHOWCASE_VIDEOS.map((v) => [v.id, v]));
 const scriptCache = new Map();
 
-const TRACK_FILTERS = [
-  { id: "all", label: "All Episodes" },
-  { id: "the_script", label: "Act I • The Script" },
-  { id: "the_look", label: "Act II • The Look" },
-  { id: "sound_cut", label: "Act III • Sound & Cut" },
-  { id: "premiere", label: "Act IV • Premiere" },
-];
+const ACT_META = {
+  the_script: { label: "The Script", dotClass: "is-act1" },
+  the_look: { label: "The Look", dotClass: "is-act2" },
+  sound_cut: { label: "Sound & Cut", dotClass: "is-act3" },
+  premiere: { label: "Premiere", dotClass: "is-act4" },
+};
 
 async function fetchEpisodeScript(ep) {
   if (scriptCache.has(ep.id)) return scriptCache.get(ep.id);
@@ -443,51 +442,18 @@ export function formatSeason1CalendarMarkdown() {
     "",
     `- **Pitch Deck (Google Slides):** ${SEASON1_SERIES.pitchDeckUrl}`,
     `- **Publishing Reference Guidelines:** [Google Cloud Tech YouTube Publishing Guidelines](${SEASON1_SERIES.gctGuidelinesUrl}) (\`go/gct-youtube-publishing-guidelines\`)`,
-    `- **Scope:** Season 1 episodes only (not applied to general StoryCraft projects)`,
     `- **Live Creative Studio:** ${SEASON1_SERIES.liveAppUrl}`,
-    `- **Platform:** ${SEASON1_SERIES.platform}`,
     `- **Cadence:** ${SEASON1_SERIES.cadence}`,
     `- **Runtime:** ${SEASON1_SERIES.runtime}`,
-    `- **Audience:** ${SEASON1_SERIES.audience}`,
     `- **Voice Policy:** ${SEASON1_SERIES.voicePolicy}`,
     "",
-    "## YouTube Craft & Publishing Standards (Season 1 Only)",
-    ...GCT_PREPUBLISH_RULES.map((r) => `- **${r.title}:** ${r.detail}`),
-    "",
-    "## Already on Screen — Four Living Stories",
-    ...SHOWCASE_VIDEOS.map((v) => `- [${v.title}](${v.url}) — ${v.angle}`),
-    "",
-    "## Season 1 Filmmaker Schedule (10 Weeks • S1 E 01 – S1 E 10)",
-    "",
-    "| ID | Act & Week | Episode Title | Format | Playbook & Runtime | Creative Focus | Script File |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
+    "| ID | Date | Act | Episode Title | Script File |",
+    "| --- | --- | --- | --- | --- |",
     ...SEASON1_EPISODES.map(
       (ep) =>
-        `| **${ep.code}** | ${ep.trackLabel} • ${ep.weekLabel} (${ep.publishDate}) | **${ep.title}** | ${ep.gctFormat} | ${ep.playbookLabel} • 5:00 (30 scenes) | ${ep.modelsAndStack.join(", ")} | \`${ep.scriptPath}\` |`
+        `| **${ep.code}** | ${ep.publishDate} | ${ep.trackLabel} | **${ep.title}** | \`${ep.scriptPath}\` |`
     ),
-    "",
-    "## Episode Treatments",
   ];
-
-  for (const ep of SEASON1_EPISODES) {
-    const refs = ep.showcaseIds
-      .map((id) => SHOWCASE_BY_ID.get(id))
-      .filter(Boolean)
-      .map((v) => `[${v.title}](${v.url})`)
-      .join(", ");
-    lines.push(
-      "",
-      `### ${ep.code} (${ep.trackLabel} • ${ep.weekLabel} • ${ep.publishDate}) — ${ep.title}`,
-      `- **Format & Runtime:** ${ep.gctFormat} • YouTube (16:9 Widescreen) • 5:00 (300s, 30 scenes)`,
-      `- **Opening Hook:** ${ep.hook}`,
-      `- **Director's Craft:** ${ep.whatBuildersLearn}`,
-      `- **Creative Palette:** ${ep.modelsAndStack.join(" • ")}`,
-      `- **Poster Thumbnail:** ${ep.thumbnailConcept}`,
-      `- **Creative Mini-Challenge:** ${ep.miniChallenge}`,
-      `- **Reference Film Tie-In:** ${refs}`,
-      `- **Filmmaker Script:** \`${ep.scriptPath}\` (\`${ep.starter.template}\` • 5:00 • Rehearsal Voice: ${ep.starter.voice} — swap for warm human studio VO or obtain channel LGTM before public release)`
-    );
-  }
   return lines.join("\n");
 }
 
@@ -502,20 +468,26 @@ function buildExternalLink(href, text, className, title = "") {
   });
 }
 
+function parseCalendarDate(publishDate) {
+  // e.g. "Tue, Jan 12" -> { month: "JAN", weekday: "Tue", day: "12" }
+  const m = String(publishDate || "").match(/^([A-Za-z]+),\s*([A-Za-z]+)\s+(\d+)$/);
+  if (!m) return { month: "SCHED", weekday: "", day: publishDate || "" };
+  return { month: m[2].toUpperCase(), weekday: m[1], day: m[3] };
+}
+
 /**
- * Open the Season 1: The Art of Generative Filmmaking 10-episode YouTube publishing calendar modal.
- * Every episode can preview its full 5-minute (30-scene) filmmaker script or load it straight into New Film.
+ * Open an ultra-minimal, single-glance Season 1 publishing calendar modal (all 10 Tuesdays visible at once).
+ * Click any row to peek at its brief, or open/load its full 5-minute script with one click.
  */
 export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
-  let activeTrack = "all";
-  const filterWrap = el("div", { className: "calendar-filter-bar" });
-  const listHost = el("div", { className: "calendar-episode-grid" });
+  let expandedId = null;
+  const scheduleHost = el("div", { className: "cal-agenda" });
 
   async function launchWithFullScript(ep, triggerBtn) {
     const origText = triggerBtn ? triggerBtn.textContent : "";
     if (triggerBtn) {
       triggerBtn.disabled = true;
-      triggerBtn.textContent = "Loading script…";
+      triggerBtn.textContent = "Loading…";
     }
     let scriptData = null;
     try {
@@ -538,7 +510,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
     const origText = triggerBtn ? triggerBtn.textContent : "";
     if (triggerBtn) {
       triggerBtn.disabled = true;
-      triggerBtn.textContent = "Loading…";
+      triggerBtn.textContent = "…";
     }
     let scriptData;
     try {
@@ -555,24 +527,8 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
 
     const metaRow = el(
       "div",
-      { className: "calendar-hero-facts" },
-      el("span", { className: "badge badge-accent", text: ep.code }),
-      el("span", { className: "badge badge-teal", text: ep.gctFormat }),
-      el("span", { className: "badge badge-muted", text: ep.playbookLabel }),
-      el("span", {
-        className: "badge badge-muted",
-        text: `5:00 • ${scriptData.explicit_scene_count || 30} scenes • ${scriptData.word_count || 0} words • YouTube 16:9`,
-      }),
-      el("span", { className: "badge badge-muted", text: `Rehearsal Voice: ${ep.starter.voice}` })
-    );
-
-    const policyNote = el(
-      "div",
-      { className: "calendar-gct-policy" },
-      el("strong", { text: "Premiere Note (Season 1 Only): " }),
-      el("span", {
-        text: `${SEASON1_SERIES.voicePolicy} Poster Thumbnail: ${ep.thumbnailConcept}.`,
-      })
+      { className: "cal-script-meta" },
+      el("span", { text: `${ep.code} · ${ep.publishDate} · 5:00 (${scriptData.explicit_scene_count || 30} scenes · ${scriptData.word_count || 0} words) · Voice: ${ep.starter.voice}` })
     );
 
     const preEl = el("pre", {
@@ -582,12 +538,12 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
 
     openModal(
       `${ep.code} — ${ep.title}`,
-      [metaRow, policyNote, preEl],
+      [metaRow, preEl],
       [
         el("button", {
           type: "button",
           className: "btn btn-primary",
-          text: "Load Script in StoryCraft →",
+          text: "Load Script →",
           onClick: () => {
             closeModal();
             if (typeof onLaunchEpisode === "function") {
@@ -603,7 +559,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
             try {
               if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
                 await navigator.clipboard.writeText(scriptData.text || "");
-                showToast(`Copied ${ep.code} 5-minute filmmaker script to clipboard.`);
+                showToast(`Copied ${ep.code} script to clipboard.`);
               }
             } catch {
               showToast(`Could not copy ${ep.code} script.`, true);
@@ -613,7 +569,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
         el("button", {
           type: "button",
           className: "btn btn-ghost",
-          text: "← Back to Calendar",
+          text: "← Calendar",
           onClick: () => openSeason1CalendarModal({ onLaunchEpisode }),
         }),
       ],
@@ -621,245 +577,161 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
     );
   }
 
-  const copyMdBtn = el("button", {
+  function renderSchedule() {
+    clear(scheduleHost);
+    let lastMonth = "";
+
+    for (const ep of SEASON1_EPISODES) {
+      const dt = parseCalendarDate(ep.publishDate);
+      if (dt.month !== lastMonth) {
+        lastMonth = dt.month;
+        scheduleHost.appendChild(el("div", { className: "cal-month-label", text: dt.month }));
+      }
+
+      const act = ACT_META[ep.track] || { label: ep.trackLabel, dotClass: "is-act1" };
+      const isExpanded = expandedId === ep.id;
+
+      const scriptBtn = el("button", {
+        type: "button",
+        className: "cal-row-btn",
+        text: "Script",
+        title: `Read full 5:00 script for ${ep.code}`,
+        onClick: (e) => {
+          e.stopPropagation();
+          openScriptPreview(ep, e.currentTarget);
+        },
+      });
+
+      const loadBtn = el("button", {
+        type: "button",
+        className: "cal-row-btn is-primary",
+        text: "Load →",
+        title: `Load ${ep.code} script into New Film`,
+        onClick: (e) => {
+          e.stopPropagation();
+          launchWithFullScript(ep, e.currentTarget);
+        },
+      });
+
+      const row = el(
+        "div",
+        {
+          className: isExpanded ? "cal-row is-expanded" : "cal-row",
+          role: "button",
+          tabIndex: "0",
+          onClick: () => {
+            expandedId = isExpanded ? null : ep.id;
+            renderSchedule();
+          },
+          onKeyDown: (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              expandedId = isExpanded ? null : ep.id;
+              renderSchedule();
+            }
+          },
+        },
+        el(
+          "div",
+          { className: "cal-col-date" },
+          el("span", { className: "cal-day-name", text: dt.weekday }),
+          el("span", { className: "cal-day-num", text: dt.day })
+        ),
+        el("span", { className: "cal-col-ep", text: String(ep.episodeNum).padStart(2, "0") }),
+        el("span", { className: "cal-col-title", text: ep.title, title: ep.title }),
+        el(
+          "span",
+          { className: "cal-col-act" },
+          el("span", { className: `cal-act-dot ${act.dotClass}` }),
+          el("span", { text: act.label })
+        ),
+        el("div", { className: "cal-col-actions" }, scriptBtn, loadBtn)
+      );
+
+      scheduleHost.appendChild(row);
+
+      if (isExpanded) {
+        const refLinks = ep.showcaseIds
+          .map((id) => SHOWCASE_BY_ID.get(id))
+          .filter(Boolean)
+          .map((v) => buildExternalLink(v.url, `▶ ${v.title}`, "cal-drawer-link", `${v.title} — ${v.angle}`));
+
+        scheduleHost.appendChild(
+          el(
+            "div",
+            { className: "cal-row-drawer" },
+            el("p", { className: "cal-drawer-hook", text: ep.hook }),
+            el(
+              "div",
+              { className: "cal-drawer-meta" },
+              el("span", { text: `Poster: ${ep.thumbnailConcept}` }),
+              refLinks.length ? el("span", { className: "cal-drawer-refs" }, ...refLinks) : null
+            )
+          )
+        );
+      }
+    }
+  }
+
+  renderSchedule();
+
+  const copyLink = el("button", {
     type: "button",
-    className: "btn btn-secondary btn-sm",
-    text: "Copy Markdown Plan",
-    title: "Copy the full 10-episode Season 1 filmmaking calendar as Markdown",
+    className: "cal-top-link",
+    text: "Copy Markdown",
     onClick: async () => {
       const md = formatSeason1CalendarMarkdown();
       try {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           await navigator.clipboard.writeText(md);
-          showToast("Copied 10-episode Season 1 Filmmaker Calendar (Markdown) to clipboard.");
-        } else {
-          showToast("Clipboard unavailable — see examples/season1_publishing_calendar.md in the repo.", true);
+          showToast("Copied Season 1 calendar (Markdown).");
         }
       } catch {
-        showToast("Could not access clipboard — see examples/season1_publishing_calendar.md.", true);
+        showToast("Could not copy calendar.", true);
       }
     },
   });
 
-  function renderFilters() {
-    clear(filterWrap);
-    for (const f of TRACK_FILTERS) {
-      const count =
-        f.id === "all"
-          ? SEASON1_EPISODES.length
-          : SEASON1_EPISODES.filter((ep) => ep.track === f.id).length;
-      filterWrap.appendChild(
-        el(
-          "button",
-          {
-            type: "button",
-            className: activeTrack === f.id ? "asset-filter-pill active" : "asset-filter-pill",
-            onClick: () => {
-              activeTrack = f.id;
-              renderFilters();
-              renderEpisodes();
-            },
-          },
-          el("span", { text: f.label }),
-          el("span", { className: "asset-filter-count", text: String(count) })
-        )
-      );
-    }
-  }
-
-  function renderEpisodes() {
-    clear(listHost);
-    const visible =
-      activeTrack === "all"
-        ? SEASON1_EPISODES
-        : SEASON1_EPISODES.filter((ep) => ep.track === activeTrack);
-
-    for (const ep of visible) {
-      const showcaseLinks = ep.showcaseIds
-        .map((id) => SHOWCASE_BY_ID.get(id))
-        .filter(Boolean)
-        .map((v) => buildExternalLink(v.url, `▶ ${v.title}`, "calendar-showcase-link", `${v.title} — ${v.angle}`));
-
-      const previewBtn = el("button", {
-        type: "button",
-        className: "btn btn-ghost btn-sm",
-        text: "Script",
-        title: `Read full 5-minute (30-scene) filmmaker script for ${ep.code}`,
-        onClick: (e) => openScriptPreview(ep, e.currentTarget),
-      });
-
-      const launchBtn = el("button", {
-        type: "button",
-        className: "btn btn-primary btn-sm",
-        text: "Load Script →",
-        title: `Attach ${ep.code}'s full 5-minute filmmaker script into New Film ready to direct`,
-        onClick: (e) => launchWithFullScript(ep, e.currentTarget),
-      });
-
-      const card = el(
-        "article",
-        { className: "calendar-episode-card" },
-        el(
-          "div",
-          { className: "calendar-ep-header" },
-          el(
-            "div",
-            { className: "calendar-ep-schedule" },
-            el("span", { className: "badge badge-accent", text: ep.code }),
-            el("span", { className: "calendar-ep-date", text: `${ep.trackLabel} • ${ep.weekLabel} (${ep.publishDate})` })
-          ),
-          el(
-            "div",
-            { className: "calendar-ep-badges" },
-            el("span", { className: "badge badge-teal", text: ep.gctFormat }),
-            el("span", {
-              className: "badge badge-muted",
-              text: "5:00 • 30 scenes",
-            })
-          )
-        ),
-        el("h3", { className: "calendar-ep-title", text: ep.title }),
-        el("p", { className: "calendar-ep-hook", text: ep.hook }),
-        el(
-          "div",
-          { className: "calendar-ep-detail" },
-          el("span", { className: "calendar-ep-label", text: "The story & director's craft" }),
-          el("p", { className: "calendar-ep-copy", text: ep.whatBuildersLearn })
-        ),
-        el(
-          "div",
-          { className: "calendar-ep-meta-grid" },
-          el(
-            "div",
-            { className: "calendar-ep-meta-block" },
-            el("span", { className: "calendar-ep-label", text: "Craft Focus & Creative Tools" }),
-            el(
-              "div",
-              { className: "calendar-pill-row" },
-              el("span", { className: "calendar-tech-pill is-playbook", text: ep.playbookLabel }),
-              ...ep.modelsAndStack.map((m) => el("span", { className: "calendar-tech-pill", text: m }))
-            )
-          ),
-          el(
-            "div",
-            { className: "calendar-ep-meta-block" },
-            el("span", { className: "calendar-ep-label", text: "Poster Thumbnail & Creative Challenge" }),
-            el("span", {
-              className: "calendar-ep-subtext",
-              text: `Poster: ${ep.thumbnailConcept}`,
-            }),
-            el("span", {
-              className: "calendar-ep-subtext",
-              text: `Challenge: ${ep.miniChallenge}`,
-            })
-          )
-        ),
-        el(
-          "div",
-          { className: "calendar-ep-footer" },
-          el(
-            "div",
-            { className: "calendar-showcase-row" },
-            el("span", { className: "calendar-ep-label", text: "Reference Film:" }),
-            ...showcaseLinks
-          ),
-          el("div", { className: "calendar-ep-actions" }, previewBtn, launchBtn)
-        )
-      );
-      listHost.appendChild(card);
-    }
-  }
-
-  renderFilters();
-  renderEpisodes();
-
-  const gctChecklist = el(
-    "details",
-    { className: "calendar-gct-details" },
-    el("summary", {
-      className: "calendar-gct-summary",
-      text: "Season 1 YouTube Craft & Publishing Checklist (8 Standards)",
-    }),
+  const topStrip = el(
+    "div",
+    { className: "cal-top-strip" },
+    el("span", { className: "cal-top-meta", text: "10 Tuesdays · Jan 12 – Mar 16 · 5:00 each (16:9 YouTube)" }),
     el(
       "div",
-      { className: "calendar-gct-grid" },
-      ...GCT_PREPUBLISH_RULES.map((rule) =>
-        el(
-          "div",
-          { className: "calendar-gct-rule" },
-          el("strong", { text: rule.title }),
-          el("p", { text: rule.detail })
-        )
-      )
+      { className: "cal-top-links" },
+      buildExternalLink(SEASON1_SERIES.pitchDeckUrl, "Deck ↗", "cal-top-link", "Open Pitch Deck"),
+      buildExternalLink(SEASON1_SERIES.gctGuidelinesUrl, "Guidelines ↗", "cal-top-link", "Open Publishing Guidelines"),
+      buildExternalLink(SEASON1_SERIES.liveAppUrl, "Live Studio ↗", "cal-top-link", "Open Live Studio"),
+      copyLink
     )
   );
 
-  const heroBanner = el(
-    "div",
-    { className: "calendar-hero-banner" },
+  const notesFooter = el(
+    "details",
+    { className: "cal-notes-footer" },
+    el("summary", { className: "cal-notes-summary", text: "Publishing notes & showcase films" }),
     el(
       "div",
-      { className: "calendar-hero-top" },
+      { className: "cal-notes-body" },
+      el("p", { className: "cal-notes-policy", text: SEASON1_SERIES.voicePolicy }),
       el(
         "div",
-        { className: "calendar-hero-copy" },
-        el("p", { className: "calendar-hero-summary", text: SEASON1_SERIES.subtitle }),
-        el(
-          "div",
-          { className: "calendar-hero-facts" },
-          el("span", { className: "badge badge-teal", text: SEASON1_SERIES.platform }),
-          el("span", { className: "badge badge-muted", text: SEASON1_SERIES.cadence }),
-          el("span", { className: "badge badge-muted", text: `Runtime: ${SEASON1_SERIES.runtime}` }),
-          el("span", { className: "badge badge-accent", text: "Filmmaker Series • Season 1" })
+        { className: "cal-notes-films" },
+        ...SHOWCASE_VIDEOS.map((v) =>
+          buildExternalLink(v.url, `▶ ${v.title}`, "cal-drawer-link", `${v.title} — ${v.angle}`)
         )
       ),
       el(
-        "div",
-        { className: "calendar-hero-actions" },
-        buildExternalLink(
-          SEASON1_SERIES.pitchDeckUrl,
-          "Pitch Deck ↗",
-          "btn btn-ghost btn-sm",
-          "Open Season 1: The Art of Generative Filmmaking Pitch Deck"
-        ),
-        buildExternalLink(
-          SEASON1_SERIES.gctGuidelinesUrl,
-          "Publishing Guidelines ↗",
-          "btn btn-ghost btn-sm",
-          "Open Google Cloud Tech YouTube Publishing Guidelines"
-        ),
-        buildExternalLink(SEASON1_SERIES.liveAppUrl, "Live Studio ↗", "btn btn-ghost btn-sm", "Open deployed studio"),
-        copyMdBtn
-      )
-    ),
-    el(
-      "div",
-      { className: "calendar-gct-policy" },
-      el("strong", { text: "Human-First Voice & Sound (Season 1 Only): " }),
-      el("span", { text: SEASON1_SERIES.voicePolicy })
-    ),
-    gctChecklist,
-    el(
-      "div",
-      { className: "calendar-showcase-strip" },
-      el("span", { className: "calendar-ep-label", text: "Already on Screen:" }),
-      ...SHOWCASE_VIDEOS.map((v) =>
-        buildExternalLink(v.url, `▶ ${v.title}`, "calendar-showcase-pill", `${v.title} — ${v.angle}`)
+        "ul",
+        { className: "cal-notes-rules" },
+        ...GCT_PREPUBLISH_RULES.map((r) =>
+          el("li", {}, el("strong", { text: `${r.title}: ` }), el("span", { text: r.detail }))
+        )
       )
     )
   );
 
-  const toolbar = el(
-    "div",
-    { className: "calendar-toolbar" },
-    filterWrap,
-    el("span", {
-      className: "calendar-toolbar-hint",
-      text: "Read any 5-minute filmmaker script or click Load Script → to direct it in New Film.",
-    })
-  );
-
-  openModal(SEASON1_SERIES.title, [heroBanner, toolbar, listHost], [], {
+  openModal("Season 1 Calendar", [topStrip, scheduleHost, notesFooter], [], {
     panelClass: "modal-panel-wide calendar-modal-panel",
   });
 }
