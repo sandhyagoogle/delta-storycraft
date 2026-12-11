@@ -246,12 +246,22 @@ def test_season1_publishing_calendar_linked_and_valid():
         ):
             assert expected_url in src
 
-        # Every episode starter playbook, voice, 5+ min duration, and S1 E 01..10 code matches GCT allow-lists
+        # Every episode starter playbook, voice, 5+ min duration, vision, thumbnail, and S1 E 01..10 code matches allow-lists
         codes = re.findall(r'code:\s*"(S1 E \d{2})"', src)
+        visions = re.findall(r'vision:\s*"([^"]+)"', src)
+        thumbs = re.findall(r'thumb:\s*"(/static/images/season1/ep\d{2}\.jpg)"', src)
         templates = re.findall(r'template:\s*"([a-z0-9_]+)"', src)
         voices = re.findall(r'voice:\s*"([A-Za-z]+)"', src)
         durations = [int(d) for d in re.findall(r"duration:\s*(\d+)", src)]
         assert codes == [f"S1 E {i:02d}" for i in range(1, 11)]
+        assert len(visions) == 10
+        assert all(1 <= len(v.split()) <= 5 for v in visions)
+        assert thumbs == [f"/static/images/season1/ep{i:02d}.jpg" for i in range(1, 11)]
+        for thumb_url in thumbs:
+            r_img = client.get(thumb_url)
+            assert r_img.status_code == 200
+            assert r_img.headers["content-type"].startswith("image/jpeg")
+            assert r_img.content[:2] == b"\xff\xd8"
         assert len(templates) == 10
         assert len(voices) == 10
         assert len(durations) == 10

@@ -115,6 +115,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act I • The Script",
     gctFormat: "Craft Walkthrough",
     title: "From One Spark to a Five-Minute Movie",
+    vision: "One Spark → Full Film",
+    thumb: "/static/images/season1/ep01.jpg",
     hook: "Most AI video stops at a flashy six-second moment. Watch how a filmmaker directs a single quiet sentence into a complete, emotionally cohesive five-minute film.",
     whatBuildersLearn:
       "Open on the finished movie first, then walk through directing five creative departments as one unified vision — Story, Visual Look, Cast & Sets, Voice & Score, and Final Cut.",
@@ -146,6 +148,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act I • The Script",
     gctFormat: "Storyboard Craft",
     title: "Every Great Film Begins on the Storyboard Wall",
+    vision: "30-Beat Storyboard",
+    thumb: "/static/images/season1/ep02.jpg",
     hook: "Great movies aren't improvised shot by shot — sculpt one creative premise into thirty ten-second visual beats where every frame carries one clear emotion.",
     whatBuildersLearn:
       "Master the One Shot, One Emotion rule, shape a five-minute rhythm across thirty visual breaths, name cast and worlds upfront, and pace dialogue against silence.",
@@ -177,6 +181,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act II • The Look",
     gctFormat: "Cinematography Lookbook",
     title: "One Visual Soul from First Frame to Final Credits",
+    vision: "One Visual Look",
+    thumb: "/static/images/season1/ep03.jpg",
     hook: "Anchor one unforgettable film look — lighting, grain, lens warmth, and shadow harmony — and carry that unmistakable signature across thirty completely different locations.",
     whatBuildersLearn:
       "Craft one North Star Master Look Frame, separate lighting mood from literal objects, balance warm practical highlights against deep shadows, and hold one color grade across day and night.",
@@ -208,6 +214,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act II • The Look",
     gctFormat: "Casting Walkthrough",
     title: "Casting a Hero Your Audience Knows in Every Cut",
+    vision: "Same Hero, Every Cut",
+    thumb: "/static/images/season1/ep04.jpg",
     hook: "Audiences fall in love with people, not shifting faces — use the two-portrait screen-test method so your protagonist stays unmistakable from intimate close-up to wide shot.",
     whatBuildersLearn:
       "Capture an intimate Rembrandt screen-test portrait first, derive a full-wardrobe standing reference directly from that face, assign one iconic costume signature, and direct expressive emotion on camera.",
@@ -239,6 +247,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act II • The Look",
     gctFormat: "Production Design",
     title: "Production Design: Building Movie Worlds That Feel Real",
+    vision: "Grounded Film Sets",
+    thumb: "/static/images/season1/ep05.jpg",
     hook: "Keep movie locations physically grounded as cameras move by scouting clean exterior streets and matching interior rooms separately — completely empty before actors enter.",
     whatBuildersLearn:
       "Apply the One Frame, One Point of View rule, match exterior architecture to lived-in interiors seamlessly, keep master sets unoccupied, and anchor props and horizons for solid movement.",
@@ -270,6 +280,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act III • Sound & Cut",
     gctFormat: "Voice & Pacing",
     title: "Voice and Rhythm: Letting the Storyteller Lead the Edit",
+    vision: "Voice Leads the Cut",
+    thumb: "/static/images/season1/ep06.jpg",
     hook: "Never clip a breath or rush a line — discover the documentary editor's voice-first craft, where natural spoken cadence and warm human delivery dictate every visual cut.",
     whatBuildersLearn:
       "Write for the human ear instead of the page, time narration before locking picture length, rehearse privately with a table-read voice then record warm human voiceover for premiere, and align clean captions.",
@@ -301,6 +313,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act III • Sound & Cut",
     gctFormat: "Film Scoring",
     title: "Original Score: Weaving Voice, Foley and Music into Emotion",
+    vision: "Voice, Foley & Score",
+    thumb: "/static/images/season1/ep07.jpg",
     hook: "Close your eyes in a movie theater and half the emotion is still alive — layer intimate voice, living-world foley, and an unbroken original score that swells in silence and bows to speech.",
     whatBuildersLearn:
       "Keep on-camera sound purely tactile and foley-rich, compose one continuous instrumental theme with Lyria that bridges cuts smoothly, and sculpt the dance between warm music and clear narration.",
@@ -332,6 +346,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act III • Sound & Cut",
     gctFormat: "Camera Continuity",
     title: "Invisible Cuts: Carrying Fluid Camera Movement Across Shots",
+    vision: "Seamless Camera Cuts",
+    thumb: "/static/images/season1/ep08.jpg",
     hook: "The greatest compliment an editor can hear is that nobody noticed the cut — bridge the crispest closing frame of Shot 1 straight into Shot 2 so clips flow like one unbroken move.",
     whatBuildersLearn:
       "Choose between establishing, fresh-angle, and continuous cuts, anchor rooms with a master blocking frame, bridge cleanly off a sharp tail frame, and match motion direction and eyelines across seams.",
@@ -363,6 +379,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act IV • Premiere",
     gctFormat: "Director's Craft Essay",
     title: "The Director's Eye: Catching Every Tiny Flaw Before Release",
+    vision: "Director's Continuity Eye",
+    thumb: "/static/images/season1/ep09.jpg",
     hook: "Taste is what turns an experiment into cinema — develop a script supervisor's five-point eye to spot continuity slips early, refine cleanly once, and build your studio taste book.",
     whatBuildersLearn:
       "Inspect faces, light, grounded sets, frame cleanliness, and motion across beginning, middle, and closing beats; reshoot thoughtfully once; and turn discoveries into positive creative habits.",
@@ -394,6 +412,8 @@ export const SEASON1_EPISODES = [
     trackLabel: "Act IV • Premiere",
     gctFormat: "Season Finale Showcase",
     title: "Premiere Night: Bringing Your Creative Studio to Makers Everywhere",
+    vision: "Premiere Night Studio",
+    thumb: "/static/images/season1/ep10.jpg",
     hook: "A movie isn't finished until the house lights dim — bring all ten chapters of filmmaking craft into one shared creative studio, protect every draft, and step into premiere night.",
     whatBuildersLearn:
       "Archive every storyboard, lookbook, and cut safely on Google Cloud, host private team screenings without stepping on a collaborator's film, and complete the premiere-night checklist for YouTube.",
@@ -421,11 +441,26 @@ const SHOWCASE_BY_ID = new Map(SHOWCASE_VIDEOS.map((v) => [v.id, v]));
 const scriptCache = new Map();
 
 const ACT_META = {
-  the_script: { label: "The Script", dotClass: "is-act1" },
-  the_look: { label: "The Look", dotClass: "is-act2" },
+  the_script: { label: "Script", dotClass: "is-act1" },
+  the_look: { label: "Look", dotClass: "is-act2" },
   sound_cut: { label: "Sound & Cut", dotClass: "is-act3" },
   premiere: { label: "Premiere", dotClass: "is-act4" },
 };
+
+const CALENDAR_BANDS = [
+  {
+    range: "WEEKS 1 – 5  ·  JAN 12 – FEB 9",
+    acts: ["the_script", "the_look"],
+    start: 0,
+    end: 5,
+  },
+  {
+    range: "WEEKS 6 – 10  ·  FEB 16 – MAR 16",
+    acts: ["sound_cut", "premiere"],
+    start: 5,
+    end: 10,
+  },
+];
 
 async function fetchEpisodeScript(ep) {
   if (scriptCache.has(ep.id)) return scriptCache.get(ep.id);
@@ -434,27 +469,31 @@ async function fetchEpisodeScript(ep) {
   return res;
 }
 
+function parseCalendarDate(publishDate) {
+  // e.g. "Tue, Jan 12" -> { month: "Jan", weekday: "Tue", day: "12", dateLabel: "Jan 12" }
+  const m = String(publishDate || "").match(/^([A-Za-z]+),\s*([A-Za-z]+)\s+(\d+)$/);
+  if (!m) return { month: "", weekday: "", day: "", dateLabel: publishDate || "" };
+  return { month: m[2], weekday: m[1], day: m[3], dateLabel: `${m[2]} ${m[3]}` };
+}
+
 export function formatSeason1CalendarMarkdown() {
-  const lines = [
-    `# ${SEASON1_SERIES.title}`,
+  const rowMd = (slice) => {
+    const hdr = `| ${slice.map((ep) => `W${ep.episodeNum} · ${parseCalendarDate(ep.publishDate).dateLabel}`).join(" | ")} |`;
+    const sep = `| ${slice.map(() => ":---:").join(" | ")} |`;
+    const cells = `| ${slice
+      .map((ep) => `**${ep.vision}**<br>\`▶ 5:00\` · [${ep.code}](${ep.scriptPath})`)
+      .join(" | ")} |`;
+    return [hdr, sep, cells];
+  };
+  return [
+    "# Season 1 Calendar",
     "",
-    SEASON1_SERIES.subtitle,
+    "10 Tuesdays · Jan 12 – Mar 16 · 5:00 YouTube (16:9)",
     "",
-    `- **Pitch Deck (Google Slides):** ${SEASON1_SERIES.pitchDeckUrl}`,
-    `- **Publishing Reference Guidelines:** [Google Cloud Tech YouTube Publishing Guidelines](${SEASON1_SERIES.gctGuidelinesUrl}) (\`go/gct-youtube-publishing-guidelines\`)`,
-    `- **Live Creative Studio:** ${SEASON1_SERIES.liveAppUrl}`,
-    `- **Cadence:** ${SEASON1_SERIES.cadence}`,
-    `- **Runtime:** ${SEASON1_SERIES.runtime}`,
-    `- **Voice Policy:** ${SEASON1_SERIES.voicePolicy}`,
+    ...rowMd(SEASON1_EPISODES.slice(0, 5)),
     "",
-    "| ID | Date | Act | Episode Title | Script File |",
-    "| --- | --- | --- | --- | --- |",
-    ...SEASON1_EPISODES.map(
-      (ep) =>
-        `| **${ep.code}** | ${ep.publishDate} | ${ep.trackLabel} | **${ep.title}** | \`${ep.scriptPath}\` |`
-    ),
-  ];
-  return lines.join("\n");
+    ...rowMd(SEASON1_EPISODES.slice(5, 10)),
+  ].join("\n");
 }
 
 function buildExternalLink(href, text, className, title = "") {
@@ -468,20 +507,18 @@ function buildExternalLink(href, text, className, title = "") {
   });
 }
 
-function parseCalendarDate(publishDate) {
-  // e.g. "Tue, Jan 12" -> { month: "JAN", weekday: "Tue", day: "12" }
-  const m = String(publishDate || "").match(/^([A-Za-z]+),\s*([A-Za-z]+)\s+(\d+)$/);
-  if (!m) return { month: "SCHED", weekday: "", day: publishDate || "" };
-  return { month: m[2].toUpperCase(), weekday: m[1], day: m[3] };
-}
-
 /**
- * Open an ultra-minimal, single-glance Season 1 publishing calendar modal (all 10 Tuesdays visible at once).
- * Click any row to peek at its brief, or open/load its full 5-minute script with one click.
+ * Open a 10-second visual Season 1 calendar table (5x2 weekly grid with 16:9 video-vision placeholders).
+ * Hover or select any week to preview or load its full 5-minute script with one click.
  */
 export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
-  let expandedId = null;
-  const scheduleHost = el("div", { className: "cal-agenda" });
+  let selectedId = null;
+  const boardHost = el("div", {
+    className: "cal-board",
+    role: "grid",
+    "aria-label": "Season 1 Weekly Video Calendar",
+  });
+  const focusHost = el("div", { className: "cal-focus-bar" });
 
   async function launchWithFullScript(ep, triggerBtn) {
     const origText = triggerBtn ? triggerBtn.textContent : "";
@@ -528,7 +565,9 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
     const metaRow = el(
       "div",
       { className: "cal-script-meta" },
-      el("span", { text: `${ep.code} · ${ep.publishDate} · 5:00 (${scriptData.explicit_scene_count || 30} scenes · ${scriptData.word_count || 0} words) · Voice: ${ep.starter.voice}` })
+      el("span", {
+        text: `${ep.code} · ${ep.publishDate} · 5:00 (${scriptData.explicit_scene_count || 30} scenes · ${scriptData.word_count || 0} words) · Voice: ${ep.starter.voice}`,
+      })
     );
 
     const preEl = el("pre", {
@@ -577,114 +616,175 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
     );
   }
 
-  function renderSchedule() {
-    clear(scheduleHost);
-    let lastMonth = "";
+  function renderFocusBar() {
+    clear(focusHost);
+    const ep = SEASON1_EPISODES.find((item) => item.id === selectedId);
+    if (!ep) {
+      focusHost.appendChild(
+        el("span", {
+          className: "cal-focus-hint",
+          text: "Click a week to inspect · hover any video slot for Script or Load →",
+        })
+      );
+      return;
+    }
 
-    for (const ep of SEASON1_EPISODES) {
-      const dt = parseCalendarDate(ep.publishDate);
-      if (dt.month !== lastMonth) {
-        lastMonth = dt.month;
-        scheduleHost.appendChild(el("div", { className: "cal-month-label", text: dt.month }));
-      }
-
-      const act = ACT_META[ep.track] || { label: ep.trackLabel, dotClass: "is-act1" };
-      const isExpanded = expandedId === ep.id;
-
-      const scriptBtn = el("button", {
-        type: "button",
-        className: "cal-row-btn",
-        text: "Script",
-        title: `Read full 5:00 script for ${ep.code}`,
-        onClick: (e) => {
-          e.stopPropagation();
-          openScriptPreview(ep, e.currentTarget);
-        },
-      });
-
-      const loadBtn = el("button", {
-        type: "button",
-        className: "cal-row-btn is-primary",
-        text: "Load →",
-        title: `Load ${ep.code} script into New Film`,
-        onClick: (e) => {
-          e.stopPropagation();
-          launchWithFullScript(ep, e.currentTarget);
-        },
-      });
-
-      const row = el(
+    const dt = parseCalendarDate(ep.publishDate);
+    const act = ACT_META[ep.track] || { label: ep.trackLabel, dotClass: "is-act1" };
+    focusHost.append(
+      el(
         "div",
-        {
-          className: isExpanded ? "cal-row is-expanded" : "cal-row",
-          role: "button",
-          tabIndex: "0",
-          onClick: () => {
-            expandedId = isExpanded ? null : ep.id;
-            renderSchedule();
-          },
-          onKeyDown: (e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              expandedId = isExpanded ? null : ep.id;
-              renderSchedule();
-            }
-          },
-        },
-        el(
-          "div",
-          { className: "cal-col-date" },
-          el("span", { className: "cal-day-name", text: dt.weekday }),
-          el("span", { className: "cal-day-num", text: dt.day })
-        ),
-        el("span", { className: "cal-col-ep", text: String(ep.episodeNum).padStart(2, "0") }),
-        el("span", { className: "cal-col-title", text: ep.title, title: ep.title }),
-        el(
-          "span",
-          { className: "cal-col-act" },
-          el("span", { className: `cal-act-dot ${act.dotClass}` }),
-          el("span", { text: act.label })
-        ),
-        el("div", { className: "cal-col-actions" }, scriptBtn, loadBtn)
+        { className: "cal-focus-info" },
+        el("span", { className: `cal-act-dot ${act.dotClass}` }),
+        el("span", { className: "cal-focus-code", text: `W${ep.episodeNum} · ${dt.dateLabel}` }),
+        el("span", { className: "cal-focus-title", text: ep.title, title: ep.title })
+      ),
+      el(
+        "div",
+        { className: "cal-focus-actions" },
+        el("button", {
+          type: "button",
+          className: "cal-slot-btn",
+          text: "Script",
+          onClick: (e) => openScriptPreview(ep, e.currentTarget),
+        }),
+        el("button", {
+          type: "button",
+          className: "cal-slot-btn is-primary",
+          text: "Load Script →",
+          onClick: (e) => launchWithFullScript(ep, e.currentTarget),
+        })
+      )
+    );
+  }
+
+  function renderBoard() {
+    clear(boardHost);
+
+    for (const band of CALENDAR_BANDS) {
+      const bandLegend = el(
+        "div",
+        { className: "cal-band-legend" },
+        ...band.acts.map((actKey) => {
+          const act = ACT_META[actKey];
+          return el(
+            "span",
+            { className: "cal-legend-item" },
+            el("span", { className: `cal-act-dot ${act.dotClass}` }),
+            el("span", { text: act.label })
+          );
+        })
       );
 
-      scheduleHost.appendChild(row);
+      boardHost.appendChild(
+        el(
+          "div",
+          { className: "cal-band-head" },
+          el("span", { className: "cal-band-range", text: band.range }),
+          bandLegend
+        )
+      );
 
-      if (isExpanded) {
-        const refLinks = ep.showcaseIds
-          .map((id) => SHOWCASE_BY_ID.get(id))
-          .filter(Boolean)
-          .map((v) => buildExternalLink(v.url, `▶ ${v.title}`, "cal-drawer-link", `${v.title} — ${v.angle}`));
+      const weekRow = el("div", { className: "cal-week-row", role: "row" });
 
-        scheduleHost.appendChild(
+      for (const ep of SEASON1_EPISODES.slice(band.start, band.end)) {
+        const dt = parseCalendarDate(ep.publishDate);
+        const act = ACT_META[ep.track] || { label: ep.trackLabel, dotClass: "is-act1" };
+        const isSelected = selectedId === ep.id;
+        const epTag = `E${String(ep.episodeNum).padStart(2, "0")}`;
+
+        const scriptBtn = el("button", {
+          type: "button",
+          className: "cal-slot-btn",
+          text: "Script",
+          title: `Read 5:00 script for ${ep.code}`,
+          onClick: (e) => {
+            e.stopPropagation();
+            openScriptPreview(ep, e.currentTarget);
+          },
+        });
+
+        const loadBtn = el("button", {
+          type: "button",
+          className: "cal-slot-btn is-primary",
+          text: "Load →",
+          title: `Load ${ep.code} into New Film`,
+          onClick: (e) => {
+            e.stopPropagation();
+            launchWithFullScript(ep, e.currentTarget);
+          },
+        });
+
+        const cell = el(
+          "div",
+          {
+            className: `cal-cell ${act.dotClass}${isSelected ? " is-selected" : ""}`,
+            role: "gridcell",
+            tabIndex: "0",
+            title: `${ep.code} (${ep.publishDate}) — ${ep.title}`,
+            onClick: () => {
+              selectedId = isSelected ? null : ep.id;
+              renderBoard();
+              renderFocusBar();
+            },
+            onKeyDown: (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                selectedId = isSelected ? null : ep.id;
+                renderBoard();
+                renderFocusBar();
+              }
+            },
+          },
           el(
             "div",
-            { className: "cal-row-drawer" },
-            el("p", { className: "cal-drawer-hook", text: ep.hook }),
+            { className: "cal-cell-head" },
             el(
-              "div",
-              { className: "cal-drawer-meta" },
-              el("span", { text: `Poster: ${ep.thumbnailConcept}` }),
-              refLinks.length ? el("span", { className: "cal-drawer-refs" }, ...refLinks) : null
-            )
-          )
+              "span",
+              { className: "cal-cell-date" },
+              el("span", { className: "cal-cell-week", text: `W${ep.episodeNum}` }),
+              el("span", { className: "cal-cell-day", text: dt.dateLabel })
+            ),
+            el("span", { className: `cal-cell-ep ${act.dotClass}`, text: epTag })
+          ),
+          el(
+            "div",
+            { className: "cal-video-slot" },
+            el("img", {
+              className: "cal-slot-img",
+              src: ep.thumb,
+              alt: `Week ${ep.episodeNum} video vision: ${ep.vision}`,
+              loading: "eager",
+              decoding: "async",
+            }),
+            el("span", { className: "cal-slot-play", "aria-hidden": "true" }),
+            el("span", { className: "cal-slot-dur", text: "5:00" }),
+            el("div", { className: "cal-slot-actions" }, scriptBtn, loadBtn)
+          ),
+          el("div", { className: "cal-cell-vision", text: ep.vision })
         );
+
+        weekRow.appendChild(cell);
       }
+
+      boardHost.appendChild(weekRow);
     }
   }
 
-  renderSchedule();
+  renderBoard();
+  renderFocusBar();
 
   const copyLink = el("button", {
     type: "button",
     className: "cal-top-link",
-    text: "Copy Markdown",
+    text: "Copy",
+    title: "Copy 10-week calendar table as Markdown",
     onClick: async () => {
       const md = formatSeason1CalendarMarkdown();
       try {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           await navigator.clipboard.writeText(md);
-          showToast("Copied Season 1 calendar (Markdown).");
+          showToast("Copied Season 1 calendar table (Markdown).");
         }
       } catch {
         showToast("Could not copy calendar.", true);
@@ -695,13 +795,11 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
   const topStrip = el(
     "div",
     { className: "cal-top-strip" },
-    el("span", { className: "cal-top-meta", text: "10 Tuesdays · Jan 12 – Mar 16 · 5:00 each (16:9 YouTube)" }),
+    el("span", { className: "cal-top-meta", text: "10 Tuesdays · Jan 12 – Mar 16 · 5:00 YouTube (16:9)" }),
     el(
       "div",
       { className: "cal-top-links" },
       buildExternalLink(SEASON1_SERIES.pitchDeckUrl, "Deck ↗", "cal-top-link", "Open Pitch Deck"),
-      buildExternalLink(SEASON1_SERIES.gctGuidelinesUrl, "Guidelines ↗", "cal-top-link", "Open Publishing Guidelines"),
-      buildExternalLink(SEASON1_SERIES.liveAppUrl, "Live Studio ↗", "cal-top-link", "Open Live Studio"),
       copyLink
     )
   );
@@ -709,18 +807,20 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
   const notesFooter = el(
     "details",
     { className: "cal-notes-footer" },
-    el("summary", { className: "cal-notes-summary", text: "Publishing notes & showcase films" }),
+    el("summary", { className: "cal-notes-summary", text: "Notes & reference links" }),
     el(
       "div",
       { className: "cal-notes-body" },
-      el("p", { className: "cal-notes-policy", text: SEASON1_SERIES.voicePolicy }),
       el(
         "div",
         { className: "cal-notes-films" },
+        buildExternalLink(SEASON1_SERIES.gctGuidelinesUrl, "Publishing Guidelines ↗", "cal-top-link", "Open Publishing Guidelines"),
+        buildExternalLink(SEASON1_SERIES.liveAppUrl, "Live Studio ↗", "cal-top-link", "Open Live Studio"),
         ...SHOWCASE_VIDEOS.map((v) =>
           buildExternalLink(v.url, `▶ ${v.title}`, "cal-drawer-link", `${v.title} — ${v.angle}`)
         )
       ),
+      el("p", { className: "cal-notes-policy", text: SEASON1_SERIES.voicePolicy }),
       el(
         "ul",
         { className: "cal-notes-rules" },
@@ -731,7 +831,7 @@ export function openSeason1CalendarModal({ onLaunchEpisode } = {}) {
     )
   );
 
-  openModal("Season 1 Calendar", [topStrip, scheduleHost, notesFooter], [], {
+  openModal("Season 1 Calendar", [topStrip, boardHost, focusHost, notesFooter], [], {
     panelClass: "modal-panel-wide calendar-modal-panel",
   });
 }
