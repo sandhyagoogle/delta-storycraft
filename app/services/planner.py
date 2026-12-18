@@ -17,7 +17,6 @@ from app.services.gemini_client import gemini_service
 from app.services.mock_provider import mock_blueprint, mock_intake_questions
 from app.services.prompt_compiler import (
     compile_scene_prompt,
-    compile_temporal_style_video_prompt,
     compute_recommended_duration,
     normalize_tts_markup_tags,
     sanitize_continuous_temporal_style,
@@ -1035,7 +1034,7 @@ Mandatory Failure-Prevention Guardrails to enforce in every asset and scene desc
 
 Rules for Story-Matched Style & Narrator Voice Casting (apply `story-style-inspiration` & `narrator-voice-casting` skills strictly):
 - STUDY THE STORY FIRST before choosing `style_guide`: identify genre, historical era, cultural setting, emotional stakes, and — if the story is a popular franchise, classic book/film, or recognizable genre lineage (e.g. Harry Potter / wizarding fantasy, Star Wars space opera, Studio Ghibli pastoral anime, Pixar/Laika family animation, noir detective, Google Cloud / modern software explainer) — craft `visual_style`, `style_key_prompt`, `color_palette`, `lighting`, and `temporal_style` directly inspired by the authentic cinematic/visual craft of that world (never default to generic clay/felt unless the story genuinely belongs to a handcrafted storybook/mini-doc world, and always respect any explicit override in `Creator creative choices`).
-- Match `temporal_style` to the story's true IN-SHOT camera movement, motion cadence, rigid world-lock, and deliberate camera stopping cues (e.g., sweeping crane glides and smooth 24fps candlelit tracking for wizarding fantasy; crisp modular vector motion along flowchart paths for cloud architecture explainers; slow unhurried macro dollies for miniature documentaries). STRICT ZERO JUMP-CUT RULE: NEVER write edit-cut or transition words (`cut transitions`, `clean cuts`, `hard cuts`, `eyeline cuts`, `rhythmic cuts`, `montage`, `transitions`) inside `temporal_style`, because `temporal_style` is rendered as a 4-second single continuous take reference video where cut wording triggers abrupt mid-clip jump cuts.
+- Match `temporal_style` to the story's true IN-SHOT camera movement, motion cadence, rigid world-lock, and deliberate camera stopping cues (e.g., sweeping crane glides and smooth 24fps candlelit tracking for wizarding fantasy; crisp modular vector motion along flowchart paths for cloud architecture explainers; slow unhurried macro dollies for miniature documentaries). STRICT ZERO JUMP-CUT RULE: NEVER write edit-cut or transition words (`cut transitions`, `clean cuts`, `hard cuts`, `eyeline cuts`, `rhythmic cuts`, `montage`, `transitions`) inside `temporal_style`, because `temporal_style` is compiled directly into single-take scenes where cut wording triggers abrupt mid-clip jump cuts.
 - Cast `suggested_narrator_voice` strictly from all 30 official Gemini studio voices (`Achernar`, `Achird`, `Algenib`, `Algieba`, `Alnilam`, `Aoede`, `Autonoe`, `Callirrhoe`, `Charon`, `Despina`, `Enceladus`, `Erinome`, `Fenrir`, `Gacrux`, `Iapetus`, `Kore`, `Laomedeia`, `Leda`, `Orus`, `Puck`, `Pulcherrima`, `Rasalgethi`, `Sadachbia`, `Sadaltager`, `Schedar`, `Sulafat`, `Umbriel`, `Vindemiatrix`, `Zephyr`, `Zubenelgenubi`) based on the story's world, audience, and register. Also cast a fitting `suggested_voice`, `voice_performance`, and short `sample_dialogue` (`<=120` chars) for each character in `characters`.
 - Write `narrator_tone` as a story-specific vocal delivery direction for Step 2 Audio (`SpeechMetadata.style` — pacing, warmth, cadence, emotion, never read aloud) and write `audio_style` strictly as non-vocal musical score and environmental soundscape mood (zero narrator/voice words).
 - Fill `visual_rationale`, `temporal_rationale`, and `audio_rationale` with concise 1-sentence explanations telling the creator WHY each style and voice fits this exact story.
@@ -1172,13 +1171,6 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
     style_guide["camera_language"] = initial_temporal_prompt
 
     initial_visual_prompt = style_guide.get("style_key_prompt") or style_guide.get("visual_style") or ""
-    initial_temporal_compiled = compile_temporal_style_video_prompt(
-        initial_temporal_prompt,
-        duration_sec=4,
-        has_visual_reference_image=False,
-        visual_prompt=initial_visual_prompt,
-        audio_prompt=(style_guide.get("audio_style") or "").strip(),
-    )
     tpl_id = project.get("pacing_template") or "historical_mini_doc"
 
     initial_style_config = {
@@ -1201,12 +1193,6 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
         "temporal": {
             "source_type": "prompt",
             "prompt": initial_temporal_prompt,
-            "compiled_prompt": initial_temporal_compiled,
-            "media_id": None,
-            "media_kind": None,
-            "use_video_reference": False,
-            "shared_with_visual": False,
-            "duration_sec": None,
             "suggestion_note": (style_guide.get("temporal_rationale") or "").strip(),
             "prompt_meta": {
                 "model": MODEL_PLANNER,
@@ -1215,7 +1201,6 @@ Rules for the Asset Guide & 4-Part Video Prompt Structure (REFERENCES / SEQUENCE
                 "source": "blueprint",
                 "zero_cut_guard": True,
             },
-            "version": 0,
             "approved": False,
         },
         "audio": {

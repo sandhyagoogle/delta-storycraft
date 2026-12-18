@@ -148,7 +148,7 @@ def _collect_project_media_ids(
         if project.get(k):
             mids.add(str(project[k]))
     style_cfg = project.get("style_config") if isinstance(project.get("style_config"), dict) else {}
-    for pillar in ("visual", "temporal", "audio", "music"):
+    for pillar in ("visual", "audio", "music"):
         p_cfg = style_cfg.get(pillar) if isinstance(style_cfg.get(pillar), dict) else {}
         for k in ("media_id", "keyframe_media_id"):
             if p_cfg.get(k):
@@ -625,15 +625,19 @@ def restore_film_from_zip_bytes(
             if a.get("id"):
                 asset_id_map[str(a["id"])] = created_a["id"]
 
-        # 3. Restore style_config with remapped media IDs
+        # 3. Restore style_config with remapped media IDs (drop any legacy temporal video reference)
         style_cfg = json.loads(json.dumps(proj.get("style_config") or {}))
-        for pillar in ("visual", "temporal", "audio", "music"):
+        for pillar in ("visual", "audio", "music"):
             p_cfg = style_cfg.get(pillar)
             if isinstance(p_cfg, dict):
                 if "media_id" in p_cfg:
                     p_cfg["media_id"] = _remap_mid(p_cfg.get("media_id"))
                 if "keyframe_media_id" in p_cfg:
                     p_cfg["keyframe_media_id"] = _remap_mid(p_cfg.get("keyframe_media_id"))
+        if isinstance(style_cfg.get("temporal"), dict):
+            style_cfg["temporal"]["source_type"] = "prompt"
+            for legacy_k in ("media_id", "media_kind", "use_video_reference", "shared_with_visual", "duration_sec", "analysis", "compiled_prompt"):
+                style_cfg["temporal"].pop(legacy_k, None)
 
         # 4. Restore scenes with remapped asset & media IDs
         scene_id_map: dict[str, str] = {}
@@ -905,15 +909,19 @@ def duplicate_project_for_user(
         )
         asset_id_map[str(a["id"])] = created_a["id"]
 
-    # 3. Clone style_config with remapped media IDs
+    # 3. Clone style_config with remapped media IDs (drop any legacy temporal video reference)
     style_cfg = json.loads(json.dumps(proj.get("style_config") or {}))
-    for pillar in ("visual", "temporal", "audio", "music"):
+    for pillar in ("visual", "audio", "music"):
         p_cfg = style_cfg.get(pillar)
         if isinstance(p_cfg, dict):
             if "media_id" in p_cfg:
                 p_cfg["media_id"] = _remap_mid(p_cfg.get("media_id"))
             if "keyframe_media_id" in p_cfg:
                 p_cfg["keyframe_media_id"] = _remap_mid(p_cfg.get("keyframe_media_id"))
+    if isinstance(style_cfg.get("temporal"), dict):
+        style_cfg["temporal"]["source_type"] = "prompt"
+        for legacy_k in ("media_id", "media_kind", "use_video_reference", "shared_with_visual", "duration_sec", "analysis", "compiled_prompt"):
+            style_cfg["temporal"].pop(legacy_k, None)
 
     # 4. Clone story_scenes
     story_scene_id_map: dict[str, str] = {}

@@ -125,27 +125,15 @@ def test_visual_and_temporal_styles_prompts_images_videos_and_regeneration(isola
         assert vis_v2["media_id"] != vis_v1["media_id"]
         assert "gouache" in vis_v2["prompt"].lower()
 
-        # 2. Generate & regenerate Temporal Style 4s preview via prompt (v1 -> v2)
+        # 2. Temporal / Motion Style is strictly prompt-driven (video preview generation & video uploads rejected)
         r_t1 = client.post(
             f"/api/projects/{pid}/styles/generate",
             headers=headers,
             json={"target": "temporal", "prompt": "12fps handcrafted stop-motion cadence", "duration_sec": 3},
         )
-        assert r_t1.status_code == 200
-        tmp_v1 = _wait_for(
-            lambda: (
-                client.get(f"/api/projects/{pid}").json()["style_config"]["temporal"]
-                if client.get(f"/api/projects/{pid}").json()["style_config"]["temporal"]["version"] >= 1
-                else None
-            )
-        )
-        assert tmp_v1["media_kind"] == "video"
-        r_mp4 = client.get(f"/api/media/{tmp_v1['media_id']}")
-        assert r_mp4.status_code == 200
-        with av.open(io.BytesIO(r_mp4.content)) as container:
-            assert len(container.streams.video) == 1
+        assert r_t1.status_code == 422
 
-        # 3. Upload Image for Visual Style (allowed), rejected for Temporal & Both!
+        # 3. Upload Image for Visual Style (allowed); Temporal & Both upload targets are rejected
         png_bytes = _sample_png_bytes()
         r_img_ok = client.post(
             f"/api/projects/{pid}/styles/upload?target=visual",
@@ -160,37 +148,38 @@ def test_visual_and_temporal_styles_prompts_images_videos_and_regeneration(isola
             headers=headers,
             files={"file": ("palette.png", png_bytes, "image/png")},
         )
-        assert r_img_tmp_fail.status_code == 400
+        assert r_img_tmp_fail.status_code == 422
 
         r_img_both_fail = client.post(
             f"/api/projects/{pid}/styles/upload?target=both",
             headers=headers,
             files={"file": ("palette.png", png_bytes, "image/png")},
         )
-        assert r_img_both_fail.status_code == 400
+        assert r_img_both_fail.status_code == 422
 
-        # 4. Upload 1 Reference Video for BOTH Visual & Temporal Style
+        # 4. Upload Reference Video for Visual Style (Motion remains prompt-driven with no video reference)
         sample_mp4, _, _ = render_mock_temporal_style_mp4("Smooth sweeping crane glide", duration_sec=3, version=1)
-        r_both = client.post(
-            f"/api/projects/{pid}/styles/upload?target=both",
+        r_vis_vid = client.post(
+            f"/api/projects/{pid}/styles/upload?target=visual",
             headers=headers,
-            files={"file": ("ref_both.mp4", sample_mp4, "video/mp4")},
+            files={"file": ("ref_visual.mp4", sample_mp4, "video/mp4")},
         )
-        assert r_both.status_code == 200
-        cfg_both = r_both.json()["style_config"]
-        assert cfg_both["visual"]["source_type"] == "video"
-        assert cfg_both["visual"]["media_kind"] == "video"
-        assert cfg_both["visual"]["keyframe_media_id"] is not None
-        assert cfg_both["temporal"]["source_type"] == "video"
-        assert cfg_both["temporal"]["shared_with_visual"] is True
-        assert cfg_both["temporal"]["media_id"] == cfg_both["visual"]["media_id"]
+        assert r_vis_vid.status_code == 200
+        cfg_vis_vid = r_vis_vid.json()["style_config"]
+        assert cfg_vis_vid["visual"]["source_type"] == "video"
+        assert cfg_vis_vid["visual"]["media_kind"] == "video"
+        assert cfg_vis_vid["visual"]["keyframe_media_id"] is not None
+        assert cfg_vis_vid["temporal"]["source_type"] == "prompt"
+        assert cfg_vis_vid["temporal"]["media_id"] is None
+        assert cfg_vis_vid["temporal"]["use_video_reference"] is False
 
-        # Verify scenes automatically recompiled with shared video reference binding
-        ws_after_both = client.get(f"/api/projects/{pid}").json()
-        assert "Video reference binding" in ws_after_both["scenes"][0]["compiled_prompt"]
+        # Verify scenes automatically recompiled with Visual video reference binding only
+        ws_after_vid = client.get(f"/api/projects/{pid}").json()
+        assert "Video reference binding" in ws_after_vid["scenes"][0]["compiled_prompt"]
+        assert "strictly for temporal style" not in ws_after_vid["scenes"][0]["compiled_prompt"]
 
-        # 5. Regenerate Visual Style with a prompt while keeping Temporal Style reference video intact!
-        ver_before = cfg_both["visual"]["version"]
+        # 5. Regenerate Visual Style with a prompt -> switches cleanly back to prompt-driven image
+        ver_before = cfg_vis_vid["visual"]["version"]
         r_vis_regen = client.post(
             f"/api/projects/{pid}/styles/generate",
             headers=headers,
@@ -206,8 +195,8 @@ def test_visual_and_temporal_styles_prompts_images_videos_and_regeneration(isola
         )
         assert ws_after_regen["style_config"]["visual"]["source_type"] == "prompt"
         assert ws_after_regen["style_config"]["visual"]["media_kind"] == "image"
-        assert ws_after_regen["style_config"]["temporal"]["source_type"] == "video"
-        assert ws_after_regen["style_config"]["temporal"]["shared_with_visual"] is False
+        assert ws_after_regen["style_config"]["temporal"]["source_type"] == "prompt"
+        assert ws_after_regen["style_config"]["temporal"]["media_id"] is None
 
         # 5B. Generate Audio Style preview via prompt + voice, upload custom audio, reject image for audio
         r_aud = client.post(
@@ -395,12 +384,11 @@ def test_cast_and_sets_strictly_follow_step2_visual_style(isolated_studio: Path,
         for a in cast_assets:
             db_module.db.update_asset(a["id"], media_id=gen_res["asset"]["media_id"], version=1, qa_status="pass", approved=1)
 
-        # Changing Temporal Style (video upload) must NOT invalidate approved Cast & Sets
-        sample_mp4, _, _ = render_mock_temporal_style_mp4("Slow gliding dolly", duration_sec=3, version=1)
+        # Changing Motion / Temporal prompt must NOT invalidate approved Cast & Sets
         r_tmp = client.post(
-            f"/api/projects/{pid}/styles/upload?target=temporal",
+            f"/api/projects/{pid}/styles/update",
             headers=headers,
-            files={"file": ("motion_only.mp4", sample_mp4, "video/mp4")},
+            json={"temporal_prompt": "Slow gliding 35mm dolly push-in with rigid world-lock"},
         )
         assert r_tmp.status_code == 200
         assert all(
@@ -475,8 +463,8 @@ def test_cast_and_sets_strictly_follow_step2_visual_style(isolated_studio: Path,
         assert r_sk.json()["asset"]["kind"] == "style_key"
 
 
-def test_concurrent_music_and_temporal_generation_never_clobbers(isolated_studio, monkeypatch):
-    """Regression test: concurrent Music generation finishing after Motion generation must NEVER wipe temporal.media_id."""
+def test_concurrent_music_and_audio_generation_never_clobbers(isolated_studio, monkeypatch):
+    """Regression test: concurrent Music generation finishing after Audio generation must NEVER wipe audio.media_id."""
     import threading
     import app.services.style_studio as style_mod
 
@@ -495,19 +483,19 @@ def test_concurrent_music_and_temporal_generation_never_clobbers(isolated_studio
         pid = proj["id"]
 
         music_started = threading.Event()
-        temporal_finished = threading.Event()
+        audio_finished = threading.Event()
         orig_render_music = style_mod.render_mock_music_wav
 
         def _slow_music(prompt: str, duration_sec: float = 30.0):
-            # Signal that music has ALREADY read initial style_config (before temporal finished)
+            # Signal that music has ALREADY read initial style_config (before audio finished)
             music_started.set()
-            assert temporal_finished.wait(timeout=10), "Temporal generation did not finish in time"
+            assert audio_finished.wait(timeout=10), "Audio generation did not finish in time"
             return orig_render_music(prompt, duration_sec=duration_sec)
 
         monkeypatch.setattr(style_mod, "render_mock_music_wav", _slow_music)
 
         music_res_box: dict = {}
-        temporal_res_box: dict = {}
+        audio_res_box: dict = {}
         errors: list[Exception] = []
 
         def _run_music():
@@ -520,39 +508,38 @@ def test_concurrent_music_and_temporal_generation_never_clobbers(isolated_studio
             except Exception as exc:
                 errors.append(exc)
 
-        def _run_temporal():
+        def _run_audio():
             try:
                 assert music_started.wait(timeout=10), "Music generation did not start in time"
-                temporal_res_box["res"] = style_mod.generate_temporal_style_from_prompt(
+                audio_res_box["res"] = style_mod.generate_audio_style_from_prompt(
                     pid,
-                    "Slow stately 35mm orbital push-in, steady locked cadence",
-                    duration_sec=4,
+                    "Hushed close-mic documentary narrator with quiet urgency",
+                    narrator_voice="Charon",
                 )
             except Exception as exc:
                 errors.append(exc)
             finally:
-                temporal_finished.set()
+                audio_finished.set()
 
         t_music = threading.Thread(target=_run_music)
-        t_temp = threading.Thread(target=_run_temporal)
+        t_audio = threading.Thread(target=_run_audio)
         t_music.start()
-        t_temp.start()
+        t_audio.start()
         t_music.join(timeout=15)
-        t_temp.join(timeout=15)
+        t_audio.join(timeout=15)
 
         assert not errors, f"Unexpected thread errors: {errors}"
-        temporal_mid = temporal_res_box["res"]["style_config"]["temporal"]["media_id"]
+        audio_mid = audio_res_box["res"]["style_config"]["audio"]["media_id"]
         music_mid = music_res_box["res"]["style_config"]["music"]["media_id"]
-        assert temporal_mid, "Temporal video should have been created"
+        assert audio_mid, "Audio preview should have been created"
         assert music_mid, "Music track should have been created"
 
         # Re-read persisted project from DB after BOTH finished: NEITHER pillar may be wiped!
         final_proj = db_module.db.get_project(pid)
         final_cfg = style_mod.get_normalized_style_config(final_proj)
-        assert final_cfg["temporal"]["media_id"] == temporal_mid, (
-            "Music completion clobbered the Motion video media_id!"
+        assert final_cfg["audio"]["media_id"] == audio_mid, (
+            "Music completion clobbered the Audio preview media_id!"
         )
-        assert final_cfg["temporal"]["media_kind"] == "video"
         assert final_cfg["music"]["media_id"] == music_mid, (
             "Music media_id missing after concurrent generation!"
         )

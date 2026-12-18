@@ -19,7 +19,7 @@ Loaded at runtime by [skill_registry.py](../app/services/skill_registry.py) and 
 *Matching the look to the story, extracting style from reference uploads, and designing Cast, Props & Sets.*
 
 4. **[Story-Matched Look & Motion Style](core/02-visual-style-and-assets/story-matched-style-direction.md)** (`Step 1, Step 2`) — Matches the visual medium, lighting, color palette, and motion cadence to the story's era and genre.
-5. **[Style Extraction from Reference Uploads](core/02-visual-style-and-assets/reference-style-extraction.md)** (`Step 2`) — Extracts brushwork, lighting, palette, and camera rhythm from uploaded photos or videos without copying subjects.
+5. **[Style Extraction from Reference Uploads](core/02-visual-style-and-assets/reference-style-extraction.md)** (`Step 2`) — Extracts brushwork, lighting, and color palette from uploaded Visual reference photos or videos without copying subjects.
 6. **[Cast, Prop & Set Reference Design](core/02-visual-style-and-assets/single-view-asset-design.md)** (`Step 3`) — Creates clean single-angle Cast portraits, Full Body views, isolated dark-studio Props, and full-frame Sets.
 
 ### 3. Acting & Character Continuity (`core/03-acting-and-blocking/`)

@@ -53,7 +53,7 @@ Vertex AI enforces heightened safety checks on **photorealistic images and video
 - **Strict Reference Budgets**: At most **6 reference images** per Gemini Omni clip (Slot 1 = Style Key + up to 5 assets), and at most **3 reference videos** on `3s–10s` clips or **1 reference video** on `11s–15s` clips.
 - **Valid Clip Duration & Spoken Budgets**: Always keep clip duration within `3s–15s`, off-screen narration within `12–21 words` (`<= 14.4s` spoken), and on-screen character dialogue within `<= 24 words` per clip.
 - **Clean Ordinal Bindings**: Never emit deprecated tokens (`<FIRST_FRAME>`, `<LAST_FRAME>`, `<IMAGE_REF_1>`, `[#Sources]`). Bind every reference image in natural-language ordinal order (`first image`, `second image`, ...).
-- **Zero Cut Words in Single-Take Previews**: Never place edit-cut words (`hard cut`, `montage`, `jump cut`, `crossfade`) inside Step 2 Temporal Style 4-second single-take prompts.
+- **Zero Cut Words in Motion Prompts**: Never place edit-cut words (`hard cut`, `montage`, `jump cut`, `crossfade`) inside Step 2 Motion / Temporal Style prompts.
 
 ### 7. Recovery Protocol When `prohibited_content` Occurs
 If Vertex AI still rejects a scene with `prominent individuals` or `prohibited_content`:

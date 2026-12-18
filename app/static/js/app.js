@@ -518,7 +518,7 @@ function syncJobStateFromWorkspace() {
   if (!runningJobs.some((j) => j.job_type === "save_backup")) {
     state.savingFilm = false;
   }
-  for (const pillar of ["visual", "temporal", "audio", "music"]) {
+  for (const pillar of ["visual", "audio", "music"]) {
     if (!runningJobs.some((j) => j.job_type === `style_${pillar}_generate`)) {
       state.generatingStyleTargets.delete(pillar);
     }
@@ -2226,7 +2226,7 @@ function buildNewFilmHeroView() {
       models: [
         { role: "Step 1 Blueprint, Style Prompts & Vision QA", model: m.planner, detail: "Writes structured story beats, suggests styles & voices, splits dual views, and audits assets/clips." },
         { role: "Step 2 & 3 Visual Style & Cast/Set Images", model: m.image, detail: "Generates style-locked single-perspective character, prop, and location references." },
-        { role: "Step 2 & 4 Motion Previews & Scene Video", model: m.video, detail: "Renders 3–15s clips from up to 6 image references plus optional temporal motion reference." },
+        { role: "Step 4 Scene Video", model: m.video, detail: "Renders 3–15s clips from up to 6 image references plus optional Visual or Character reference videos." },
         { role: "Step 2 & 4 Narrator Voiceover", model: m.tts, detail: "Synthesizes locked narrator audio with SpeechMetadata tone control (never spoken aloud)." },
       ],
       skillIds: ["story-style-inspiration", "narrator-voice-casting", "nano-banana-assets", "omni-cinematic-direction", "causal-physics-world-lock", "rai-safe-prompt-craft"],
@@ -2850,10 +2850,6 @@ function buildStage2StylesView() {
   const temporal = styleCfg.temporal || {
     source_type: "prompt",
     prompt: "",
-    media_id: null,
-    media_kind: null,
-    shared_with_visual: false,
-    version: 0,
   };
   const audio = styleCfg.audio || {
     source_type: "prompt",
@@ -2876,19 +2872,9 @@ function buildStage2StylesView() {
   };
 
   // Hidden file inputs
-  const sharedVideoInp = el("input", {
-    type: "file",
-    accept: "video/mp4,video/quicktime,video/webm",
-    className: "file-input-hidden",
-  });
   const visualFileInp = el("input", {
     type: "file",
     accept: "image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm",
-    className: "file-input-hidden",
-  });
-  const temporalVideoInp = el("input", {
-    type: "file",
-    accept: "video/mp4,video/quicktime,video/webm",
     className: "file-input-hidden",
   });
   const audioFileInp = el("input", {
@@ -2916,14 +2902,8 @@ function buildStage2StylesView() {
     }
   }
 
-  sharedVideoInp.addEventListener("change", () =>
-    handleStyleUpload(sharedVideoInp, "both", "reference video")
-  );
   visualFileInp.addEventListener("change", () =>
     handleStyleUpload(visualFileInp, "visual", "visual reference")
-  );
-  temporalVideoInp.addEventListener("change", () =>
-    handleStyleUpload(temporalVideoInp, "temporal", "temporal video")
   );
   audioFileInp.addEventListener("change", () =>
     handleStyleUpload(audioFileInp, "audio", "audio reference")
@@ -3097,14 +3077,13 @@ function buildStage2StylesView() {
       const m = activeModels();
       const meta = temporal.prompt_meta || {};
       return {
-        title: "Temporal Motion Prompt • Skills & Zero-Jump-Cut Guard",
-        stageLabel: "Step 2 of 5 • Generated Prompt Provenance",
+        title: "Motion & Pacing Prompt • Skills & Zero-Jump-Cut Guard",
+        stageLabel: "Step 2 of 5 • Prompt-Guided Motion Direction",
         summary:
-          "This Temporal prompt governs continuous IN-SHOT camera movement, pacing cadence, and rigid world-lock for the 4-second single-take reference video—explicitly forbidding edit-cut wording that causes mid-clip jump cuts.",
+          "This Motion prompt governs continuous IN-SHOT camera movement, pacing cadence, and rigid world-lock compiled directly into every scene's SEQUENCE block—without consuming Omni reference video slots.",
         models: [
           { role: "Prompt Author", model: meta.model || m.planner, detail: "Applied cinematic direction, camera path control, and causal physics skills while drafting this prompt." },
-          { role: "Zero-Jump-Cut Sanitizer & 4-Part Compiler", model: "StoryCraft Compiler", detail: "Strips accidental cut/transition phrasing and wraps this prompt into REFERENCES / SEQUENCE / EACH SHOT / SOUND." },
-          { role: "Motion Preview Video Renderer", model: m.video, detail: "Renders the 4s single continuous take reference video from the compiled prompt." },
+          { role: "Zero-Jump-Cut Sanitizer & 4-Part Compiler", model: "StoryCraft Compiler", detail: "Strips accidental cut/transition phrasing and compiles this prompt into every scene's SEQUENCE block." },
         ],
         skillIds:
           Array.isArray(meta.skills_applied) && meta.skills_applied.length
@@ -3113,18 +3092,17 @@ function buildStage2StylesView() {
         playbookId: meta.playbook || project.pacing_template,
         steps: [
           "Applies Camera Direction, Omni Cinematic Direction, Causal Physics World-Lock, and Story-Matched Style skills directly during prompt generation.",
-          "Zero Jump-Cut Guard: forbids and deterministically strips edit-cut phrases ('cut transitions', 'clean cuts', 'eyeline cuts') so the 4s reference clip stays one unbroken continuous take.",
-          "Compiles Rigid World-Lock (stationary scenery/props stay anchored with natural parallax) and a deliberate camera stopping cue before sending to Gemini Omni.",
+          "Zero Jump-Cut Guard: forbids and deterministically strips edit-cut phrases ('cut transitions', 'clean cuts', 'eyeline cuts') so single-take scenes stay unbroken.",
+          "Compiles directly into every Step 4 scene's SEQUENCE block alongside Rigid World-Lock, keeping Omni's reference video slots free for Character Personas.",
         ],
         facts: [
           ["Generation Source", meta.source || "blueprint"],
+          ["Delivery Mode", "Prompt-guided (no motion video reference attached)"],
           ["Zero Jump-Cut Guard", "Active (continuous single take enforced)"],
           ["Creator Steering", meta.feedback || "None (auto-matched to story)"],
         ],
-        promptLabel: "Inspect Generated Motion Prompt (Editable)",
+        promptLabel: "Inspect Active Motion Prompt (Editable)",
         promptText: temporalPromptInp.value.trim() || temporal.prompt || "",
-        secondaryPromptLabel: "Inspect Compiled 4-Part Prompt Sent to Gemini Omni",
-        secondaryPromptText: temporal.compiled_prompt || "",
       };
     },
   });
@@ -3475,153 +3453,7 @@ function buildStage2StylesView() {
     )
   );
 
-  // ---- 2. Temporal Style Card ----
-  const temporalSt = getStyleMediaStatus("temporal", Boolean(temporal.media_id), true);
-  const temporalTag =
-    temporalSt.isBusy || temporalSt.state === "failed"
-      ? temporalSt.badgeText
-      : temporal.shared_with_visual && temporal.media_id
-      ? "Shared"
-      : temporal.source_type === "video" && temporal.media_id
-      ? "Video"
-      : temporal.media_id
-      ? `v${temporal.version || 1}`
-      : "Prompt Only";
-  const temporalBadgeCls =
-    temporalSt.isBusy || temporalSt.state === "failed"
-      ? temporalSt.badgeClass
-      : temporal.media_id
-      ? "badge badge-pass"
-      : "badge badge-muted";
-
-  async function triggerTemporalStyleGenerate() {
-    if (temporalSt.isBusy) return;
-    const prompt = temporalPromptInp.value.trim();
-    if (prompt.length < 3) {
-      showToast("Enter a temporal style prompt first.", true);
-      return;
-    }
-    ensureEventsConnected(project.id);
-    state.generatingStyleTargets.add("temporal");
-    renderWorkspace();
-    try {
-      const res = await apiPost(`/api/projects/${project.id}/styles/generate`, {
-        target: "temporal",
-        prompt,
-        duration_sec: 4,
-      });
-      if (res && res.job) {
-        registerStartedJob(res.job);
-      }
-      showToast("Generating 4s Temporal Style preview...");
-    } catch (err) {
-      state.generatingStyleTargets.delete("temporal");
-      renderWorkspace();
-      showToast(err.message, true);
-    }
-  }
-
-  const temporalFrameCls = [
-    "style-preview-frame",
-    temporal.media_id ? "" : "style-preview-empty",
-    temporalSt.state === "running"
-      ? "media-state-running"
-      : temporalSt.state === "queued"
-      ? "media-state-queued"
-      : temporalSt.state === "failed"
-      ? "media-state-failed"
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  const temporalFrame = el("div", {
-    className: temporalFrameCls,
-    onClick: temporal.media_id || temporalSt.isBusy ? null : () => temporalVideoInp.click(),
-  });
-  if (temporal.media_id) {
-    temporalFrame.appendChild(
-      el("video", {
-        src: `/api/media/${temporal.media_id}?v=${temporal.version || 1}`,
-        controls: "true",
-        muted: "true",
-        loop: "true",
-        playsinline: "true",
-        preload: "auto",
-      })
-    );
-    if (temporalSt.isBusy) {
-      temporalFrame.appendChild(
-        buildMediaBusyOverlay({
-          state: temporalSt.state,
-          label: temporalSt.badgeText,
-          sublabel: "No action needed",
-        })
-      );
-    }
-  } else if (temporalSt.isBusy || temporalSt.state === "failed") {
-    temporalFrame.appendChild(
-      buildMediaStatusBlock({
-        state: temporalSt.state,
-        pillText: temporalSt.badgeText,
-        title: temporalSt.state === "failed" ? "Generation failed" : temporalSt.title,
-        subtitle: temporalSt.subtitle,
-        actionLabel: temporalSt.state === "failed" ? "Retry" : "",
-        onAction: temporalSt.state === "failed" ? triggerTemporalStyleGenerate : null,
-        compact: true,
-      })
-    );
-  } else {
-    temporalFrame.appendChild(
-      el(
-        "div",
-        { className: "style-empty-minimal" },
-        el("span", { className: "style-empty-minimal-title", text: "Optional 4s motion preview" }),
-        el("span", { className: "style-empty-minimal-sub", text: "Generate below or click to upload reference video" })
-      )
-    );
-  }
-
-  const temporalGenBtn = el("button", {
-    type: "button",
-    className: "btn btn-primary btn-sm",
-    disabled: temporalSt.isBusy,
-    text: temporalSt.isBusy ? temporalSt.badgeText : temporal.media_id ? "Regenerate" : "Generate",
-    onClick: triggerTemporalStyleGenerate,
-  });
-
-  const canShareVisualVideo =
-    visual.media_kind === "video" && Boolean(visual.media_id) && !temporal.shared_with_visual;
-
-  const temporalOptionsDrawer = el(
-    "details",
-    { className: "style-more-toggle" },
-    el("summary", { text: "Options" }),
-    el(
-      "div",
-      { className: "style-more-body btn-row" },
-      el("button", {
-        type: "button",
-        className: "btn btn-ghost btn-xs",
-        text: "Use 1 video for Visual & Motion",
-        onClick: () => sharedVideoInp.click(),
-      }),
-      canShareVisualVideo
-        ? el("button", {
-            type: "button",
-            className: "btn btn-ghost btn-xs",
-            text: "Match Visual Video",
-            onClick: async () => {
-              await apiPost(`/api/projects/${project.id}/styles/update`, {
-                temporal_use_visual_video: true,
-              });
-              await refreshWorkspace();
-            },
-          })
-        : null
-    )
-  );
-
+  // ---- 2. Motion & Pacing Card (Prompt-Driven) ----
   const temporalCard = el(
     "div",
     { className: "panel style-card" },
@@ -3634,71 +3466,42 @@ function buildStage2StylesView() {
         el("h3", { className: "style-card-title", text: "Motion" }),
         infoIcon(() => {
           const m = activeModels();
-          const hasUploaded = temporal.source_type === "video" && Boolean(temporal.media_id);
           return {
-            title: "Motion & Pacing • Temporal Style",
-            stageLabel: "Step 2 of 5 • Temporal DNA",
+            title: "Motion & Pacing • Prompt-Guided Direction",
+            stageLabel: "Step 2 of 5 • Camera & Motion Cadence",
             summary:
               temporal.suggestion_note
-                ? `Story match: ${temporal.suggestion_note} — governs camera trajectory, pacing, and single-take motion cadence.`
-                : "Governs how the camera moves and how motion flows across time—separate from still visual look.",
+                ? `Story match: ${temporal.suggestion_note} — compiled directly into every scene's SEQUENCE block without attaching a motion video reference.`
+                : "Governs film-wide camera trajectory, pacing rhythm, and rigid world-lock via text direction compiled into every scene's SEQUENCE block.",
             models: [
               { role: "Motion Prompt Authoring", model: m.planner, detail: "Matches camera trajectory and cadence to your story genre and playbook." },
-              { role: "Motion Preview Video", model: m.video, detail: "Renders a 4s single-take motion study anchored to your Visual keyframe." },
-              { role: "Temporal Video Analyzer", model: m.vision_qa, detail: "Extracts transferable motion DNA from uploaded reference videos." },
+              { role: "4-Part Prompt Compiler", model: "StoryCraft Compiler", detail: "Injects sanitized motion cadence into every Step 4 scene while leaving video reference slots free for Cast." },
             ],
-            skillIds: hasUploaded
-              ? ["story-style-inspiration", "omni-cinematic-direction", "camera-direction", "reference-analyzer", "causal-physics-world-lock"]
-              : ["story-style-inspiration", "omni-cinematic-direction", "camera-direction", "causal-physics-world-lock"],
+            skillIds: ["story-style-inspiration", "omni-cinematic-direction", "camera-direction", "causal-physics-world-lock"],
             playbookId: project.pacing_template,
             facts: [
-              ["Source", temporal.shared_with_visual ? "Shared reference video" : temporal.source_type || "prompt"],
-              ["Video Reference", temporal.use_video_reference && temporal.media_id ? `Active (${temporal.duration_sec || 4}s)` : "Prompt-guided"],
-              ["Extracted Motion DNA", temporal.analysis && temporal.analysis.motion_summary ? temporal.analysis.motion_summary : "None (prompt-driven)"],
+              ["Mode", "Prompt-guided (no motion video reference)"],
+              ["Applied To", "Every Step 4 scene's SEQUENCE block"],
             ],
             promptLabel: "Inspect Active Motion Prompt",
             promptText: temporalPromptInp.value.trim() || temporal.prompt || "",
-            secondaryPromptLabel: "Inspect Compiled 4-Part Prompt Sent to Gemini Omni",
-            secondaryPromptText: temporal.compiled_prompt || "",
           };
         })
       ),
-      el("span", { className: temporalBadgeCls, text: temporalTag })
+      el("span", { className: "badge badge-muted", text: "Prompt" })
     ),
-    temporalFrame,
-    temporal.analysis && temporal.analysis.motion_summary
-      ? el("div", { className: "style-dna-note", text: temporal.analysis.motion_summary })
-      : null,
-    temporalPromptTools,
-    temporalPromptInp,
     el(
       "div",
-      { className: "row-between" },
-      el(
-        "div",
-        { className: "btn-row" },
-        el("button", {
-          type: "button",
-          className: "btn btn-secondary btn-sm",
-          text: "Upload",
-          title: "Upload reference motion video",
-          onClick: () => temporalVideoInp.click(),
-        }),
-        temporal.media_id
-          ? el("button", {
-              type: "button",
-              className: "btn btn-ghost btn-sm",
-              text: "Clear",
-              onClick: async () => {
-                await apiPost(`/api/projects/${project.id}/styles/update`, { clear_temporal_media: true });
-                await refreshWorkspace();
-              },
-            })
-          : null
-      ),
-      temporalGenBtn
+      { className: "style-audio-compact" },
+      el("div", {
+        className: "style-audio-empty-hint",
+        text:
+          temporal.suggestion_note ||
+          "Prompt-guided camera trajectory, motion cadence, and rigid world-lock compiled into every scene.",
+      })
     ),
-    temporalOptionsDrawer
+    temporalPromptTools,
+    temporalPromptInp
   );
 
   // ---- 3. Audio Style Card ----
@@ -4291,9 +4094,7 @@ function buildStage2StylesView() {
   return el(
     "div",
     { className: "styles-stage" },
-    sharedVideoInp,
     visualFileInp,
-    temporalVideoInp,
     audioFileInp,
     musicFileInp,
     el(
@@ -4313,11 +4114,10 @@ function buildStage2StylesView() {
               title: "Step 2 • Style Studio Overview",
               stageLabel: "Step 2 of 5 • Visual, Motion, Voice & Music",
               summary:
-                "Lock your film's Visual look, Motion cadence, Narrator Voice, and optional Lyria Music Score before generating Cast, Sets, or Scenes.",
+                "Lock your film's Visual look, prompt-guided Motion cadence, Narrator Voice, and optional Lyria Music Score before generating Cast, Sets, or Scenes.",
               models: [
-                { role: "Prompt & Ref DNA Director", model: m.planner, detail: "Writes story-matched prompts and analyzes uploaded references." },
+                { role: "Prompt & Ref DNA Director", model: m.planner, detail: "Writes story-matched prompts and analyzes uploaded Visual references." },
                 { role: "Visual Style Key", model: m.image, detail: "Renders the Master Style Key image." },
-                { role: "Motion Preview", model: m.video, detail: "Renders an optional 4s motion preview." },
                 { role: "Voice Audition", model: m.tts, detail: "Auditions the locked studio narrator voice." },
                 { role: "Film Music Score", model: m.music, detail: "Composes a separate stereo music stem (Bus 3)." },
               ],
@@ -7500,8 +7300,6 @@ function buildStage4ScenesDirectorView() {
   cinema.appendChild(
     infoIcon(() => {
       const m = activeModels();
-      const sCfg = state.workspace.style_config || project.style_config || {};
-      const tmp = sCfg.temporal || {};
       const prevScene = activeIdx > 0 ? scenes[activeIdx - 1] : null;
       const prevQa = (prevScene && prevScene.qa_report) || {};
       const linkedAssets = (scene.asset_ids || [])
@@ -7518,7 +7316,7 @@ function buildStage4ScenesDirectorView() {
         summary:
           "Scene clips are generated by Gemini Omni 1.2 Flash from a deterministically compiled 4-part prompt (REFERENCES / SEQUENCE / EACH SHOT / SOUND) anchored to your Style Key, up to 5 Cast/Set references, and each character's physical Acting Style.",
         models: [
-          { role: "Video Synthesis", model: m.video, detail: `Renders ${scene.duration_sec}s clip (${project.aspect_ratio}, ${project.resolution}) with multi-reference visual & temporal locking.` },
+          { role: "Video Synthesis", model: m.video, detail: `Renders ${scene.duration_sec}s clip (${project.aspect_ratio}, ${project.resolution}) with multi-reference visual locking and prompt-guided motion.` },
           { role: "4-Part Prompt Compiler", model: "StoryCraft Compiler", detail: "Compiles REFERENCES, SEQUENCE, EACH SHOT (with Character Acting & Physicality), SOUND + Rigid World-Lock + active Failure Rulebook." },
           { role: "End-Frame Extraction & QA", model: m.vision_qa, detail: "Captures final frame for continuity handoff to the next scene and runs 4-axis Clip QA." },
         ],
@@ -7530,9 +7328,7 @@ function buildStage4ScenesDirectorView() {
           linkedActing.length
             ? `Shapes character movement in EACH SHOT using ${linkedActing.length} Step 3 Character Acting profile(s).`
             : "Ready to shape character movement automatically whenever a linked character has an Acting Style in Step 3.",
-          tmp.use_video_reference && tmp.media_id
-            ? "Attaches your Step 2 Temporal reference video for matched camera trajectory and pacing."
-            : "Compiles your Step 2 Temporal motion prompt directly into the SEQUENCE block.",
+          "Compiles your Step 2 Motion prompt directly into the SEQUENCE block (no motion video reference attached).",
           "Enforces Rigid World-Lock (stationary props stay anchored in world space) and Cause → Contact → Effect physics, while keeping Omni SOUND strictly speech-free.",
           prevQa.observed_end_state
             ? `Injected continuity handoff from Scene ${prevScene.scene_index}'s observed end state.`
@@ -7542,7 +7338,7 @@ function buildStage4ScenesDirectorView() {
           ["Clip Duration & Format", `${scene.duration_sec}s • ${project.aspect_ratio} • ${project.resolution}`],
           ["Reference Image Slots", `${totalImgRefs}/6 (${linkedNames.length ? linkedNames.join(", ") : "Master Style Key only"})`],
           ["Character Acting Active", linkedActing.length ? linkedActing.join(" | ") : "None attached"],
-          ["Temporal Video Ref", tmp.use_video_reference && tmp.media_id ? "Attached" : "Prompt-guided"],
+          ["Motion Direction", "Prompt-guided"],
           ["Render Status", scene.video_media_id ? `Rendered (${scene.status})` : "Not rendered yet"],
         ],
         promptLabel: "Inspect Compiled 4-Part Video Prompt",
@@ -8814,7 +8610,6 @@ function buildStage4ScenesDirectorView() {
   );
   const styleCfg = state.workspace.style_config || project.style_config || {};
   const visCfg = styleCfg.visual || {};
-  const tmpCfg = styleCfg.temporal || {};
   const audCfg = styleCfg.audio || {};
   const visBadgeLabel =
     visCfg.media_kind === "video" && visCfg.media_id
@@ -8822,14 +8617,7 @@ function buildStage4ScenesDirectorView() {
       : visCfg.media_id
       ? "✓ Visual (Image)"
       : "✓ Visual (Prompt)";
-  const tmpBadgeLabel =
-    tmpCfg.shared_with_visual && tmpCfg.media_id
-      ? "✓ Temporal (Shared Video)"
-      : tmpCfg.source_type === "video" && tmpCfg.media_id
-      ? "✓ Temporal (Ref Video)"
-      : tmpCfg.media_id
-      ? "✓ Temporal (Preview)"
-      : "✓ Temporal (Prompt)";
+  const tmpBadgeLabel = "✓ Motion (Prompt)";
   const audBadgeLabel = `✓ Audio (${audCfg.voice || project.narrator_voice || "Charon"})`;
 
   const castDrawer = el(
@@ -8850,7 +8638,7 @@ function buildStage4ScenesDirectorView() {
             summary:
               "Gemini Omni 1.2 Flash accepts up to 6 image references per clip. StoryCraft reserves Slot #1 for your Master Style Key and lets you attach up to 5 Cast, Prop, or Location references—each bound to one explicit job in the REFERENCES block.",
             models: [
-              { role: "Multi-Reference Video Engine", model: m.video, detail: "Consumes up to 6 ordered image references plus optional Temporal reference video." },
+              { role: "Multi-Reference Video Engine", model: m.video, detail: "Consumes up to 6 ordered image references plus optional Visual or Character reference videos." },
             ],
             skillIds: ["omni-cinematic-direction", "nano-banana-assets"],
             steps: [
@@ -8861,7 +8649,7 @@ function buildStage4ScenesDirectorView() {
             facts: [
               ["Attached Image Slots", `${selectedIds.size + 1} / 6`],
               ["Visual Style Slot", visBadgeLabel],
-              ["Temporal Style", tmpBadgeLabel],
+              ["Motion Direction", tmpBadgeLabel],
               ["Locked Audio Voice", audBadgeLabel],
             ],
           };

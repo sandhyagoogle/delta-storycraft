@@ -261,26 +261,14 @@ def test_visual_and_temporal_styles_setup_flows(isolated_studio: Path):
         v2 = _wait_for_condition(_vis_v2)
         assert "indigo gouache" in v2["prompt"]
 
-        # 2. Generate & regenerate Temporal Style preview video with prompts (v1 -> v2)
+        # 2. Temporal / Motion Style is prompt-only (no 4s preview video generation or temporal video upload)
         assert client.post(
             f"/api/projects/{pid}/styles/generate",
             headers=headers,
             json={"target": "temporal", "prompt": "Tactile 12fps stop-motion cadence", "duration_sec": 3},
-        ).status_code == 200
+        ).status_code == 422
 
-        def _tmp_v1():
-            ws = client.get(f"/api/projects/{pid}").json()
-            t = ws["style_config"]["temporal"]
-            return t if t["version"] == 1 and t["media_id"] else None
-
-        t1 = _wait_for_condition(_tmp_v1)
-        assert t1["media_kind"] == "video"
-        r_tmp_vid = client.get(f"/api/media/{t1['media_id']}")
-        assert r_tmp_vid.status_code == 200
-        with av.open(io.BytesIO(r_tmp_vid.content)) as c:
-            assert len(c.streams.video) == 1
-
-        # 3. Upload Image for Visual Style (allowed), reject Image for Temporal Style (400)
+        # 3. Upload Image for Visual Style (allowed), reject Temporal & Both targets (422)
         png_buf = io.BytesIO()
         Image.new("RGB", (128, 72), (30, 60, 95)).save(png_buf, format="PNG")
         png_bytes = png_buf.getvalue()
@@ -298,25 +286,25 @@ def test_visual_and_temporal_styles_setup_flows(isolated_studio: Path):
             headers=headers,
             files={"file": ("bad_for_temporal.png", png_bytes, "image/png")},
         )
-        assert r_img_tmp.status_code == 400
+        assert r_img_tmp.status_code == 422
 
-        # 4. Upload single shared Reference Video for BOTH Visual & Temporal Style
+        # 4. Upload Reference Video for Visual Style (Motion remains prompt-driven)
         sample_mp4, _, _ = render_mock_temporal_style_mp4("Smooth lateral pan glide", duration_sec=3)
-        r_both = client.post(
-            f"/api/projects/{pid}/styles/upload?target=both",
+        r_vis_vid = client.post(
+            f"/api/projects/{pid}/styles/upload?target=visual",
             headers=headers,
-            files={"file": ("ref_both.mp4", sample_mp4, "video/mp4")},
+            files={"file": ("ref_visual.mp4", sample_mp4, "video/mp4")},
         )
-        assert r_both.status_code == 200
-        cfg_both = r_both.json()["style_config"]
-        assert cfg_both["visual"]["source_type"] == "video"
-        assert cfg_both["visual"]["media_kind"] == "video"
-        assert cfg_both["visual"]["keyframe_media_id"] is not None
-        assert cfg_both["temporal"]["source_type"] == "video"
-        assert cfg_both["temporal"]["shared_with_visual"] is True
-        assert cfg_both["temporal"]["media_id"] == cfg_both["visual"]["media_id"]
+        assert r_vis_vid.status_code == 200
+        cfg_vid = r_vis_vid.json()["style_config"]
+        assert cfg_vid["visual"]["source_type"] == "video"
+        assert cfg_vid["visual"]["media_kind"] == "video"
+        assert cfg_vid["visual"]["keyframe_media_id"] is not None
+        assert cfg_vid["temporal"]["source_type"] == "prompt"
+        assert cfg_vid["temporal"]["media_id"] is None
+        assert cfg_vid["temporal"]["use_video_reference"] is False
 
-        # 5. Lock styles & verify scenes compile with both visual & temporal bindings
+        # 5. Lock styles & verify scenes compile with Visual video binding + prompt-guided Motion style
         r_lock = client.post(
             f"/api/projects/{pid}/styles/update",
             headers=headers,

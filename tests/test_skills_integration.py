@@ -302,20 +302,18 @@ def test_end_to_end_playbook_reference_analyzer_clip_qa_and_continuity(isolated_
         vis_cfg = r_img.json()["style_config"]["visual"]
         assert vis_cfg["analysis"] and "Extracted Visual DNA" in vis_cfg["analysis"]["style_summary"]
 
-        # Upload Temporal Style video -> auto-analyzes Temporal Motion DNA
+        # Temporal Style video upload is rejected (Motion is strictly prompt-driven)
         mp4_bytes, _, _ = render_mock_temporal_style_mp4("Slow dolly push-in", duration_sec=3, version=1)
         r_vid = client.post(
             f"/api/projects/{pid}/styles/upload?target=temporal",
             headers=headers,
             files={"file": ("ref_motion.mp4", mp4_bytes, "video/mp4")},
         )
-        assert r_vid.status_code == 200
-        tmp_cfg = r_vid.json()["style_config"]["temporal"]
-        assert tmp_cfg["analysis"] and "Extracted Temporal DNA" in tmp_cfg["analysis"]["motion_summary"]
+        assert r_vid.status_code == 422
 
         ws_after_up = client.get(f"/api/projects/{pid}").json()
         assert "Extracted visual style DNA:" in ws_after_up["scenes"][0]["compiled_prompt"]
-        assert "Extracted temporal motion DNA:" in ws_after_up["scenes"][0]["compiled_prompt"]
+        assert "Extracted temporal motion DNA:" not in ws_after_up["scenes"][0]["compiled_prompt"]
 
         # Render Scenes 1 & 2, verify continuity end frame captured, run Clip QA on Scene 1, check Scene 2 handoff
         s1, s2 = ws_after_up["scenes"][0], ws_after_up["scenes"][1]
@@ -771,7 +769,7 @@ def test_craft_info_triggers_reference_valid_core_skills_only():
 def test_temporal_prompt_skills_and_zero_jump_cut_sanitizer(isolated_skills_studio: Path):
     """Temporal prompts must apply full camera/physics skills and strip cut-transition phrasing that triggers jump cuts."""
     from app.services.prompt_compiler import (
-        compile_temporal_style_video_prompt,
+        compile_scene_prompt,
         sanitize_continuous_temporal_style,
     )
     from app.services.skill_registry import get_style_suggestion_skill_ids
@@ -788,10 +786,15 @@ def test_temporal_prompt_skills_and_zero_jump_cut_sanitizer(isolated_skills_stud
     assert "eye-line pauses" in cleaned.lower()
     assert "continuous" in cleaned.lower()
 
-    compiled = compile_temporal_style_video_prompt(buggy_prompt, duration_sec=4)
-    assert "cut transition" not in compiled.lower()
-    assert "ZERO jump cuts" in compiled
-    assert "rigidly anchored in world space" in compiled
+    compiled = compile_scene_prompt(
+        {"style_guide": {"visual_style": "35mm noir", "temporal_style": buggy_prompt}},
+        {"duration_sec": 8, "action_prompt": "Detective steps slowly into the alley."},
+        {"id": "sk", "kind": "style_key", "name": "Master Style Key", "description": "Noir", "media_id": "m-sk"},
+        [],
+        [],
+    )
+    assert "cut transition" not in compiled.compiled_prompt.lower()
+    assert "rigidly anchored in world space" in compiled.compiled_prompt
 
     # 2. Target skill context must inject full filmmaking skills into temporal prompt generation
     tmp_ids = get_style_suggestion_skill_ids("temporal")
@@ -807,7 +810,7 @@ def test_temporal_prompt_skills_and_zero_jump_cut_sanitizer(isolated_skills_stud
     assert "Rigid World-Lock" in tmp_ctx
     assert "Zero Jump-Cut Rule" in tmp_ctx
 
-    # 3. End-to-end Step 2 suggest returns prompt_meta + jump-cut-free compiled_prompt
+    # 3. End-to-end Step 2 suggest returns prompt-only temporal config + prompt_meta
     with TestClient(app) as client:
         sess = client.get("/api/auth/session").json()
         headers = {"X-CSRF-Token": sess["csrf_token"]}
@@ -829,11 +832,13 @@ def test_temporal_prompt_skills_and_zero_jump_cut_sanitizer(isolated_skills_stud
         )
         assert r_tmp.status_code == 200
         tmp_cfg = r_tmp.json()["style_config"]["temporal"]
+        assert tmp_cfg["source_type"] == "prompt"
+        assert tmp_cfg["media_id"] is None
+        assert tmp_cfg["use_video_reference"] is False
         assert "cut transition" not in tmp_cfg["prompt"].lower()
         assert "eyeline cut" not in tmp_cfg["prompt"].lower()
         assert tmp_cfg["prompt_meta"]["skills_applied"] == tmp_ids
         assert tmp_cfg["prompt_meta"]["zero_cut_guard"] is True
-        assert "ZERO jump cuts" in tmp_cfg["compiled_prompt"]
 
 
 def test_all_30_voices_and_flow_style_character_persona_generation(isolated_skills_studio: Path):

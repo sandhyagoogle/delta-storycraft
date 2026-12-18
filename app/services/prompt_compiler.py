@@ -590,61 +590,6 @@ def sanitize_continuous_temporal_style(text: str) -> str:
     return result
 
 
-def compile_temporal_style_video_prompt(
-    temporal_prompt: str,
-    *,
-    duration_sec: int = 4,
-    has_visual_reference_image: bool = False,
-    visual_prompt: str = "",
-    audio_prompt: str = "",
-) -> str:
-    """Compile a Step 2 Temporal Style preview video prompt using the strict 4-part structure."""
-    clean_temporal = sanitize_continuous_temporal_style(temporal_prompt)
-    clean_visual = sanitize_prompt_text(visual_prompt)
-    clean_audio = _extract_non_vocal_audio_style(audio_prompt)
-
-    ref_lines: list[str] = ["REFERENCES"]
-    if has_visual_reference_image:
-        ref_lines.append(
-            "- Use the first image as the Master Style Key locking visual medium, texture, lighting, lens depth, "
-            "and color palette without copying unrelated foreground objects."
-        )
-    elif clean_visual:
-        ref_lines.append(f"- Visual style anchor (text-defined): {clean_visual}.")
-    else:
-        ref_lines.append("- Visual style anchor: Clean atmospheric cinematic showcase.")
-
-    seq_lines = [
-        "SEQUENCE",
-        f"- {duration_sec}s single continuous unbroken take in real time with ZERO cuts, ZERO jump cuts, ZERO scene switches, and ZERO transitions, designed strictly as an in-shot temporal motion study.",
-        f"- Temporal style (in-shot camera trajectory, cadence & pacing): {clean_temporal}.",
-        "- Motion discipline & rigid world-lock: Separate camera movement from world stability so all architecture, furniture, and untouched resting props stay rigidly anchored in world space with natural parallax (zero sliding, warping, morphing, or abrupt cuts), ending on a deliberate camera stopping cue.",
-    ]
-
-    shot_lines = [
-        "EACH SHOT",
-        f"- Shot 1 [0-{duration_sec}s]:",
-        "  - Start frame: Open on a single coherent atmospheric composition matching the visual style with steady baseline framing and all scenery and resting props firmly grounded in place.",
-        f"  - Action: Execute one unbroken continuous camera move demonstrating this motion cadence and pacing rhythm: {clean_temporal}. Keep every stationary object rigidly anchored in world space with zero mid-clip cuts or camera resets.",
-        "  - Ends on: The camera glides cleanly to its deliberate stopping cue and holds smoothly on the final settled composition.",
-    ]
-
-    sound_lines = [
-        "SOUND",
-        f"- Audio timeline (in the exact order heard): {clean_audio or 'Subtle atmospheric room tone and gentle environmental ambience synced to the camera motion, fading softly as the shot settles.'}",
-        "- No spoken dialogue. No voiceover narration.",
-    ]
-
-    return "\n\n".join(
-        [
-            "\n".join(ref_lines),
-            "\n".join(seq_lines),
-            "\n".join(shot_lines),
-            "\n".join(sound_lines),
-        ]
-    )
-
-
 def compile_character_reel_video_prompt(
     project: dict[str, Any],
     asset: dict[str, Any],
@@ -1173,59 +1118,17 @@ def compile_scene_prompt(
             "them as IDENTITY-ONLY anti-duplication references so identities stay locked without spawning duplicates."
         )
 
-    # Natural-language video reference binding (Visual Style, Temporal Style, and Character Reference Videos)
+    # Natural-language video reference binding (Visual Style and Character Reference Videos; Motion is prompt-driven)
     max_ref_vids = MAX_OMNI_REFERENCE_VIDEOS_LONG if duration > 10 else MAX_OMNI_REFERENCE_VIDEOS_SHORT
     video_ref_entries: list[tuple[str, str]] = []
     vis_is_video = vis_setup.get("media_kind") == "video" or vis_setup.get("source_type") == "video"
     vis_video_id = vis_setup.get("media_id") if vis_is_video else None
-    tmp_use_vid = tmp_setup.get("use_video_reference", True)
-    tmp_is_video = tmp_setup.get("media_kind") == "video" or (tmp_use_vid and bool(tmp_setup.get("media_id")))
-    tmp_video_id = tmp_setup.get("media_id") if (tmp_is_video and tmp_use_vid) else None
 
-    if vis_video_id and tmp_video_id and (tmp_setup.get("shared_with_visual") or vis_video_id == tmp_video_id):
-        video_ref_entries.append(
-            (
-                vis_video_id,
-                "to lock both visual style (texture, color palette, lighting) and temporal style (camera motion, animation cadence, pacing) without copying its specific subjects",
-            )
-        )
-    elif vis_video_id and tmp_video_id:
-        if max_ref_vids >= 2:
-            video_ref_entries.append(
-                (
-                    vis_video_id,
-                    "for visual style (texture, color palette, lighting) without copying its subjects",
-                )
-            )
-            video_ref_entries.append(
-                (
-                    tmp_video_id,
-                    "strictly for temporal style (camera movement, motion cadence, pacing, and rhythm) without copying its subjects",
-                )
-            )
-        else:
-            video_ref_entries.append(
-                (
-                    tmp_video_id,
-                    "strictly for temporal style (camera movement, motion cadence, pacing, and rhythm) without copying its subjects",
-                )
-            )
-            warnings.append(
-                f"Clip duration is {duration}s (Gemini Omni 1.2 Flash supports at most 1 reference video for 11s-15s clips); "
-                "using Visual Style keyframe image alongside the Temporal Style reference video."
-            )
-    elif vis_video_id:
+    if vis_video_id:
         video_ref_entries.append(
             (
                 vis_video_id,
                 "for visual style (texture, color palette, lighting) without copying its subjects",
-            )
-        )
-    elif tmp_video_id:
-        video_ref_entries.append(
-            (
-                tmp_video_id,
-                "strictly for temporal style (camera movement, motion cadence, pacing, and rhythm) without copying its subjects",
             )
         )
 
@@ -1367,8 +1270,6 @@ def compile_scene_prompt(
         if is_single_take
         else sanitize_prompt_text(raw_temporal_dir)
     ).rstrip(".")
-    tmp_analysis = tmp_setup.get("analysis") if isinstance(tmp_setup.get("analysis"), dict) else {}
-    tmp_dna = sanitize_prompt_text(tmp_analysis.get("motion_summary", "")).rstrip(".")
     playbook_dir = sanitize_prompt_text(get_playbook_compiler_directive(project.get("pacing_template", ""))).rstrip(".")
 
     seq_section: list[str] = [
@@ -1402,8 +1303,6 @@ def compile_scene_prompt(
             )
     if temporal_dir:
         seq_section.append(f"- Temporal style (motion, camera & pacing): {temporal_dir}.")
-    if tmp_dna:
-        seq_section.append(f"- Extracted temporal motion DNA: {tmp_dna}.")
     if playbook_dir:
         seq_section.append(f"- Playbook direction: {playbook_dir}.")
     if previous_scene:

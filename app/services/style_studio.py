@@ -1,4 +1,4 @@
-"""Stage 2 Styles Setup Service: Visual Style (Prompt / Image / Ref Video) & Temporal Style (Prompt / Ref Video)."""
+"""Stage 2 Styles Setup Service: Visual Style (Prompt / Image / Ref Video), Motion (Prompt), Narrator Audio & Music Score."""
 
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ from app.security import (
     validate_and_store_music_upload,
     validate_and_store_video_upload,
 )
-from app.services.assembler import render_mock_temporal_style_mp4
 from app.services.gemini_client import gemini_service
 from app.services.mock_provider import (
     infer_story_style_variation,
@@ -36,10 +35,7 @@ from app.services.mock_provider import (
     render_mock_music_wav,
     render_mock_tts_wav,
 )
-from app.services.prompt_compiler import (
-    compile_temporal_style_video_prompt,
-    sanitize_continuous_temporal_style,
-)
+from app.services.prompt_compiler import sanitize_continuous_temporal_style
 from app.services.skill_registry import (
     get_reference_analyzer_skill_text,
     get_style_suggestion_skill_context,
@@ -123,24 +119,6 @@ def get_normalized_style_config(
     visual_version = int(raw_visual.get("version") or (style_asset or {}).get("version") or 0)
     visual_approved = bool(raw_visual.get("approved") or (style_asset or {}).get("approved"))
 
-    temporal_source = raw_temporal.get("source_type")
-    if temporal_source not in ("prompt", "video"):
-        temporal_source = "prompt"
-
-    temporal_media_id = raw_temporal.get("media_id")
-    temporal_shared = bool(raw_temporal.get("shared_with_visual", False))
-    if temporal_shared and visual_source == "video" and visual_media_id:
-        temporal_media_id = visual_media_id
-        temporal_source = "video"
-    elif temporal_shared and visual_source != "video":
-        temporal_shared = False
-
-    temporal_use_video_ref = bool(
-        raw_temporal.get("use_video_reference", bool(temporal_media_id))
-    )
-    if not temporal_media_id:
-        temporal_use_video_ref = False
-
     locked = bool(raw_cfg.get("locked") or visual_approved)
 
     audio_source = raw_audio.get("source_type")
@@ -167,13 +145,6 @@ def get_normalized_style_config(
     resolved_visual_prompt = (raw_visual.get("prompt") or fallback_visual_prompt).strip()
     resolved_temporal_prompt = (raw_temporal.get("prompt") or fallback_temporal_prompt).strip()
     resolved_soundscape = (raw_audio.get("soundscape_hint") or guide.get("audio_style") or "").strip()
-    resolved_temporal_compiled = (raw_temporal.get("compiled_prompt") or "").strip() or compile_temporal_style_video_prompt(
-        resolved_temporal_prompt,
-        duration_sec=int(raw_temporal.get("duration_sec") or 4),
-        has_visual_reference_image=bool(visual_keyframe_id),
-        visual_prompt=resolved_visual_prompt if visual_source == "prompt" else "",
-        audio_prompt=resolved_soundscape,
-    )
 
     return {
         "visual": {
@@ -190,18 +161,13 @@ def get_normalized_style_config(
             "approved": visual_approved,
         },
         "temporal": {
-            "source_type": temporal_source,
+            "source_type": "prompt",
             "prompt": resolved_temporal_prompt,
-            "compiled_prompt": resolved_temporal_compiled,
-            "media_id": temporal_media_id,
-            "media_kind": "video" if temporal_media_id else None,
-            "use_video_reference": temporal_use_video_ref,
-            "shared_with_visual": temporal_shared,
-            "duration_sec": raw_temporal.get("duration_sec"),
-            "analysis": raw_temporal.get("analysis") if isinstance(raw_temporal.get("analysis"), dict) else None,
+            "media_id": None,
+            "media_kind": None,
+            "use_video_reference": False,
             "suggestion_note": (raw_temporal.get("suggestion_note") or guide.get("temporal_rationale") or "").strip(),
             "prompt_meta": _default_prompt_meta("temporal", raw_temporal.get("prompt_meta")),
-            "version": int(raw_temporal.get("version") or 0),
             "approved": bool(raw_temporal.get("approved") or locked),
         },
         "audio": {
@@ -409,25 +375,23 @@ def update_project_styles(
     audio_prompt: Optional[str] = None,
     narrator_voice: Optional[str] = None,
     narration_mode: Optional[Literal["separate_tts", "native_omni"]] = None,
-    temporal_use_visual_video: Optional[bool] = None,
     music_enabled: Optional[bool] = None,
     music_prompt: Optional[str] = None,
     music_instrumental: Optional[bool] = None,
     music_model_tier: Optional[Literal["pro", "clip"]] = None,
     music_use_style_key_ref: Optional[bool] = None,
     clear_visual_media: bool = False,
-    clear_temporal_media: bool = False,
     clear_audio_media: bool = False,
     clear_music_media: bool = False,
     lock_styles: Optional[bool] = None,
 ) -> dict[str, Any]:
-    """Update Visual, Temporal, Audio, and/or Music style prompts, voice, references, or lock styles."""
+    """Update Visual, Motion/Temporal prompt, Audio, and/or Music style prompts, voice, references, or lock styles."""
     from app.services.scene_studio import _invalidate_stale_final_cut, recompile_scene
 
     state_flags = {"visual_changed": False, "music_mix_changed": False}
     advance = lock_styles is True
 
-    def _apply(cfg: dict[str, Any], project: dict[str, Any]) -> None:
+    def _apply(cfg: dict[str, Any], _project: dict[str, Any]) -> None:
         prev_visual_prompt = (cfg["visual"].get("prompt") or "").strip()
         state_flags["visual_changed"] = clear_visual_media or (
             visual_prompt is not None
@@ -439,13 +403,6 @@ def update_project_styles(
             cfg["visual"]["prompt"] = visual_prompt.strip()
         if temporal_prompt is not None and temporal_prompt.strip():
             cfg["temporal"]["prompt"] = temporal_prompt.strip()
-            cfg["temporal"]["compiled_prompt"] = compile_temporal_style_video_prompt(
-                cfg["temporal"]["prompt"],
-                duration_sec=int(cfg["temporal"].get("duration_sec") or 4),
-                has_visual_reference_image=bool(cfg["visual"].get("keyframe_media_id")),
-                visual_prompt=(cfg["visual"].get("prompt") or "") if cfg["visual"].get("source_type") == "prompt" else "",
-                audio_prompt=(cfg.get("audio") or {}).get("soundscape_hint") or (project.get("style_guide") or {}).get("audio_style") or "",
-            )
         if audio_prompt is not None and audio_prompt.strip():
             cfg["audio"]["prompt"] = audio_prompt.strip()
         if narrator_voice is not None and narrator_voice.strip():
@@ -459,19 +416,8 @@ def update_project_styles(
             cfg["visual"]["media_kind"] = None
             cfg["visual"]["keyframe_media_id"] = None
             cfg["visual"]["analysis"] = None
-            if cfg["temporal"].get("shared_with_visual"):
-                cfg["temporal"]["shared_with_visual"] = False
             cfg["locked"] = False
             cfg["visual"]["approved"] = False
-
-        if clear_temporal_media:
-            cfg["temporal"]["source_type"] = "prompt"
-            cfg["temporal"]["media_id"] = None
-            cfg["temporal"]["media_kind"] = None
-            cfg["temporal"]["use_video_reference"] = False
-            cfg["temporal"]["shared_with_visual"] = False
-            cfg["temporal"]["duration_sec"] = None
-            cfg["temporal"]["analysis"] = None
 
         if clear_audio_media:
             cfg["audio"]["source_type"] = "prompt"
@@ -498,19 +444,6 @@ def update_project_styles(
             cfg["music"]["lyrics_or_structure"] = ""
             music_mix_changed = True
         state_flags["music_mix_changed"] = music_mix_changed
-
-        if temporal_use_visual_video is True:
-            if cfg["visual"].get("source_type") != "video" or not cfg["visual"].get("media_id"):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Upload a Visual Style reference video first before sharing it with Temporal Style.",
-                )
-            cfg["temporal"]["source_type"] = "video"
-            cfg["temporal"]["media_id"] = cfg["visual"]["media_id"]
-            cfg["temporal"]["media_kind"] = "video"
-            cfg["temporal"]["use_video_reference"] = True
-            cfg["temporal"]["shared_with_visual"] = True
-            cfg["temporal"]["version"] = int(cfg["temporal"].get("version") or 0) + 1
 
         if lock_styles is True:
             cfg["locked"] = True
@@ -548,13 +481,6 @@ class VisualStyleAnalysis(BaseModel):
     lighting_setup: str = Field(description="Light source type, direction, shadow quality, and atmosphere.")
     camera_and_depth: str = Field(description="Lens feel, framing, and depth of field.")
     style_summary: str = Field(description="Concise 1-2 sentence transferable visual style DNA (no subject copying).")
-
-
-class TemporalStyleAnalysis(BaseModel):
-    camera_movement: str = Field(description="Camera motion type (static, dolly, tracking, handheld, crane, etc.).")
-    pacing_cadence: str = Field(description="Motion cadence and rhythm (smooth 24fps vs snappy 12fps, shot energy).")
-    transition_style: str = Field(description="Continuity/cut grammar (unbroken take, hard cuts, dissolves, craft transitions).")
-    motion_summary: str = Field(description="Concise 1-2 sentence transferable temporal style DNA for video prompts.")
 
 
 def extract_video_sample_frames(video_bytes: bytes, max_frames: int = 4) -> list[tuple[bytes, str]]:
@@ -622,41 +548,6 @@ def analyze_visual_style_reference(image_bytes: bytes, mime_type: str = "image/p
         return res.model_dump()
     except Exception as exc:
         logger.warning("Visual style analysis skipped: %s", exc)
-        return {}
-
-
-def analyze_temporal_style_reference(video_bytes: bytes) -> dict[str, Any]:
-    """Extract transferable Temporal/Motion Style DNA from evenly spaced frames of an uploaded video."""
-    if get_settings().is_mock_mode:
-        return TemporalStyleAnalysis(
-            camera_movement="Steady slow dolly push-in with grounded subject framing",
-            pacing_cadence="Unhurried 24fps cinematic rhythm with deliberate visual holds",
-            transition_style="Continuous unbroken take with clean stopping cues",
-            motion_summary="Extracted Temporal DNA: steady unhurried dolly motion in continuous real time with crisp stopping cues.",
-        ).model_dump()
-
-    frames = extract_video_sample_frames(video_bytes, max_frames=4)
-    if not frames:
-        return {}
-    try:
-        skill = get_reference_analyzer_skill_text()
-        prompt = (
-            f"{skill}\n\n"
-            f"These {len(frames)} sequential frames come from an uploaded Temporal Style reference video. "
-            "Analyze strictly the transferable camera movement, motion cadence, pacing, and transition grammar — "
-            "do not copy its story or subjects."
-        )
-        res = gemini_service.generate_structured(
-            prompt,
-            TemporalStyleAnalysis,
-            model=MODEL_VISION_QA,
-            images=frames,
-            fast=True,
-            thinking_level="MINIMAL",
-        )
-        return res.model_dump()
-    except Exception as exc:
-        logger.warning("Temporal style analysis skipped: %s", exc)
         return {}
 
 
@@ -738,8 +629,6 @@ def generate_visual_style_from_prompt(
         fresh_cfg["visual"]["version"] = v
         fresh_cfg["visual"]["approved"] = False
         fresh_cfg["locked"] = False
-        if fresh_cfg["temporal"].get("shared_with_visual"):
-            fresh_cfg["temporal"]["shared_with_visual"] = False
 
     updated_project, normalized = _update_style_config_atomic(project_id, _apply_visual)
     _mark_cast_assets_for_restyle(project_id)
@@ -750,102 +639,6 @@ def generate_visual_style_from_prompt(
         "project": updated_project,
         "style_config": normalized,
         "message": f"Visual style generated (v{final_version_box[0]}) — tweak prompt & regenerate anytime",
-    }
-
-
-def generate_temporal_style_from_prompt(
-    project_id: str,
-    prompt: str,
-    *,
-    duration_sec: int = 4,
-) -> dict[str, Any]:
-    """Generate (or regenerate) a short Temporal Style motion preview video from a prompt until satisfied."""
-    from app.services.scene_studio import recompile_scene
-
-    project = db.get_project(project_id)
-    if not project:
-        raise ValueError("Project not found.")
-
-    clean_prompt = prompt.strip()
-    dur = max(3, min(6, int(duration_sec or 4)))
-    cfg = get_normalized_style_config(project)
-    next_version = int(cfg["temporal"].get("version") or 0) + 1
-    aspect_ratio = project.get("aspect_ratio") or "16:9"
-
-    storage = get_media_storage()
-    visual_keyframe_id = cfg["visual"].get("keyframe_media_id")
-    visual_keyframe_bytes: Optional[bytes] = None
-    if visual_keyframe_id:
-        kf_media = db.get_media_file(visual_keyframe_id)
-        if kf_media:
-            try:
-                visual_keyframe_bytes = storage.get_bytes(kf_media["stored_filename"])
-            except FileNotFoundError:
-                visual_keyframe_bytes = None
-
-    visual_prompt_txt = cfg["visual"].get("prompt") or ""
-    audio_prompt_txt = (
-        (cfg.get("audio") or {}).get("soundscape_hint")
-        or (project.get("style_guide") or {}).get("audio_style")
-        or ""
-    )
-    ref_images = [visual_keyframe_id] if visual_keyframe_id else []
-    motion_study_prompt = compile_temporal_style_video_prompt(
-        clean_prompt,
-        duration_sec=dur,
-        has_visual_reference_image=bool(ref_images),
-        visual_prompt=visual_prompt_txt if cfg["visual"].get("source_type") == "prompt" else "",
-        audio_prompt=audio_prompt_txt,
-    )
-
-    if get_settings().is_mock_mode:
-        video_bytes, mime, ext = render_mock_temporal_style_mp4(
-            clean_prompt,
-            aspect_ratio=aspect_ratio,
-            duration_sec=dur,
-            version=next_version,
-            base_image_bytes=visual_keyframe_bytes,
-        )
-    else:
-        video_bytes, _interaction_id = gemini_service.generate_scene_video(
-            compiled_prompt=motion_study_prompt,
-            reference_media_ids=ref_images,
-            aspect_ratio=aspect_ratio,
-            duration_sec=dur,
-            resolution="720p",
-        )
-        mime = "video/mp4"
-        ext = ".mp4"
-
-    stored_name = storage.put_bytes(video_bytes, ext, mime_type=mime)
-    media = db.create_media_file(project_id, stored_name, mime, len(video_bytes))
-
-    final_version_box = [next_version]
-
-    def _apply_temporal(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
-        v = max(next_version, int(fresh_cfg["temporal"].get("version") or 0) + 1)
-        final_version_box[0] = v
-        fresh_cfg["temporal"]["source_type"] = "prompt"
-        fresh_cfg["temporal"]["prompt"] = clean_prompt
-        fresh_cfg["temporal"]["compiled_prompt"] = motion_study_prompt
-        fresh_cfg["temporal"]["media_id"] = media["id"]
-        fresh_cfg["temporal"]["media_kind"] = "video"
-        fresh_cfg["temporal"]["use_video_reference"] = True
-        fresh_cfg["temporal"]["shared_with_visual"] = False
-        fresh_cfg["temporal"]["duration_sec"] = dur
-        fresh_cfg["temporal"]["analysis"] = None
-        fresh_cfg["temporal"]["version"] = v
-        fresh_cfg["temporal"]["approved"] = False
-        fresh_cfg["locked"] = False
-
-    updated_project, normalized = _update_style_config_atomic(project_id, _apply_temporal)
-    for sc in db.list_scenes(project_id):
-        recompile_scene(project_id, sc["id"])
-
-    return {
-        "project": updated_project,
-        "style_config": normalized,
-        "message": f"Temporal motion preview ready (v{final_version_box[0]}) — tweak prompt & regenerate anytime",
     }
 
 
@@ -1022,11 +815,11 @@ def generate_music_style_from_prompt(
 
 def upload_style_reference(
     project_id: str,
-    target: Literal["visual", "temporal", "audio", "music", "both"],
+    target: Literal["visual", "audio", "music"],
     raw_bytes: bytes,
     filename: str,
 ) -> dict[str, Any]:
-    """Upload an image (visual), reference video (visual/temporal/both), reference audio (audio), or music track (music)."""
+    """Upload a reference image/video (visual), reference audio (audio), or music track (music)."""
     from app.services.scene_studio import _invalidate_stale_final_cut, recompile_scene
 
     project = db.get_project(project_id)
@@ -1095,15 +888,9 @@ def upload_style_reference(
         raise HTTPException(
             status_code=400,
             detail=(
-                "Unsupported file type. Upload PNG/JPEG/WebP for Visual Style, "
-                "MP4/MOV/WebM for Visual/Temporal/Both, or WAV/MP3/M4A/OGG for Audio Style."
+                "Unsupported file type. Upload PNG/JPEG/WebP or MP4/MOV/WebM for Visual Style, "
+                "or WAV/MP3/M4A/OGG for Audio/Music."
             ),
-        )
-
-    if is_image_ext and target != "visual":
-        raise HTTPException(
-            status_code=400,
-            detail="Static images can only be used for Visual Style. Use a reference video (MP4/MOV/WebM) or prompt for Temporal Style.",
         )
 
     if is_image_ext:
@@ -1121,8 +908,6 @@ def upload_style_reference(
             fresh_cfg["visual"]["version"] = int(fresh_cfg["visual"].get("version") or 0) + 1
             fresh_cfg["visual"]["approved"] = False
             fresh_cfg["locked"] = False
-            if fresh_cfg["temporal"].get("shared_with_visual"):
-                fresh_cfg["temporal"]["shared_with_visual"] = False
 
         updated_project, normalized = _update_style_config_atomic(project_id, _apply_img_upload)
         message = "Uploaded & analyzed Visual Style reference image."
@@ -1138,58 +923,24 @@ def upload_style_reference(
         ) = validate_and_store_video_upload(raw_bytes, safe_name)
         vid_media = db.create_media_file(project_id, vid_name, vid_mime, vid_size)
         storage = get_media_storage()
-        kf_media = None
-        vis_analysis = None
-        if target in ("visual", "both"):
-            kf_media = db.create_media_file(project_id, kf_name, kf_mime, kf_size)
-            kf_bytes = storage.get_bytes(kf_name)
-            vis_analysis = analyze_visual_style_reference(kf_bytes, kf_mime) or None
-        else:
-            try:
-                storage.delete(kf_name)
-            except Exception:
-                pass
-
-        tmp_analysis = None
-        if target in ("temporal", "both"):
-            vid_bytes = storage.get_bytes(vid_name)
-            tmp_analysis = analyze_temporal_style_reference(vid_bytes) or None
+        kf_media = db.create_media_file(project_id, kf_name, kf_mime, kf_size)
+        kf_bytes = storage.get_bytes(kf_name)
+        vis_analysis = analyze_visual_style_reference(kf_bytes, kf_mime) or None
 
         def _apply_vid_upload(fresh_cfg: dict[str, Any], _project: dict[str, Any]) -> None:
-            if target in ("visual", "both"):
-                fresh_cfg["visual"]["source_type"] = "video"
-                fresh_cfg["visual"]["media_id"] = vid_media["id"]
-                fresh_cfg["visual"]["media_kind"] = "video"
-                fresh_cfg["visual"]["keyframe_media_id"] = kf_media["id"] if kf_media else None
-                fresh_cfg["visual"]["analysis"] = vis_analysis
-                fresh_cfg["visual"]["version"] = int(fresh_cfg["visual"].get("version") or 0) + 1
-                fresh_cfg["visual"]["approved"] = False
-
-            if target in ("temporal", "both"):
-                fresh_cfg["temporal"]["source_type"] = "video"
-                fresh_cfg["temporal"]["media_id"] = vid_media["id"]
-                fresh_cfg["temporal"]["media_kind"] = "video"
-                fresh_cfg["temporal"]["use_video_reference"] = True
-                fresh_cfg["temporal"]["shared_with_visual"] = target == "both"
-                fresh_cfg["temporal"]["duration_sec"] = duration_sec
-                fresh_cfg["temporal"]["analysis"] = tmp_analysis
-                fresh_cfg["temporal"]["version"] = int(fresh_cfg["temporal"].get("version") or 0) + 1
-                fresh_cfg["temporal"]["approved"] = False
-            elif target == "visual" and fresh_cfg["temporal"].get("shared_with_visual"):
-                fresh_cfg["temporal"]["shared_with_visual"] = False
-
+            fresh_cfg["visual"]["source_type"] = "video"
+            fresh_cfg["visual"]["media_id"] = vid_media["id"]
+            fresh_cfg["visual"]["media_kind"] = "video"
+            fresh_cfg["visual"]["keyframe_media_id"] = kf_media["id"]
+            fresh_cfg["visual"]["analysis"] = vis_analysis
+            fresh_cfg["visual"]["version"] = int(fresh_cfg["visual"].get("version") or 0) + 1
+            fresh_cfg["visual"]["approved"] = False
             fresh_cfg["locked"] = False
 
         updated_project, normalized = _update_style_config_atomic(project_id, _apply_vid_upload)
-        if target == "both":
-            message = f"Uploaded shared reference video ({duration_sec:.1f}s) for both Visual & Temporal styles."
-        elif target == "visual":
-            message = f"Uploaded Visual Style reference video ({duration_sec:.1f}s)."
-        else:
-            message = f"Uploaded Temporal Style reference video ({duration_sec:.1f}s)."
+        message = f"Uploaded Visual Style reference video ({duration_sec:.1f}s)."
 
-    if target in ("visual", "both"):
-        _mark_cast_assets_for_restyle(project_id)
+    _mark_cast_assets_for_restyle(project_id)
     for sc in db.list_scenes(project_id):
         recompile_scene(project_id, sc["id"])
 
@@ -1368,8 +1119,8 @@ Mandatory Skills & Casting Rules (apply strictly when writing the prompt):
 {skills_context}"""
 
         zero_cut_temporal_rule = (
-            "STRICT ZERO JUMP-CUT TEMPORAL RULE: The Temporal Style prompt is rendered as a 4-second single continuous "
-            "unbroken take in Gemini Omni 1.2 Flash and compiled into every scene. Describe ONLY continuous IN-SHOT camera "
+            "STRICT ZERO JUMP-CUT TEMPORAL RULE: The Motion / Temporal Style prompt is compiled directly into every "
+            "scene's SEQUENCE block in Gemini Omni 1.2 Flash. Describe ONLY continuous IN-SHOT camera "
             "movement, motion cadence, rigid world-lock for stationary scenery/props, and a deliberate camera stopping cue. "
             "NEVER mention 'cut transitions', 'clean cuts', 'hard cuts', 'eyeline cuts', 'rhythmic cuts', 'quick cuts', "
             "'montage', or 'transitions' — edit-cut wording causes abrupt mid-clip jump cuts."
@@ -1491,13 +1242,6 @@ Execution Checklist:
                 clean_tmp = sanitize_continuous_temporal_style(suggestion["temporal_style"])
                 fresh_cfg["temporal"]["prompt"] = clean_tmp
                 suggestion["temporal_style"] = clean_tmp
-                fresh_cfg["temporal"]["compiled_prompt"] = compile_temporal_style_video_prompt(
-                    clean_tmp,
-                    duration_sec=int(fresh_cfg["temporal"].get("duration_sec") or 4),
-                    has_visual_reference_image=bool(fresh_cfg["visual"].get("keyframe_media_id")),
-                    visual_prompt=(fresh_cfg["visual"].get("prompt") or "") if fresh_cfg["visual"].get("source_type") == "prompt" else "",
-                    audio_prompt=(fresh_cfg.get("audio") or {}).get("soundscape_hint") or fresh_guide.get("audio_style") or "",
-                )
             if suggestion.get("temporal_rationale"):
                 fresh_cfg["temporal"]["suggestion_note"] = suggestion["temporal_rationale"].strip()
             fresh_cfg["temporal"]["prompt_meta"] = {
@@ -1563,7 +1307,7 @@ Execution Checklist:
     if target == "visual":
         msg = "Refreshed Visual style prompt — click Generate/Regenerate to preview."
     elif target == "temporal":
-        msg = "Refreshed Temporal motion prompt — click Generate/Regenerate to preview."
+        msg = "Refreshed Motion & Pacing prompt."
     elif target == "audio":
         msg = f"Refreshed Audio direction • Suggested narrator voice: {voice}"
     elif target == "music":

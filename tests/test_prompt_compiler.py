@@ -2,7 +2,6 @@
 
 from app.services.prompt_compiler import (
     compile_scene_prompt,
-    compile_temporal_style_video_prompt,
     compute_recommended_duration,
     sanitize_prompt_text,
 )
@@ -77,7 +76,7 @@ def test_compile_enforces_six_image_cap_and_natural_language_binding():
     assert result.applied_rule_count == 1
 
 
-def test_compile_handles_shared_and_separate_style_reference_videos():
+def test_compile_ignores_legacy_temporal_video_and_preserves_visual_and_character_videos():
     style_key = {
         "id": "sk-1",
         "kind": "style_key",
@@ -92,115 +91,61 @@ def test_compile_handles_shared_and_separate_style_reference_videos():
         "audio_prompt": "Soft wind",
     }
 
-    # 1. Shared reference video for both Visual & Temporal style
-    proj_shared = {
-        "style_guide": {"visual_style": "Gouache storybook"},
-        "style_config": {
-            "visual": {"source_type": "video", "media_kind": "video", "media_id": "vid-shared", "prompt": "Gouache"},
-            "temporal": {
-                "source_type": "video",
-                "media_kind": "video",
-                "media_id": "vid-shared",
-                "shared_with_visual": True,
-                "use_video_reference": True,
-                "prompt": "Slow macro dolly",
-            },
-        },
-    }
-    res_shared = compile_scene_prompt(proj_shared, scene_short, style_key, [], [])
-    assert res_shared.ordered_video_media_ids == ["vid-shared"]
-    assert "both visual style" in res_shared.compiled_prompt.lower()
-    assert "Temporal style (motion, camera & pacing): Slow macro dolly." in res_shared.compiled_prompt
-
-    # 2. Separate Visual & Temporal reference videos on <=10s clip -> both videos passed
-    proj_sep = {
-        "style_guide": {"visual_style": "Felt miniature"},
-        "style_config": {
-            "visual": {"source_type": "video", "media_kind": "video", "media_id": "vid-vis", "prompt": "Felt"},
-            "temporal": {
-                "source_type": "video",
-                "media_kind": "video",
-                "media_id": "vid-tmp",
-                "shared_with_visual": False,
-                "use_video_reference": True,
-                "prompt": "12fps stop-motion",
-            },
-        },
-    }
-    res_sep_short = compile_scene_prompt(proj_sep, scene_short, style_key, [], [])
-    assert res_sep_short.ordered_video_media_ids == ["vid-vis", "vid-tmp"]
-    assert "first reference video for visual style" in res_sep_short.compiled_prompt
-    assert "second reference video strictly for temporal style" in res_sep_short.compiled_prompt
-
-    # 3. Separate Visual & Temporal videos on 12s clip -> Omni 1-video cap keeps temporal video + visual keyframe
-    scene_long = dict(scene_short, duration_sec=12)
-    res_sep_long = compile_scene_prompt(proj_sep, scene_long, style_key, [], [])
-    assert res_sep_long.ordered_video_media_ids == ["vid-tmp"]
-    assert "m-kf" in res_sep_long.ordered_media_ids
-    assert any("at most 1 reference video" in w for w in res_sep_long.warnings)
-
-
-def test_compile_visual_and_temporal_reference_videos():
-    style_key = {
-        "id": "sk-1",
-        "kind": "style_key",
-        "name": "Master Style Key",
-        "description": "Visual keyframe",
-        "media_id": "m-kf",
-    }
-    base_scene = {
-        "duration_sec": 8,
-        "action_prompt": "[0-4s] Character walks forward. [4-8s] Looks up at sky.",
-        "on_screen_text": "",
-        "audio_prompt": "Soft breeze",
-    }
-
-    # 1. Single shared reference video for both visual & temporal
-    proj_shared = {
-        "style_guide": {"visual_style": "Felt diorama"},
-        "style_config": {
-            "visual": {"source_type": "video", "media_kind": "video", "media_id": "vid-shared", "prompt": "Felt look"},
-            "temporal": {
-                "source_type": "video",
-                "media_kind": "video",
-                "media_id": "vid-shared",
-                "shared_with_visual": True,
-                "use_video_reference": True,
-                "prompt": "12fps stop-motion cadence",
-            },
-        },
-    }
-    res_shared = compile_scene_prompt(proj_shared, base_scene, style_key, [], [])
-    assert res_shared.ordered_video_media_ids == ["vid-shared"]
-    assert "both visual style" in res_shared.compiled_prompt.lower()
-    assert "12fps stop-motion cadence" in res_shared.compiled_prompt
-
-    # 2. Two distinct reference videos on 8s clip -> both attached
-    proj_two = {
+    # 1. Visual reference video binds strictly for visual style; legacy temporal video ref is ignored
+    proj_vis_and_legacy_tmp = {
         "style_guide": {"visual_style": "Gouache storybook"},
         "style_config": {
             "visual": {"source_type": "video", "media_kind": "video", "media_id": "vid-vis", "prompt": "Gouache"},
             "temporal": {
                 "source_type": "video",
                 "media_kind": "video",
-                "media_id": "vid-tmp",
+                "media_id": "vid-legacy-tmp",
                 "shared_with_visual": False,
                 "use_video_reference": True,
+                "analysis": {"motion_summary": "Legacy extracted motion DNA"},
                 "prompt": "Slow macro dolly",
             },
         },
     }
-    res_two_short = compile_scene_prompt(proj_two, base_scene, style_key, [], [])
-    assert res_two_short.ordered_video_media_ids == ["vid-vis", "vid-tmp"]
-    assert "first reference video for visual style" in res_two_short.compiled_prompt
-    assert "second reference video strictly for temporal style" in res_two_short.compiled_prompt
+    res_vis = compile_scene_prompt(proj_vis_and_legacy_tmp, scene_short, style_key, [], [])
+    assert res_vis.ordered_video_media_ids == ["vid-vis"]
+    assert "vid-legacy-tmp" not in res_vis.ordered_video_media_ids
+    assert "strictly for temporal style" not in res_vis.compiled_prompt
+    assert "Extracted temporal motion DNA" not in res_vis.compiled_prompt
+    assert "for visual style" in res_vis.compiled_prompt
+    assert "Temporal style (motion, camera & pacing): Slow macro dolly." in res_vis.compiled_prompt
 
-    # 3. Two distinct reference videos on 12s clip -> Omni max-1-video cap enforced cleanly
-    long_scene = dict(base_scene, duration_sec=12)
-    res_two_long = compile_scene_prompt(proj_two, long_scene, style_key, [], [])
-    assert res_two_long.ordered_video_media_ids == ["vid-tmp"]
-    assert "m-kf" in res_two_long.ordered_media_ids
-    assert any("at most 1 reference video" in w for w in res_two_long.warnings)
+    # 2. Legacy temporal-only video ref is never attached, freeing the 1-video slot on 12s clips for Character Personas
+    char_asset = {
+        "id": "char-1",
+        "kind": "character",
+        "name": "Elena",
+        "description": "Explorer in navy wool coat",
+        "media_id": "m-elena",
+        "character_profile": {
+            "character_video_media_id": "vid-elena",
+            "use_video_reference": True,
+        },
+    }
+    proj_tmp_only = {
+        "style_guide": {"visual_style": "Felt miniature"},
+        "style_config": {
+            "visual": {"source_type": "prompt", "media_kind": "image", "media_id": "m-kf", "prompt": "Felt"},
+            "temporal": {
+                "source_type": "video",
+                "media_kind": "video",
+                "media_id": "vid-legacy-tmp",
+                "use_video_reference": True,
+                "prompt": "12fps stop-motion",
+            },
+        },
+    }
+    scene_long = dict(scene_short, duration_sec=12)
+    res_long = compile_scene_prompt(proj_tmp_only, scene_long, style_key, [char_asset], [])
+    assert res_long.ordered_video_media_ids == ["vid-elena"]
+    assert "vid-legacy-tmp" not in res_long.ordered_video_media_ids
+    assert "for character Elena" in res_long.compiled_prompt
+    assert "Temporal style (motion, camera & pacing): 12fps stop-motion." in res_long.compiled_prompt
 
 
 def _assert_four_part_order(prompt: str) -> None:
@@ -273,18 +218,6 @@ def test_compile_enforces_four_part_references_sequence_each_shot_sound_structur
     assert "Ends on: His eyes lift cleanly to trigger the cut." in prompt
     assert "Shot 2 [6-12s]:" in prompt
     assert "First a soft distant cough, then quiet footsteps on wood" in prompt
-
-    # Step 2 Temporal Style preview video prompt must ALSO follow exact 4-part structure
-    temporal_prompt = compile_temporal_style_video_prompt(
-        "Slow gentle push-in stopping cleanly when the leaf lands",
-        duration_sec=4,
-        has_visual_reference_image=True,
-        audio_prompt="Soft autumn wind, crisp leaf landing on stone, quiet hold",
-    )
-    _assert_four_part_order(temporal_prompt)
-    assert "Start frame:" in temporal_prompt
-    assert "Action:" in temporal_prompt
-    assert "Ends on:" in temporal_prompt
 
 
 def test_single_line_sequence_and_shots_are_never_swallowed():

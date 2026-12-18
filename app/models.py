@@ -122,21 +122,19 @@ class UpdateStylesRequest(BaseModel):
     audio_prompt: Optional[str] = Field(default=None, max_length=1200)
     narrator_voice: Optional[VoiceName] = None
     narration_mode: Optional[Literal["separate_tts", "native_omni"]] = None
-    temporal_use_visual_video: Optional[bool] = None
     music_enabled: Optional[bool] = None
     music_prompt: Optional[str] = Field(default=None, max_length=1500)
     music_instrumental: Optional[bool] = None
     music_model_tier: Optional[Literal["pro", "clip"]] = None
     music_use_style_key_ref: Optional[bool] = None
     clear_visual_media: bool = False
-    clear_temporal_media: bool = False
     clear_audio_media: bool = False
     clear_music_media: bool = False
     lock_styles: Optional[bool] = None
 
 
 class GenerateStyleRequest(BaseModel):
-    target: Literal["visual", "temporal", "audio", "music"]
+    target: Literal["visual", "audio", "music"]
     prompt: str = Field(..., min_length=3, max_length=2500)
     duration_sec: int = Field(default=4, ge=3, le=180)
     narrator_voice: Optional[VoiceName] = None
@@ -336,17 +334,11 @@ class UpdateStyleSetupRequest(BaseModel):
     visual_prompt: Optional[str] = Field(default=None, max_length=2500)
     temporal_prompt: Optional[str] = Field(default=None, max_length=2500)
     clear_visual_media: bool = False
-    clear_temporal_media: bool = False
     lock: Optional[bool] = None
 
 
 class GenerateVisualStyleRequest(BaseModel):
     prompt: Optional[str] = Field(default=None, max_length=2500)
-
-
-class GenerateTemporalStyleRequest(BaseModel):
-    prompt: Optional[str] = Field(default=None, max_length=2500)
-    duration_sec: int = Field(default=4, ge=3, le=6)
 
 
 class SaveFilmBackupRequest(BaseModel):

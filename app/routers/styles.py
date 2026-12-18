@@ -1,4 +1,4 @@
-"""Stage 2 Styles Setup routes: Visual Style (Prompt / Image / Video) & Temporal Style (Prompt / Video)."""
+"""Stage 2 Styles Setup routes: Visual Style (Prompt / Image / Video), Motion (Prompt), Narrator Audio & Music Score."""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from app.services.jobs import job_manager
 from app.services.style_studio import (
     generate_audio_style_from_prompt,
     generate_music_style_from_prompt,
-    generate_temporal_style_from_prompt,
     generate_visual_style_from_prompt,
     suggest_styles_from_story,
     update_project_styles,
@@ -77,14 +76,12 @@ async def update_styles(
         audio_prompt=body.audio_prompt,
         narrator_voice=body.narrator_voice,
         narration_mode=body.narration_mode,
-        temporal_use_visual_video=body.temporal_use_visual_video,
         music_enabled=body.music_enabled,
         music_prompt=body.music_prompt,
         music_instrumental=body.music_instrumental,
         music_model_tier=body.music_model_tier,
         music_use_style_key_ref=body.music_use_style_key_ref,
         clear_visual_media=body.clear_visual_media,
-        clear_temporal_media=body.clear_temporal_media,
         clear_audio_media=body.clear_audio_media,
         clear_music_media=body.clear_music_media,
         lock_styles=body.lock_styles,
@@ -175,36 +172,14 @@ async def trigger_generate_style(
         )
         return {"job": job}
 
-    async def _run_temporal(job_id: str):
-        u = db.update_job(
-            job_id,
-            progress_pct=30,
-            message=f"Generating {body.duration_sec}s Temporal Style motion preview...",
-        )
-        if u:
-            await job_manager.publish(project_id, "job_update", u)
-        return await asyncio.to_thread(
-            generate_temporal_style_from_prompt,
-            project_id,
-            body.prompt,
-            duration_sec=body.duration_sec,
-        )
-
-    job = job_manager.spawn(
-        project_id=project_id,
-        job_type="style_temporal_generate",
-        target_id=None,
-        initial_message="Generating Temporal Style motion preview...",
-        coro_factory=_run_temporal,
-    )
-    return {"job": job}
+    raise HTTPException(status_code=400, detail=f"Unsupported style generation target: {body.target}")
 
 
 @router.post("/upload")
 async def upload_style_media(
     project_id: str,
     request: Request,
-    target: Literal["visual", "temporal", "audio", "music", "both"] = Query(...),
+    target: Literal["visual", "audio", "music"] = Query(...),
     file: UploadFile = File(...),
     _session: SessionRecord = Depends(require_authenticated_session),
 ):

@@ -130,9 +130,9 @@ CORE_SKILLS: dict[str, dict[str, Any]] = {
         "group_id": "visual_style_and_assets",
         "group": "Visual Style & Assets",
         "title": "Style Extraction from Reference Uploads",
-        "summary": "Extracts brushwork, lighting, palette, and camera rhythm from uploaded photos or videos without copying subjects.",
+        "summary": "Extracts brushwork, lighting, and color palette from uploaded Visual reference photos or videos without copying subjects.",
         "stages": ["Step 2"],
-        "stage": "Step 2 — Visual & Temporal Reference Uploads",
+        "stage": "Step 2 — Visual Reference Uploads",
         "source": "image-to-json-gem.docx + video-analyzer-gemini.docx",
     },
     "nano-banana-assets": {
